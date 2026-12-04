@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111A30">
+  <meta name="description" content="English Achievers IELTS Learning Platform">
+  <title>English Achievers | IELTS Platform</title>
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Modern admin dashboard -->
+  <style>
+    .ea-admin { --navy:#0E1630; --navy2:#1B2B52; --gold:#C9A45C; --gold2:#E8C77E;
+      --ink:#111A30; --muted:#6B7690; --line:#E6EAF2; padding-bottom:10px; }
+    .ea-admin [hidden] { display:none !important; }
+
+    .ea-hero { position:relative; overflow:hidden; border-radius:22px; padding:20px 18px 16px;
+      color:#fff; margin:4px 0 18px;
+      background:linear-gradient(140deg,var(--navy) 0%,var(--navy2) 58%,#2C4378 100%);
+      box-shadow:0 14px 34px rgba(14,22,48,.28); }
+    .ea-hero-glow { position:absolute; right:-60px; top:-60px; width:200px; height:200px;
+      border-radius:50%; background:radial-gradient(circle,rgba(201,164,92,.45),transparent 70%);
+      pointer-events:none; }
+    .ea-hero-top { position:relative; display:flex; justify-content:space-between;
+      align-items:flex-start; gap:12px; }
+    .ea-eyebrow { font-size:11px; letter-spacing:2px; font-weight:700; color:var(--gold); }
+    .ea-hero h2 { margin:6px 0 4px; font-size:24px; line-height:1.2; color:#fff; }
+    .ea-hero p { margin:0; font-size:13px; color:#C8D0E4; line-height:1.5; }
+    .ea-refresh { flex:none; width:42px; height:42px; border-radius:50%; font-size:20px;
+      border:1px solid rgba(255,255,255,.22); background:rgba(255,255,255,.08); color:#fff;
+      cursor:pointer; transition:transform .4s; }
+    .ea-refresh:active { transform:rotate(180deg); }
+
+    .ea-stats { position:relative; display:grid; grid-template-columns:repeat(3,1fr);
+      gap:8px; margin-top:16px; }
+    .ea-stat { padding:10px 6px 9px; border-radius:14px; text-align:center;
+      background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12); }
+    .ea-stat span { display:block; font-size:16px; line-height:1; }
+    .ea-stat strong { display:block; margin-top:5px; font-size:22px; color:#fff; line-height:1.1; }
+    .ea-stat small { display:block; margin-top:2px; font-size:10.5px; color:#AEB8D0; }
+    .ea-stat-warn strong { color:var(--gold2); }
+
+    /* Live Online Users panel (added by script.js) */
+    .ea-admin #adminOnlinePanel { border-radius:18px !important; margin:0 0 18px !important;
+      border:1px solid var(--line) !important; box-shadow:0 6px 18px rgba(17,26,48,.06); }
+
+    .ea-group { margin:0 0 18px; }
+    .ea-group-head { display:flex; justify-content:space-between; align-items:baseline;
+      gap:8px; margin:0 2px 10px; }
+    .ea-group-head h3 { margin:0; font-size:17px; color:var(--ink); }
+    .ea-group-head span { font-size:9.5px; letter-spacing:1.4px; font-weight:700;
+      color:#B18A42; text-align:right; }
+
+    .ea-tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+    .ea-admin .ea-tiles .tool-item { position:relative; display:flex; flex-direction:column;
+      align-items:flex-start; justify-content:flex-start; gap:2px; min-height:108px;
+      margin:0; padding:14px 13px 12px; text-align:left; border-radius:16px;
+      background:#fff; border:1px solid var(--line); color:var(--ink);
+      box-shadow:0 4px 14px rgba(17,26,48,.06); cursor:pointer;
+      transition:transform .15s, box-shadow .15s; overflow:hidden; }
+    .ea-admin .ea-tiles .tool-item:active { transform:scale(.97);
+      box-shadow:0 2px 8px rgba(17,26,48,.08); }
+    .ea-admin .ea-tiles .tool-item::after { content:""; position:absolute; right:-18px;
+      bottom:-18px; width:60px; height:60px; border-radius:50%; background:var(--accent-soft);
+      opacity:.7; }
+    .ea-tile-icon { display:grid; place-items:center; width:40px; height:40px;
+      border-radius:12px; font-size:20px; margin-bottom:8px; background:var(--accent-soft); }
+    .ea-tile-label { font-size:14px; font-weight:700; line-height:1.3; color:var(--ink); }
+    .ea-tile-sub { font-size:11.5px; color:var(--muted); line-height:1.35; }
+    .ea-tile-arrow { position:absolute; top:12px; right:12px; font-size:15px;
+      color:var(--accent); font-weight:700; }
+
+    .ea-blue   { --accent:#1746A2; --accent-soft:#E6EEFF; }
+    .ea-gold   { --accent:#9A6A00; --accent-soft:#FFF3DC; }
+    .ea-green  { --accent:#13794F; --accent-soft:#E3F7EC; }
+    .ea-purple { --accent:#6A3DB8; --accent-soft:#F1E8FF; }
+    .ea-rose   { --accent:#B42318; --accent-soft:#FDE8E8; }
+
+    @media (min-width:640px) { .ea-tiles { grid-template-columns:repeat(3,1fr); } }
+  </style>
+</head>
+
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">EA</div>
+    <div>
+      <h2>English Achievers</h2>
+      <small>Dream Big – It Will Come True</small>
+    </div>
+  </div>
+
+  <button id="logoutBtn" class="logout-btn hidden">
+    Logout
+  </button>
+</header>
+
+<main class="container">
+
+  <!-- AUTHENTICATION -->
+
+  <section id="authSection">
+
+    <div class="welcome">
+      <span class="eyebrow">YOUR IELTS JOURNEY STARTS HERE</span>
+
+      <h1>
+        Achieve Your<br>
+        <span>Dream Band Score.</span>
+      </h1>
+
+      <p>
+        A premium IELTS learning experience exclusively
+        for enrolled English Achievers students.
+      </p>
+    </div>
+
+    <div class="auth-card">
+
+      <div class="auth-tabs">
+        <button id="loginTab" class="tab active">Login</button>
+        <button id="registerTab" class="tab">Register</button>
+      </div>
+
+      <form id="authForm">
+
+        <div id="registerFields" class="hidden">
+          <label for="nameInput">Full Name</label>
+          <input
+            id="nameInput"
+            type="text"
+            placeholder="Your full name"
+          >
+        </div>
+
+        <label for="emailInput">Email Address</label>
+        <input
+          id="emailInput"
+          type="email"
+          placeholder="example@email.com"
+          required
+        >
+
+        <label for="passwordInput">Password</label>
+        <input
+          id="passwordInput"
+          type="password"
+          placeholder="Minimum 6 characters"
+          minlength="6"
+          required
+        >
+
+        <button
+          id="authSubmit"
+          class="primary-btn"
+          type="submit"
+        >
+          Login
+        </button>
+
+        <p id="authMessage" class="message" role="status"></p>
+
+      </form>
+
+      <p class="secure-text">
+        Registration does not automatically activate access.
+        Admin approval is required.
+      </p>
+
+    </div>
+
+  </section>
+
+
+  <!-- PENDING APPROVAL -->
+
+  <section id="pendingSection" class="status-card hidden">
+
+    <div class="status-icon">⌛</div>
+
+    <h1>Approval Pending</h1>
+
+    <p>Your account has been registered successfully.</p>
+
+    <p>
+      Our administration team will verify your English
+      Achievers batch enrollment before activating your account.
+    </p>
+
+    <button id="pendingLogout" class="secondary-btn">
+      Logout
+    </button>
+
+  </section>
+
+
+  <!-- RESTRICTED ACCESS -->
+
+  <section id="restrictedSection" class="status-card hidden">
+
+    <div class="status-icon">🔒</div>
+
+    <h1>Access Restricted</h1>
+
+    <p id="restrictedMessage">
+      Your account currently does not have platform access.
+    </p>
+
+    <button id="restrictedLogout" class="secondary-btn">
+      Logout
+    </button>
+
+  </section>
+
+
+  <!-- MAIN DASHBOARD -->
+
+  <section id="dashboardSection" class="hidden">
+
+    <div class="dashboard-heading">
+
+      <div>
+        <span class="eyebrow">
+          ENGLISH ACHIEVERS LEARNING SPACE
+        </span>
+
+        <h1>
+          Hello, <span id="userName">Student</span>!
+        </h1>
+
+        <p id="userRole">Student Dashboard</p>
+
+        <p id="userBatch" class="batch-label"></p>
+      </div>
+
+      <div class="avatar" id="userAvatar">E</div>
+
+    </div>
+
+
+    <!-- STUDENT DASHBOARD -->
+
+    <div id="studentDashboard" class="hidden">
+
+      <div class="hero-card">
+
+        <span class="hero-tag">
+          YOUR IELTS SUCCESS PLAN
+        </span>
+
+        <h2>
+          Practice Today.<br>
+          Achieve Tomorrow.
+        </h2>
+
+        <p>
+          Your learning facilities are included
+          with your enrolled batch.
+        </p>
+
+        <span class="hero-score">7.5</span>
+
+      </div>
+
+
+      <div class="section-heading">
+        <h2>IELTS Preparation</h2>
+        <span>FREE FOR ENROLLED STUDENTS</span>
+      </div>
+
+
+      <div class="skills-grid">
+
+        <button class="skill-card" data-page="listening">
+          <span>🎧</span>
+          <strong>Listening</strong>
+          <small>Audio practice</small>
+        </button>
+
+        <button class="skill-card" data-page="reading">
+          <span>📖</span>
+          <strong>Reading</strong>
+          <small>Reading practice</small>
+        </button>
+
+        <button class="skill-card" data-page="writing">
+          <span>✍️</span>
+          <strong>Writing</strong>
+          <small>Writing evaluation</small>
+        </button>
+
+        <button class="skill-card" data-page="speaking">
+          <span>🎙️</span>
+          <strong>Speaking</strong>
+          <small>Speaking practice</small>
+        </button>
+
+      </div>
+
+
+      <div class="section-heading">
+        <h2>Learning Tools</h2>
+      </div>
+
+
+      <div class="tools-list">
+
+        <button class="tool-item" data-page="mock">
+          📝 <span>Full IELTS Mock Tests</span> ›
+        </button>
+
+        <button class="tool-item" data-page="vocabulary">
+          📚 <span>Vocabulary Builder</span> ›
+        </button>
+
+        <button class="tool-item" data-page="grammar">
+          📘 <span>Grammar Lessons</span> ›
+        </button>
+
+        <button class="tool-item" data-page="assignments">
+          📋 <span>My Assignments</span> ›
+        </button>
+
+        <button class="tool-item" data-page="results">
+          📊 <span>My Results</span> ›
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <!-- TEACHER DASHBOARD -->
+
+    <div id="teacherDashboard" class="hidden">
+
+      <div class="hero-card">
+
+        <span class="hero-tag">TEACHER WORKSPACE</span>
+
+        <h2>
+          Teach. Guide.<br>
+          Inspire Success.
+        </h2>
+
+        <p>
+          Manage your assigned students and learning activities.
+        </p>
+
+      </div>
+
+
+      <div class="section-heading">
+        <h2>Teaching Management</h2>
+      </div>
+
+
+      <div class="tools-list">
+
+        <button class="tool-item" data-page="teacherBatches">
+          🏫 <span>My Batches</span> ›
+        </button>
+
+        <button class="tool-item" data-page="teacherStudents">
+          👥 <span>My Students</span> ›
+        </button>
+
+        <button class="tool-item" data-page="teacherAssignments">
+          📋 <span>Create & Manage Assignments</span> ›
+        </button>
+
+        <button class="tool-item" data-page="teacherSubmissions">
+          📝 <span>Student Submissions</span> ›
+        </button>
+
+        <button class="tool-item" data-page="teacherProgress">
+          📊 <span>Student Progress</span> ›
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <!-- ADMIN DASHBOARD -->
+
+    <div id="adminDashboard" class="hidden ea-admin">
+
+      <!-- HERO + LIVE STATISTICS -->
+      <div class="ea-hero">
+        <div class="ea-hero-glow"></div>
+
+        <div class="ea-hero-top">
+          <div>
+            <span class="ea-eyebrow">ADMIN CONTROL CENTER</span>
+            <h2>Manage English Achievers</h2>
+            <p>People, practice, monitoring and reports &ndash; all in one place.</p>
+          </div>
+          <button id="adminRefreshOverview" class="ea-refresh" type="button"
+            title="Refresh statistics" aria-label="Refresh statistics">&#8635;</button>
+        </div>
+
+        <div class="ea-stats">
+          <div class="ea-stat">
+            <span>👥</span>
+            <strong id="adminTotalStudents">--</strong>
+            <small>Students</small>
+          </div>
+          <div class="ea-stat ea-stat-warn">
+            <span>⏳</span>
+            <strong id="adminPendingStudents">--</strong>
+            <small>Pending</small>
+          </div>
+          <div class="ea-stat">
+            <span>✅</span>
+            <strong id="adminActiveStudents">--</strong>
+            <small>Active students</small>
+          </div>
+          <div class="ea-stat">
+            <span>👨‍🏫</span>
+            <strong id="adminTotalTeachers">--</strong>
+            <small>Teachers</small>
+          </div>
+          <div class="ea-stat">
+            <span>🏫</span>
+            <strong id="adminTotalBatches">--</strong>
+            <small>Batches</small>
+          </div>
+          <div class="ea-stat">
+            <span>🟢</span>
+            <strong id="adminActiveUsers">--</strong>
+            <small>Active users</small>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- PEOPLE -->
+      <div class="ea-group ea-blue">
+        <div class="ea-group-head">
+          <h3>People</h3>
+          <span>STUDENTS · TEACHERS · NOTICES</span>
+        </div>
+        <div class="ea-tiles" id="eaPeopleTiles">
+          <button class="tool-item" data-page="adminStudents">
+            👥 <span>Students</span> ›
+          </button>
+          <button class="tool-item" data-page="adminTeachers">
+            👨‍🏫 <span>Teachers</span> ›
+          </button>
+          <button class="tool-item" data-page="adminBatches">
+            🏫 <span>Batches</span> ›
+          </button>
+        </div>
+      </div>
+
+
+      <!-- IELTS PRACTICE & CONTENT (modules add their buttons here) -->
+      <div class="ea-group ea-gold">
+        <div class="ea-group-head">
+          <h3>Practice &amp; Content</h3>
+          <span>CREATE · PUBLISH · SCORE</span>
+        </div>
+        <div class="ea-tiles" id="eaPracticeTiles">
+          <!-- Listening, Reading, Writing and Vocabulary & Grammar
+               are added here automatically. Keep this hidden anchor. -->
+          <button class="tool-item" data-page="adminTestResults" hidden></button>
+        </div>
+      </div>
+
+
+      <!-- ACADEMIC MONITORING -->
+      <div class="ea-group ea-green">
+        <div class="ea-group-head">
+          <h3>Academic Monitoring</h3>
+          <span>ALL BATCHES</span>
+        </div>
+        <div class="ea-tiles">
+          <button class="tool-item" data-page="adminAcademic">
+            📊 <span>Academic Performance</span> ›
+          </button>
+          <button class="tool-item" data-page="adminHomework">
+            📋 <span>Homework Monitoring</span> ›
+          </button>
+        </div>
+      </div>
+
+
+      <!-- MONITORING & HISTORY -->
+      <div class="ea-group ea-purple">
+        <div class="ea-group-head">
+          <h3>Activity &amp; History</h3>
+          <span>EVERY ACTION RECORDED</span>
+        </div>
+        <div class="ea-tiles">
+          <button class="tool-item" data-page="adminActivities">
+            ⚡ <span>Live Activity</span> ›
+          </button>
+          <button class="tool-item" data-page="adminAuditLogs">
+            🛡️ <span>Audit Log</span> ›
+          </button>
+          <button class="tool-item" data-page="adminTeacherActivities">
+            👨‍🏫 <span>Teacher Activities</span> ›
+          </button>
+          <button class="tool-item" data-page="adminStudentActivities">
+            👨‍🎓 <span>Student Activities</span> ›
+          </button>
+          <button class="tool-item" data-page="adminEnrollmentHistory">
+            📂 <span>Enrollment History</span> ›
+          </button>
+          <button class="tool-item" data-page="adminAccountHistory">
+            🔐 <span>Account History</span> ›
+          </button>
+        </div>
+      </div>
+
+
+      <!-- REPORTS -->
+      <div class="ea-group ea-rose">
+        <div class="ea-group-head">
+          <h3>Reports</h3>
+          <span>PLATFORM-WIDE</span>
+        </div>
+        <div class="ea-tiles">
+          <button class="tool-item" data-page="adminBatchProgress">
+            📈 <span>Batch Progress</span> ›
+          </button>
+          <button class="tool-item" data-page="adminReports">
+            📑 <span>Reports &amp; Export</span> ›
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- INDIVIDUAL CONTENT PAGES -->
+
+  <section id="contentSection" class="hidden">
+
+    <button id="backBtn" class="back-btn">
+      ← Dashboard
+    </button>
+
+    <div id="pageContent"></div>
+
+  </section>
+
+</main>
+
+
+<!-- FOOTER -->
+
+<footer>
+
+  <strong>ENGLISH ACHIEVERS</strong>
+
+  <p>Dream Big – It Will Come True</p>
+
+  <small>© 2026 English Achievers</small>
+
+</footer>
+
+
+<!-- BOTTOM NAVIGATION -->
+
+<nav id="bottomNav" class="bottom-nav hidden">
+
+  <button data-page="dashboard">
+    ⌂
+    <small>Home</small>
+  </button>
+
+  <button data-page="mock">
+    ▤
+    <small>Practice</small>
+  </button>
+
+  <button data-page="assignments">
+    ▣
+    <small>Tasks</small>
+  </button>
+
+  <button data-page="profile">
+    ●
+    <small>Profile</small>
+  </button>
+
+</nav>
+
+
+<!-- FIREBASE APPLICATION -->
+
+<script type="module" src="script.js"></script>
+
+<!-- Turns the admin buttons into modern tiles (also the ones modules add) -->
+<script>
+(function () {
+  var SUBTITLES = {
+    adminStudents: "Approve, batch & course",
+    adminTeachers: "Accounts & batches",
+    adminBatches: "Create & manage",
+    adminListening: "Tests, audio & results",
+    adminReading: "Tests & results",
+    adminWriting: "Questions & scoring",
+    adminSpeaking: "Tests & band scores",
+    adminNotices: "Notice line, pop-up, PDF",
+    adminMock: "Exam days, slots & bands",
+    manageMaterials: "Lessons & word lists",
+    adminAcademic: "Batch statistics",
+    adminHomework: "All assignments",
+    adminActivities: "Live feed",
+    adminAuditLogs: "Every change",
+    adminTeacherActivities: "By teacher",
+    adminStudentActivities: "By student",
+    adminEnrollmentHistory: "Batch changes",
+    adminAccountHistory: "Approvals & status",
+    adminBatchProgress: "Progress by batch",
+    adminReports: "Download data"
+  };
+  var PRACTICE_ORDER = ["adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "manageMaterials"];
+
+  function tile(button) {
+    if (button.dataset.tile || button.hidden) return;
+    button.dataset.tile = "1";
+    var label = button.querySelector("span");
+    var labelText = label ? label.textContent.trim() : button.textContent.trim();
+    var icon = "";
+    button.childNodes.forEach(function (node) {
+      if (!icon && node.nodeType === 3 && node.textContent.trim()) icon = node.textContent.trim();
+    });
+    if (icon === "›") icon = "";
+    button.innerHTML = "";
+    function part(cls, text) {
+      var el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      button.appendChild(el);
+    }
+    part("ea-tile-icon", icon || "•");
+    part("ea-tile-label", labelText);
+    if (SUBTITLES[button.dataset.page]) part("ea-tile-sub", SUBTITLES[button.dataset.page]);
+    part("ea-tile-arrow", "›");
+  }
+
+  function organise() {
+    var admin = document.getElementById("adminDashboard");
+    if (!admin) return;
+
+    admin.querySelectorAll(".ea-tiles .tool-item").forEach(tile);
+
+    // Keep practice tiles in a fixed order
+    var box = document.getElementById("eaPracticeTiles");
+    if (box) {
+      var current = Array.prototype.map.call(box.children, function (b) { return b.dataset.page; });
+      var wanted = current.slice().sort(function (x, y) {
+        var ix = PRACTICE_ORDER.indexOf(x), iy = PRACTICE_ORDER.indexOf(y);
+        if (x === "adminTestResults") return 1;
+        if (y === "adminTestResults") return -1;
+        return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy);
+      });
+      if (current.join() !== wanted.join()) {
+        wanted.forEach(function (page) {
+          var b = box.querySelector('[data-page="' + page + '"]');
+          if (b) box.appendChild(b);
+        });
+      }
+    }
+
+    // Some tiles belong to another group
+    var people = document.getElementById("eaPeopleTiles");
+    var notice = admin.querySelector('#eaPracticeTiles [data-page="adminNotices"]');
+    if (people && notice) people.appendChild(notice);
+
+    // Live Online Users panel goes under the hero
+    var panel = document.getElementById("adminOnlinePanel");
+    var hero = admin.querySelector(".ea-hero");
+    if (panel && hero && hero.nextElementSibling !== panel) hero.after(panel);
+  }
+
+  var busy = false;
+  var observer = new MutationObserver(function () {
+    if (busy) return;
+    busy = true;
+    requestAnimationFrame(function () { organise(); busy = false; });
+  });
+
+  function start() {
+    var admin = document.getElementById("adminDashboard");
+    if (!admin) return;
+    organise();
+    observer.observe(admin, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>
+
+
+</body>
+</html>

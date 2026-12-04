@@ -1,0 +1,2878 @@
+// =====================================================
+// ENGLISH ACHIEVERS
+// IELTS LISTENING PRACTICE (auto-marked)
+// Admin: creates single parts or full tests (up to 4 parts)
+//        with a recording link for each part
+// Student: listens, answers, gets instant score + band estimate
+// Teacher (own batches) and Admin: see every result
+// =====================================================
+
+import {
+  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  collection, query, where, serverTimestamp, onAuthStateChanged
+} from "./firebase.js";
+
+const $ = id => document.getElementById(id);
+
+const CARD =
+  "padding:16px;border:1px solid #E1E6EF;border-radius:12px;" +
+  "margin:12px 0;background:#fff;color:#17233B";
+const INPUT =
+  "width:100%;box-sizing:border-box;padding:12px;margin:7px 0 12px";
+const BTN =
+  "padding:12px 14px;background:#1746a2;color:white;border:0;" +
+  "border-radius:8px;font-weight:bold";
+const GREY_BTN =
+  "padding:11px 14px;background:#E8EDFF;color:#344A9A;border:0;" +
+  "border-radius:8px;font-weight:bold";
+const DANGER_BTN =
+  "padding:11px 14px;background:#FDECEC;color:#C0392B;border:0;" +
+  "border-radius:8px;font-weight:bold";
+const MUTED = "color:#65718A;font-size:13px";
+
+const MAX_SECTIONS = 4;
+const FULL_TEST_MINUTES = 40;
+
+const TYPES = {
+  TFNG: { label: "True / False / Not Given", choices: ["TRUE", "FALSE", "NOT GIVEN"] },
+  YNNG: { label: "Yes / No / Not Given", choices: ["YES", "NO", "NOT GIVEN"] },
+  MCQ: { label: "Multiple choice", maxOptions: 8, startOptions: 4 },
+  MATCH: { label: "Matching", maxOptions: 10, startOptions: 5 },
+  GAP: { label: "Fill in the blank" }
+};
+
+// Suggested instructions, filled in when a new group of questions starts
+const DEFAULT_INSTRUCTIONS = {
+  TFNG: "Do the following statements agree with what you hear? Choose TRUE, FALSE or NOT GIVEN.",
+  YNNG: "Do the following statements agree with the speaker's views? Choose YES, NO or NOT GIVEN.",
+  MCQ: "Choose the correct letter, A, B or C.",
+  MATCH: "Choose the correct letter next to each question.",
+  GAP: "Complete the notes below. Write ONE WORD AND/OR A NUMBER for each answer."
+};
+
+// Question types offered for listening
+const BUILDER_TYPES = [
+  ["GAP", "+ Fill in the blank"],
+  ["MCQ", "+ Multiple choice"],
+  ["MATCH", "+ Matching / Map"]
+];
+
+const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+
+let profile = null;
+let timerHandle = null;
+let mockHooks = null;     // set when the test runs inside a Mock Test
+
+// Used by mock.js: runs this exam screen and hands the result back
+export function runMockListening(item, me, hooks) {
+  mockHooks = hooks;
+  const startKey = "ea-mock-" + me.uid + "-" + item.id + "-start";
+  const started = Number(storageGet(startKey)) || 0;
+  if (!started) storageSet(startKey, String(Date.now()));
+  runTest(item, me, !started);
+}
+
+export function listeningBand(correct, total) {
+  return bandEstimate(correct, total);
+}
+let session = 0;
+const liveAudio = new Set();
+
+// =====================================
+// HELPERS
+// =====================================
+
+function add(parent, tag, text, style = "") {
+  const el = document.createElement(tag);
+  el.textContent = text ?? "";
+  if (style) el.style.cssText = style;
+  parent.appendChild(el);
+  return el;
+}
+
+function badge(parent, text, background, color) {
+  return add(
+    parent, "span", text,
+    "display:inline-block;padding:5px 10px;border-radius:20px;" +
+    "font-size:12px;font-weight:bold;margin:4px 6px 4px 0;" +
+    "background:" + background + ";color:" + color
+  );
+}
+
+function label(parent, text) {
+  return add(parent, "label", text,
+    "display:block;font-size:12px;font-weight:bold");
+}
+
+function showContent() {
+  ["authSection", "pendingSection", "restrictedSection",
+   "dashboardSection"].forEach(id => {
+    const el = $(id);
+    if (el) el.classList.add("hidden");
+  });
+
+  const content = $("contentSection");
+  if (content) content.classList.remove("hidden");
+  window.scrollTo(0, 0);
+}
+
+function stopTimer() {
+  session++;
+  liveAudio.forEach(a => { try { a.pause(); } catch (e) { /* ignore */ } });
+  if (timerHandle) {
+    clearInterval(timerHandle);
+    timerHandle = null;
+  }
+}
+
+function toMillis(value) {
+  if (!value) return 0;
+  if (value.toMillis) return value.toMillis();
+  const t = new Date(value).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function fmtDate(value) {
+  const ms = toMillis(value);
+  return ms ? new Date(ms).toLocaleString() : "Just now";
+}
+
+function fmtTime(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function withTimeout(promise, ms = 15000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(
+      "The request timed out. Check your internet connection and try again."
+    )), ms))
+  ]);
+}
+
+async function fetchList(q) {
+  const snap = await getDocs(q);
+  const items = [];
+  snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+  return items;
+}
+
+async function loadProfile() {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please login again.");
+
+  const snap = await getDoc(doc(db, "users", user.uid));
+  if (!snap.exists()) throw new Error("Profile not found.");
+
+  const data = { ...snap.data(), uid: user.uid };
+  if (data.status !== "active") throw new Error("Your account is not active.");
+  return data;
+}
+
+async function activeBatches() {
+  const items = await fetchList(query(
+    collection(db, "batches"), where("status", "==", "active")
+  ));
+  return items
+    .map(b => ({ id: b.id, name: b.name || b.id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function teacherBatchIds(p) {
+  return (Array.isArray(p.assignedBatches) ? p.assignedBatches : [])
+    .map(item => typeof item === "string" ? item : item?.id)
+    .filter(Boolean);
+}
+
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+
+function storageSet(key, value) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch (e) { /* convenience only */ }
+}
+
+// =====================================
+// TEST STRUCTURE
+// =====================================
+
+// Old single passages have passage + questions; new ones have sections.
+function sectionsOf(item) {
+  if (item && Array.isArray(item.sections) && item.sections.length) {
+    return item.sections;
+  }
+  return [{
+    title: "",
+    passage: (item && item.passage) || "",
+    questions: (item && item.questions) || []
+  }];
+}
+
+function allQuestions(item) {
+  return sectionsOf(item).flatMap(s => s.questions || []);
+}
+
+// First global question number of each section
+function sectionStarts(item) {
+  let n = 0;
+  return sectionsOf(item).map(s => {
+    const start = n;
+    n += (s.questions || []).length;
+    return start;
+  });
+}
+
+function minutesOf(item) {
+  return sectionsOf(item).length === MAX_SECTIONS
+    ? FULL_TEST_MINUTES
+    : Number(item.minutes) || 20;
+}
+
+function isFullTest(item) {
+  return sectionsOf(item).length > 1;
+}
+
+// ---------- Recording links ----------
+
+// A part without its own link continues the previous part's recording
+function audioFor(sections, k) {
+  for (let x = k; x >= 0; x--) {
+    if (sections[x] && sections[x].audio) return sections[x].audio;
+  }
+  return "";
+}
+
+function driveId(url) {
+  const m = String(url).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{10,})/);
+  return m ? m[1] : "";
+}
+
+// Turns share links into links an audio player can play
+function audioSource(url) {
+  const id = driveId(url);
+  if (id) return "https://drive.google.com/uc?export=download&id=" + id;
+  if (/dropbox\.com/.test(url)) {
+    return url.replace(/([?&])dl=0/, "$1raw=1").replace(/([?&])dl=1/, "$1raw=1") +
+      (/[?&](raw|dl)=/.test(url) ? "" : (url.includes("?") ? "&" : "?") + "raw=1");
+  }
+  return url;
+}
+
+function drivePreview(url) {
+  const id = driveId(url);
+  return id ? "https://drive.google.com/file/d/" + id + "/preview" : "";
+}
+
+function labelFor(q, k) {
+  return q.type === "MATCH" && q.labels === "roman"
+    ? ROMAN[k]
+    : String.fromCharCode(65 + k);
+}
+
+function labelsOf(q) {
+  return (q.options || []).map((o, k) => labelFor(q, k));
+}
+
+// =====================================
+// QUESTIONS: PARSE + MARK
+// =====================================
+
+// One question per line:
+//   TFNG  | statement | TRUE
+//   YNNG  | statement | NOT GIVEN
+//   MCQ   | question | A) ... ; B) ... ; C) ... | B
+//   MATCH | paragraph or statement | i) ... ; ii) ... ; iii) ... | ii
+//   GAP   | sentence with ______ | answer/other accepted answer
+function parseQuestions(text) {
+  const questions = [];
+  const errors = [];
+  let note = "";
+  let title = "";
+  let heading = "";
+
+  // Instructions attach to the next question
+  const push = q => {
+    if (note) q.instruction = note;
+    if (title) q.title = title;
+    if (heading) q.heading = heading;
+    note = "";
+    title = "";
+    heading = "";
+    questions.push(q);
+  };
+
+  text.split("\n").map(l => l.trim()).filter(Boolean).forEach((line, i) => {
+    const parts = line.split("|").map(p => p.trim());
+    const type = (parts[0] || "").toUpperCase();
+    const n = i + 1;
+
+    if (type === "NOTE") {
+      note = parts.slice(1).join(" | ").trim();
+      return;
+    }
+
+    // TITLE = main heading (e.g. a form or notes title), HEAD = sub-heading
+    if (type === "TITLE") {
+      title = parts.slice(1).join(" | ").trim();
+      return;
+    }
+
+    if (type === "HEAD") {
+      heading = parts.slice(1).join(" | ").trim();
+      return;
+    }
+
+    if (!TYPES[type]) {
+      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH or GAP.");
+      return;
+    }
+
+    if (type === "MCQ" || type === "MATCH") {
+      const raw = (parts[2] || "").split(";").map(o => o.trim()).filter(Boolean);
+      const roman = type === "MATCH" && /^i\)/i.test(raw[0] || "");
+      const q = {
+        type,
+        text: parts[1],
+        labels: type === "MATCH" ? (roman ? "roman" : "letters") : undefined,
+        options: raw.map(o => o.replace(/^[A-Za-z]{1,4}\)\s*/, ""))
+      };
+
+      const answer = (parts[3] || "").trim();
+      const valid = labelsOf(q);
+      const found = valid.find(v => v.toLowerCase() === answer.toLowerCase());
+
+      if (!parts[1] || q.options.length < 2 || !answer) {
+        errors.push("Line " + n + ": " + type + " | question | A) ... ; B) ... | B");
+        return;
+      }
+      if (q.options.length > TYPES[type].maxOptions) {
+        errors.push("Line " + n + ": at most " + TYPES[type].maxOptions + " options.");
+        return;
+      }
+      if (!found) {
+        errors.push("Line " + n + ": answer must be one of " + valid.join(", "));
+        return;
+      }
+
+      q.answer = found;
+      if (!q.labels) delete q.labels;
+      push(q);
+      return;
+    }
+
+    const answer = (parts[2] || "").trim();
+
+    if (!parts[1] || !answer) {
+      errors.push("Line " + n + ": " + type + " | question | answer");
+      return;
+    }
+
+    if (type !== "GAP") {
+      const upper = answer.toUpperCase();
+      if (!TYPES[type].choices.includes(upper)) {
+        errors.push("Line " + n + ": answer must be " + TYPES[type].choices.join(" / "));
+        return;
+      }
+      push({ type, text: parts[1], answer: upper });
+      return;
+    }
+
+    push({ type, text: parts[1], answer });
+  });
+
+  return { questions, errors };
+}
+
+function normalise(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function isCorrect(q, given) {
+  if (given === undefined || given === null || given === "") return false;
+
+  if (q.type === "GAP") {
+    return q.answer.split("/").map(normalise).includes(normalise(given));
+  }
+
+  return String(given).toLowerCase() === String(q.answer).toLowerCase();
+}
+
+function mark(item, answers) {
+  const questions = allQuestions(item);
+  const correct = questions.filter((q, i) => isCorrect(q, answers[i])).length;
+  return { correct, total: questions.length };
+}
+
+function sectionScores(item, answers) {
+  const starts = sectionStarts(item);
+  return sectionsOf(item).map((s, k) => {
+    const qs = s.questions || [];
+    const correct = qs.filter((q, j) => isCorrect(q, answers[starts[k] + j])).length;
+    return { correct, total: qs.length };
+  });
+}
+
+// Official IELTS Listening band table (40 questions); shorter tests are scaled.
+function bandEstimate(correct, total) {
+  if (!total) return null;
+  const raw = Math.round((correct / total) * 40);
+  const table = [
+    [39, 9], [37, 8.5], [35, 8], [32, 7.5], [30, 7], [26, 6.5],
+    [23, 6], [18, 5.5], [16, 5], [13, 4.5], [10, 4], [8, 3.5],
+    [6, 3], [4, 2.5]
+  ];
+  const row = table.find(([min]) => raw >= min);
+  return row ? row[1] : 2;
+}
+
+function readAttempt(attempt) {
+  try {
+    const data = JSON.parse(attempt.answerText || "{}");
+    return {
+      answers: data.answers || {},
+      correct: Number(data.correct) || 0,
+      total: Number(data.total) || 0
+    };
+  } catch (error) {
+    return { answers: {}, correct: 0, total: 0 };
+  }
+}
+
+function answerLabel(q, value) {
+  if (value === undefined || value === null || value === "") return "(no answer)";
+  if (q.type === "MCQ" || q.type === "MATCH") {
+    const k = labelsOf(q).findIndex(l => l.toLowerCase() === String(value).toLowerCase());
+    return k >= 0 ? labelsOf(q)[k] + ") " + q.options[k] : String(value);
+  }
+  return String(value);
+}
+
+function correctLabel(q) {
+  return q.type === "GAP"
+    ? q.answer.split("/").join(" or ")
+    : answerLabel(q, q.answer);
+}
+
+function sameOptions(a, b) {
+  return a && b && a.type === b.type && a.labels === b.labels &&
+    JSON.stringify(a.options) === JSON.stringify(b.options);
+}
+
+// =====================================
+// STUDENT: LIST
+// =====================================
+
+function bandColour(band) {
+  if (band === null || band === undefined) return ["#EEF1F7", "#45506A"];
+  if (band >= 7) return ["#E3F7EC", "#13794F"];
+  if (band >= 5.5) return ["#E6EEFF", "#1746A2"];
+  if (band >= 4.5) return ["#FFF1D6", "#9A6A00"];
+  return ["#FDE8E8", "#B42318"];
+}
+
+function bestOf(attempts) {
+  return attempts.reduce((best, a) => {
+    const d = readAttempt(a);
+    const band = bandEstimate(d.correct, d.total);
+    return !best || band > best.band ? { band, correct: d.correct, total: d.total } : best;
+  }, null);
+}
+
+async function renderStudentListening() {
+  stopTimer();
+
+  const content = $("pageContent");
+  if (!content) return;
+  content.innerHTML = "";
+
+  const page = add(content, "div", "", "padding:4px 2px 20px");
+
+  // ---------- Hero ----------
+  const hero = add(page, "div", "",
+    "position:relative;overflow:hidden;border-radius:20px;padding:20px 18px 16px;" +
+    "color:white;background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%);" +
+    "box-shadow:0 10px 28px rgba(17,26,48,.25)");
+
+  add(hero, "div", "",
+    "position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;" +
+    "background:radial-gradient(circle,#C9A45C55,transparent 70%)");
+
+  const heroTop = add(hero, "div", "",
+    "position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px");
+  const heroText = add(heroTop, "div");
+  add(heroText, "p", "IELTS · LISTENING",
+    "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
+  add(heroText, "h2", "🎧 Listening Practice", "margin:6px 0 4px;font-size:24px;color:white");
+  add(heroText, "p", "Real exam format. Listen, answer, get your band.",
+    "margin:0;font-size:13px;color:#C8D0E4");
+
+  const refresh = add(heroTop, "button", "↻",
+    "flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #FFFFFF33;" +
+    "background:#FFFFFF14;color:white;font-size:18px");
+  refresh.type = "button";
+  refresh.title = "Refresh";
+
+  const stats = add(hero, "div", "",
+    "position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px");
+
+  function stat(labelText) {
+    const box = add(stats, "div", "",
+      "padding:10px 6px;border-radius:12px;background:#FFFFFF12;text-align:center;" +
+      "border:1px solid #FFFFFF1A");
+    const value = add(box, "div", "–", "font-size:20px;font-weight:bold;color:white");
+    add(box, "div", labelText, "font-size:11px;color:#AEB8D0;margin-top:2px");
+    return value;
+  }
+
+  const statDone = stat("Tests done");
+  const statBest = stat("Best band");
+  const statAvg = stat("Average band");
+  statBest.style.color = "#E8C77E";
+
+  // ---------- Tabs ----------
+  const tabBar = add(page, "div", "",
+    "display:flex;gap:4px;margin:16px 0 12px;padding:4px;border-radius:14px;background:#EEF1F7");
+  const body = add(page, "div", "Loading...");
+
+  const TAB_KEY = "ea-listening-tab";
+  let tab = storageGet(TAB_KEY) || "full";
+  let data = null;
+
+  const tabs = [
+    ["full", "🏆 Full Tests"],
+    ["single", "🎧 Practice"],
+    ["results", "📊 Results"]
+  ].map(([id, text]) => {
+    const b = add(tabBar, "button", text);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      tab = id;
+      storageSet(TAB_KEY, id);
+      drawTab();
+    });
+    return [b, id, text];
+  });
+
+  function drawTab() {
+    tabs.forEach(([b, id, text]) => {
+      const on = id === tab;
+      const n = data ? data.counts[id] : "";
+      b.textContent = text + (n !== "" ? " " + n : "");
+      b.style.cssText =
+        "flex:1;padding:10px 4px;border:0;border-radius:10px;font-size:13px;" +
+        (on ? "background:white;color:#111A30;font-weight:bold;box-shadow:0 2px 8px rgba(17,26,48,.12)"
+            : "background:transparent;color:#65718A");
+    });
+
+    if (!data) return;
+    body.innerHTML = "";
+
+    if (tab === "results") {
+      if (!data.mine.length) {
+        emptyState(body, "📊", "No results yet",
+          "Finish a test and your score, band and answers will appear here.");
+        return;
+      }
+      data.mine.forEach(a => body.appendChild(resultCard(a, data.map.get(a.practiceId), "student")));
+      return;
+    }
+
+    const group = tab === "full" ? data.full : data.single;
+
+    if (!group.length) {
+      emptyState(body, tab === "full" ? "🏆" : "🎧",
+        tab === "full" ? "No full tests yet" : "No practice parts yet",
+        "Your teachers will add new tests soon. Pull ↻ to check again.");
+      return;
+    }
+
+    group.forEach(item => body.appendChild(
+      tab === "full" ? fullTestCard(item, data.mine, data.me) : passageCard(item, data.mine, data.me)
+    ));
+  }
+
+  async function load() {
+    body.textContent = "Loading...";
+
+    try {
+      const me = await loadProfile();
+
+      const queries = [
+        fetchList(query(collection(db, "practiceItems"),
+          where("batchIds", "array-contains", "ALL")))
+      ];
+
+      if (me.batchId) {
+        queries.push(fetchList(query(collection(db, "practiceItems"),
+          where("batchIds", "array-contains", me.batchId))));
+      }
+
+      const [itemLists, attempts] = await Promise.all([
+        Promise.all(queries),
+        fetchList(query(collection(db, "practiceAttempts"),
+          where("studentId", "==", me.uid)))
+      ]);
+
+      const map = new Map();
+      itemLists.flat().forEach(item => {
+        if (item.skill === "listening") map.set(item.id, item);
+      });
+
+      const items = [...map.values()]
+        .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+
+      const mine = attempts
+        .filter(a => a.skill === "listening")
+        .sort((a, b) => toMillis(b.submittedAt) - toMillis(a.submittedAt));
+
+      const full = items.filter(isFullTest);
+      const single = items.filter(i => !isFullTest(i));
+
+      data = {
+        me, map, mine, full, single,
+        counts: { full: full.length, single: single.length, results: mine.length }
+      };
+
+      // Stats
+      const bands = mine.map(a => {
+        const d = readAttempt(a);
+        return bandEstimate(d.correct, d.total);
+      }).filter(b => b !== null);
+
+      statDone.textContent = String(mine.length);
+      statBest.textContent = bands.length ? String(Math.max(...bands)) : "–";
+      statAvg.textContent = bands.length
+        ? String(Math.round(bands.reduce((s, b) => s + b, 0) / bands.length * 2) / 2)
+        : "–";
+
+      if (tab === "full" && !full.length && single.length) tab = "single";
+      drawTab();
+
+    } catch (error) {
+      console.error("Student listening error:", error);
+      body.textContent = "Unable to load: " + error.message;
+    }
+  }
+
+  refresh.addEventListener("click", load);
+  drawTab();
+  await load();
+}
+
+function emptyState(parent, icon, title, text) {
+  const box = add(parent, "div", "",
+    "text-align:center;padding:34px 20px;border-radius:16px;background:#fff;" +
+    "border:1.5px dashed #D5DCE8");
+  add(box, "div", icon, "font-size:38px");
+  add(box, "h3", title, "margin:8px 0 4px;color:#111A30");
+  add(box, "p", text, MUTED + ";margin:0;line-height:1.6");
+}
+
+function bandPill(parent, best, dark) {
+  if (!best) {
+    return add(parent, "span", "NEW",
+      "flex:none;align-self:flex-start;padding:5px 10px;border-radius:20px;font-size:11px;font-weight:bold;" +
+      "letter-spacing:1px;" + (dark ? "background:#C9A45C;color:#111A30" : "background:#E6EEFF;color:#1746A2"));
+  }
+  const [bg, fg] = bandColour(best.band);
+  const pill = add(parent, "div", "",
+    "flex:none;align-self:flex-start;text-align:center;padding:6px 10px;border-radius:12px;" +
+    (dark ? "background:#FFFFFF14;border:1px solid #FFFFFF26" : "background:" + bg));
+  add(pill, "div", "BEST", "font-size:9px;letter-spacing:1px;font-weight:bold;color:" +
+    (dark ? "#AEB8D0" : fg));
+  add(pill, "div", String(best.band), "font-size:20px;font-weight:bold;line-height:1.1;color:" +
+    (dark ? "#E8C77E" : fg));
+  return pill;
+}
+
+function fullTestCard(item, mine, me) {
+  const total = allQuestions(item).length;
+  const done = mine.filter(a => a.practiceId === item.id);
+  const best = bestOf(done);
+
+  const card = document.createElement("div");
+  card.style.cssText =
+    "position:relative;overflow:hidden;margin:0 0 14px;padding:18px;border-radius:18px;color:white;" +
+    "background:linear-gradient(150deg,#111A30 0%,#1F3160 100%);" +
+    "box-shadow:0 8px 22px rgba(17,26,48,.22)";
+
+  add(card, "div", "",
+    "position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(#E8C77E,#B18A42)");
+
+  const top = add(card, "div", "", "display:flex;justify-content:space-between;gap:10px");
+  const left = add(top, "div", "", "min-width:0");
+  add(left, "p", "FULL TEST · " + sectionsOf(item).length + " PARTS",
+    "margin:0;font-size:11px;letter-spacing:1.5px;color:#C9A45C;font-weight:bold");
+  add(left, "h3", item.title || "Listening test",
+    "margin:6px 0 0;font-size:19px;line-height:1.3;color:white");
+  bandPill(top, best, true);
+
+  const meta = add(card, "div", "", "display:flex;gap:14px;margin:10px 0 12px;font-size:13px;color:#C8D0E4");
+  add(meta, "span", "⏱ " + minutesOf(item) + " min");
+  add(meta, "span", "📝 " + total + " questions");
+  if (done.length) add(meta, "span", "🔁 " + done.length + "×");
+  add(meta, "span", "🔒 Plays once");
+
+  const list = add(card, "div", "",
+    "padding:10px 12px;border-radius:12px;background:#FFFFFF0D;border:1px solid #FFFFFF14");
+  sectionsOf(item).forEach((s, k) => {
+    const row = add(list, "div", "",
+      "display:flex;gap:10px;align-items:center;padding:5px 0;font-size:14px");
+    add(row, "span", String(k + 1),
+      "flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;" +
+      "background:#C9A45C;color:#111A30;font-weight:bold;font-size:12px");
+    add(row, "span", s.title || "Part " + (k + 1),
+      "color:#E6EAF3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
+  });
+
+  const start = add(card, "button", done.length ? "Retake test  →" : "Start test  →",
+    "width:100%;margin-top:14px;padding:13px;border:0;border-radius:12px;font-size:15px;" +
+    "font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C)");
+  start.type = "button";
+  start.addEventListener("click", () => renderTest(item, me));
+
+  return card;
+}
+
+function passageCard(item, mine, me) {
+  const total = allQuestions(item).length;
+  const done = mine.filter(a => a.practiceId === item.id);
+  const best = bestOf(done);
+  const part = sectionsOf(item)[0];
+
+  const card = document.createElement("div");
+  card.style.cssText =
+    "margin:0 0 12px;padding:16px;border-radius:16px;background:#fff;color:#17233B;" +
+    "border:1px solid #E6EAF2;box-shadow:0 4px 14px rgba(17,26,48,.06)";
+
+  const top = add(card, "div", "", "display:flex;gap:12px;align-items:flex-start");
+  add(top, "div", "🎧",
+    "flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;" +
+    "background:linear-gradient(135deg,#E6EEFF,#D3DFFF);font-size:20px");
+  const text = add(top, "div", "", "flex:1;min-width:0");
+  add(text, "h3", item.title || "Listening practice",
+    "margin:0 0 4px;font-size:16px;line-height:1.35;color:#111A30");
+  add(text, "p", "⏱ " + minutesOf(item) + " min  ·  📝 " + total + " questions" +
+    (done.length ? "  ·  🔁 " + done.length + "×" : ""),
+    "margin:0;font-size:12px;color:#65718A");
+  bandPill(top, best, false);
+
+  if (true) {
+    add(card, "p", (part.title ? part.title + "  ·  " : "") + "🔒 Recording plays once",
+      "margin:12px 0 0;font-size:13px;line-height:1.6;color:#5A6680");
+  }
+
+  const start = add(card, "button", done.length ? "Practise again  →" : "Start practice  →",
+    "width:100%;margin-top:12px;padding:11px;border-radius:10px;font-size:14px;font-weight:bold;" +
+    (done.length
+      ? "background:white;color:#1746A2;border:1.5px solid #1746A2"
+      : "background:#1746A2;color:white;border:1.5px solid #1746A2"));
+  start.type = "button";
+  start.addEventListener("click", () => renderTest(item, me));
+
+  return card;
+}
+
+// =====================================
+// STUDENT: TEST SCREEN
+// =====================================
+
+// =====================================
+// EXAM START SCREEN (real-exam style rules before the clock starts)
+// =====================================
+
+function examIntro(options) {
+  stopTimer();
+
+  const content = $("pageContent");
+  content.innerHTML = "";
+  window.scrollTo(0, 0);
+
+  const wrap = add(content, "div", "", "padding:5px 2px 20px");
+
+  const back = add(wrap, "button", "← Back", GREY_BTN);
+  back.type = "button";
+  back.addEventListener("click", options.onBack);
+
+  const card = add(wrap, "div", "",
+    "margin-top:14px;border-radius:20px;overflow:hidden;background:#fff;" +
+    "border:1px solid #E6EAF2;box-shadow:0 10px 28px rgba(17,26,48,.12)");
+
+  const head = add(card, "div", "",
+    "padding:20px 18px;color:white;" +
+    "background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%)");
+  add(head, "p", options.eyebrow,
+    "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
+  add(head, "h2", options.title, "margin:6px 0 12px;font-size:22px;color:white;line-height:1.3");
+
+  const facts = add(head, "div", "", "display:flex;flex-wrap:wrap;gap:8px");
+  options.facts.forEach(text => {
+    add(facts, "span", text,
+      "padding:6px 10px;border-radius:20px;font-size:12px;font-weight:bold;" +
+      "background:#FFFFFF14;border:1px solid #FFFFFF26;color:#E6EAF3");
+  });
+
+  const body = add(card, "div", "", "padding:16px 18px 18px");
+  add(body, "p", "INSTRUCTIONS TO CANDIDATES",
+    "margin:0 0 10px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
+
+  options.rules.forEach(([icon, text, strong]) => {
+    const row = add(body, "div", "",
+      "display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;" +
+      "border-radius:12px;" + (strong
+        ? "background:#FDECEC;border:1px solid #F5C2C2"
+        : "background:#F5F7FB;border:1px solid #E6EAF2"));
+    add(row, "span", icon, "flex:none;font-size:18px;line-height:1.4");
+    add(row, "span", text,
+      "font-size:14px;line-height:1.55;color:" + (strong ? "#8B1E1E;font-weight:bold" : "#17233B"));
+  });
+
+  const agreeRow = add(body, "label", "",
+    "display:flex;gap:10px;align-items:center;margin:14px 0 0;font-size:14px;font-weight:bold");
+  const agree = document.createElement("input");
+  agree.type = "checkbox";
+  agree.style.cssText = "width:20px;height:20px;margin:0;flex:none";
+  agreeRow.appendChild(agree);
+  add(agreeRow, "span", "I have read the instructions and I am ready.");
+
+  const start = add(body, "button", options.startText,
+    "width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;font-size:16px;" +
+    "font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C);opacity:.5");
+  start.type = "button";
+  start.disabled = true;
+
+  agree.addEventListener("change", () => {
+    start.disabled = !agree.checked;
+    start.style.opacity = agree.checked ? "1" : ".5";
+  });
+
+  start.addEventListener("click", () => {
+    if (!agree.checked) return;
+    options.onStart();
+  });
+}
+
+function renderTest(item, me) {
+  mockHooks = null;
+  const sections = sectionsOf(item);
+  const questions = allQuestions(item);
+  const startKey = "ea-listening-" + me.uid + "-" + item.id + "-start";
+  const limit = minutesOf(item) * 60;
+  const startedAt = Number(storageGet(startKey)) || 0;
+
+  // Test already running (student left and came back): no start screen
+  if (startedAt && Date.now() - startedAt < limit * 1000 + 6 * 3600 * 1000) {
+    runTest(item, me, false);
+    return;
+  }
+
+  examIntro({
+    eyebrow: "IELTS LISTENING",
+    title: item.title || "Listening test",
+    facts: [
+      "⏱ " + minutesOf(item) + " minutes",
+      "🎧 " + sections.length + (sections.length > 1 ? " parts" : " part"),
+      "📝 " + questions.length + " questions"
+    ],
+    rules: [
+      ["🔊", "Put on your headphones and check the volume now.", false],
+      ["▶️", "The recording starts automatically when you tap Start, together with the timer.", false],
+      ["⛔", "You cannot pause, rewind or skip the recording. You will hear it only ONCE.", true],
+      ["📄", "Read the questions while the instructions play. Answer while you listen.", false],
+      ["✍️", "Type your answers. Copy-paste is not allowed and spelling counts.", false],
+      ["🚫", "Leaving this page does NOT stop the timer or the recording.", true],
+      ["✅", "The test is submitted automatically when the time is up.", false]
+    ],
+    startText: "▶ Start test & play recording",
+    onBack: renderStudentListening,
+    onStart: () => {
+      storageSet(startKey, String(Date.now()));
+      runTest(item, me, true);
+    }
+  });
+}
+
+function runTest(item, me, fromStart) {
+  stopTimer();
+  const mySession = session;
+
+  const content = $("pageContent");
+  content.innerHTML = "";
+  window.scrollTo(0, 0);
+
+  const sections = sectionsOf(item);
+  const starts = sectionStarts(item);
+  const questions = allQuestions(item);
+  const hooks = mockHooks;
+  const draftKey = (hooks ? "ea-mock-" : "ea-listening-") + me.uid + "-" + item.id;
+  const fullTest = sections.length === MAX_SECTIONS;
+  const limit = minutesOf(item) * 60;
+
+  // The clock keeps running if the student leaves and comes back
+  const startKey = draftKey + "-start";
+  let startedAt = Number(storageGet(startKey)) || 0;
+  if (!startedAt || Date.now() - startedAt > limit * 1000 + 6 * 3600 * 1000) {
+    startedAt = Date.now();
+    storageSet(startKey, String(startedAt));
+  }
+  let submitting = false;
+
+  let answers = {};
+  try { answers = JSON.parse(storageGet(draftKey) || "{}"); } catch (e) { answers = {}; }
+
+  const wrap = add(content, "div", "", "padding:5px");
+
+  const back = add(wrap, "button", hooks ? "← Back to Mock Test" : "← Back to Listening", GREY_BTN);
+  back.type = "button";
+  back.addEventListener("click", () => {
+    if (!confirm("Leave the test? The timer and the recording keep running.")) return;
+    stopTimer();
+    stopAllAudio();
+    if (hooks) hooks.onBack();
+    else renderStudentListening();
+  });
+
+  // Sticky bar: timer, answered count, audio player, part buttons
+  const bar = add(wrap, "div", "",
+    "position:sticky;top:0;z-index:5;background:#111A30;color:white;" +
+    "padding:10px 12px;border-radius:14px;margin:14px 0 10px;" +
+    "box-shadow:0 8px 20px rgba(17,26,48,.25)");
+
+  const barTop = add(bar, "div", "",
+    "display:flex;justify-content:space-between;align-items:center;gap:10px");
+  const timerText = add(barTop, "strong", "⏱ " + fmtTime(limit), "font-size:18px");
+  const doneText = add(barTop, "span", "", "font-weight:bold;font-size:14px");
+
+  const playerBox = add(bar, "div", "", "margin-top:10px");
+
+  const pills = add(bar, "div", "",
+    "display:" + (sections.length > 1 ? "flex" : "none") + ";gap:6px;margin-top:10px");
+
+  const body = add(wrap, "div");
+
+  let current = 0;
+  let view = "q";
+
+  const pillButtons = sections.map((s, k) => {
+    const b = add(pills, "button", "Part " + (k + 1));
+    b.type = "button";
+    b.addEventListener("click", () => {
+      current = k;
+      draw();
+    });
+    return b;
+  });
+
+  // ---------- Audio: one continuous recording, like the real test ----------
+  // It starts with the timer, plays Part 1 to the last part without
+  // stopping, and cannot be paused, rewound or skipped.
+  const segments = [];
+  sections.forEach((s, k) => {
+    const url = audioFor(sections, k);
+    if (url && (!segments.length || segments[segments.length - 1].url !== url)) {
+      segments.push({ url, part: k, duration: 0 });
+    }
+  });
+
+  const audioKey = draftKey + "-audio";
+  let audioStartedAt = Number(storageGet(audioKey)) || 0;
+  let seg = -1;
+  let finished = false;
+  let failed = false;
+  let needsTap = false;
+  let lastTime = 0;
+
+  const audio = new Audio();
+  audio.preload = "auto";
+  liveAudio.add(audio);
+
+  function stopAllAudio() {
+    try { audio.pause(); } catch (e) { /* ignore */ }
+  }
+
+  const alive = () => session === mySession && document.body.contains(playerBox);
+
+  // Block the phone's media controls (lock screen / notification)
+  try {
+    if (navigator.mediaSession) {
+      ["pause", "seekbackward", "seekforward", "seekto", "previoustrack", "nexttrack", "stop"]
+        .forEach(action => {
+          try { navigator.mediaSession.setActionHandler(action, () => {}); } catch (e) { /* not supported */ }
+        });
+    }
+  } catch (e) { /* ignore */ }
+
+  audio.addEventListener("pause", () => {
+    // Anything that pauses the recording (other than leaving) restarts it
+    if (alive() && !audio.ended && !finished && !needsTap && seg >= 0) {
+      audio.play().catch(() => { needsTap = true; drawPlayer(); });
+    }
+  });
+
+  audio.addEventListener("seeking", () => {
+    if (!alive() || seekingAllowed) return;
+    if (Math.abs(audio.currentTime - lastTime) > 1.5) audio.currentTime = lastTime;
+  });
+
+  audio.addEventListener("timeupdate", () => {
+    if (!audio.seeking) lastTime = audio.currentTime;
+    updateProgress();
+  });
+
+  audio.addEventListener("ended", () => {
+    if (!alive()) return;
+    if (seg + 1 < segments.length) {
+      playSegment(seg + 1, 0);
+      const part = segments[seg].part;
+      if (part !== current) {
+        current = part;
+        draw();
+      }
+      toast("🎧 Part " + (part + 1) + " is starting");
+    } else {
+      finished = true;
+      drawPlayer();
+    }
+  });
+
+  audio.addEventListener("error", () => {
+    if (!alive() || seg < 0) return;
+    failed = true;
+    drawPlayer();
+  });
+
+  let seekingAllowed = false;
+
+  function playSegment(k, offset) {
+    seg = k;
+    failed = false;
+    lastTime = offset;
+    audio.src = audioSource(segments[k].url);
+    if (offset > 0) {
+      seekingAllowed = true;
+      audio.addEventListener("loadedmetadata", () => {
+        try { audio.currentTime = offset; } catch (e) { /* ignore */ }
+        lastTime = offset;
+        setTimeout(() => { seekingAllowed = false; }, 500);
+      }, { once: true });
+    }
+    tryPlay();
+  }
+
+  function tryPlay() {
+    audio.play().then(() => {
+      needsTap = false;
+      drawPlayer();
+    }).catch(error => {
+      console.error("Audio play error:", error);
+      if (error && error.name === "NotAllowedError") needsTap = true;
+      else failed = true;
+      drawPlayer();
+    });
+  }
+
+  function startRecording() {
+    if (!segments.length) return;
+    audioStartedAt = Date.now();
+    storageSet(audioKey, String(audioStartedAt));
+    playSegment(0, 0);
+    current = segments[0].part;
+  }
+
+  // Coming back to the test: the recording "kept playing" while away
+  function loadDuration(url) {
+    return new Promise(resolve => {
+      const probe = new Audio();
+      const done = value => { resolve(value); probe.src = ""; };
+      probe.preload = "metadata";
+      probe.addEventListener("loadedmetadata", () => done(isFinite(probe.duration) ? probe.duration : 0), { once: true });
+      probe.addEventListener("error", () => done(0), { once: true });
+      setTimeout(() => done(0), 8000);
+      probe.src = audioSource(url);
+    });
+  }
+
+  async function resumeRecording() {
+    const durations = await Promise.all(segments.map(s => loadDuration(s.url)));
+    if (!alive()) return;
+    let elapsed = (Date.now() - audioStartedAt) / 1000;
+
+    for (let k = 0; k < segments.length; k++) {
+      if (!durations[k]) { playSegment(k, 0); return; }
+      if (elapsed < durations[k] - 1) {
+        playSegment(k, Math.max(0, elapsed));
+        if (segments[k].part !== current) { current = segments[k].part; draw(); }
+        return;
+      }
+      elapsed -= durations[k];
+    }
+
+    finished = true;
+    drawPlayer();
+  }
+
+  function toast(text) {
+    const old = document.getElementById("eaToast");
+    if (old) old.remove();
+    const t = document.createElement("div");
+    t.id = "eaToast";
+    t.textContent = text;
+    t.style.cssText =
+      "position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;" +
+      "background:#111A30;color:#E8C77E;padding:11px 16px;border-radius:24px;" +
+      "font-weight:bold;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3)";
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+
+  let progressFill = null;
+  let progressText = null;
+
+  function updateProgress() {
+    if (!progressFill) return;
+    const d = isFinite(audio.duration) ? audio.duration : 0;
+    progressFill.style.width = (d ? audio.currentTime / d * 100 : 0) + "%";
+    progressText.textContent = fmtTime(audio.currentTime) + (d ? " / " + fmtTime(d) : "");
+  }
+
+  function drawPlayer() {
+    playerBox.innerHTML = "";
+    progressFill = null;
+
+    if (!segments.length) {
+      add(playerBox, "p", "🎧 No recording for this test.", "margin:0;font-size:13px;color:#C8D0E4");
+      return;
+    }
+
+    const box = add(playerBox, "div", "",
+      "padding:10px 12px;border-radius:12px;background:#FFFFFF12;border:1px solid #FFFFFF1F");
+
+    if (failed) {
+      const preview = drivePreview(segments[Math.max(0, seg)].url);
+      if (preview) {
+        add(box, "p", "🎧 Tap play below:", "margin:0 0 6px;font-size:12px;color:#C8D0E4");
+        const frame = document.createElement("iframe");
+        frame.src = preview;
+        frame.allow = "autoplay";
+        frame.style.cssText = "width:100%;height:60px;border:0;border-radius:8px;background:white";
+        box.appendChild(frame);
+      } else {
+        add(box, "p", "⚠ The recording could not be loaded. Check your internet and tap below, " +
+          "or tell your teacher.", "margin:0 0 8px;font-size:13px;color:#FFD27A;line-height:1.5");
+        const retry = add(box, "button", "↻ Try again",
+          "padding:8px 14px;border-radius:8px;border:0;font-weight:bold;background:#C9A45C;color:#111A30");
+        retry.type = "button";
+        retry.addEventListener("click", () => { failed = false; tryPlay(); });
+      }
+      return;
+    }
+
+    if (needsTap) {
+      add(box, "p", "The recording kept playing while you were away. Tap to listen from where it is now.",
+        "margin:0 0 8px;font-size:12px;color:#FFD27A;line-height:1.5");
+      const go = add(box, "button", "🔊 Continue listening",
+        "width:100%;padding:11px;border-radius:10px;border:0;font-weight:bold;font-size:15px;" +
+        "background:linear-gradient(90deg,#E8C77E,#C9A45C);color:#111A30");
+      go.type = "button";
+      go.addEventListener("click", () => { needsTap = false; tryPlay(); });
+      return;
+    }
+
+    if (finished) {
+      add(box, "p", "✓ The recording has finished. Check your answers, then submit.",
+        "margin:0;font-size:13px;font-weight:bold;color:#7CE0A8");
+      return;
+    }
+
+    const partNow = seg >= 0 ? segments[seg].part : 0;
+    const label = add(box, "div", "",
+      "display:flex;justify-content:space-between;align-items:center;font-size:12px;" +
+      "color:#C8D0E4;margin-bottom:6px");
+    add(label, "span", seg >= 0
+      ? "🔊 Now playing" + (sections.length > 1 ? " · Part " + (partNow + 1) : "")
+      : "🎧 Loading recording...", "font-weight:bold;color:#E8C77E");
+    progressText = add(label, "span", "0:00");
+
+    const track = add(box, "div", "",
+      "height:6px;border-radius:6px;background:#FFFFFF22;overflow:hidden");
+    progressFill = add(track, "div", "",
+      "height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#E8C77E,#C9A45C);" +
+      "transition:width .3s linear");
+
+    add(box, "p", "🔒 The recording cannot be paused, rewound or skipped.",
+      "margin:8px 0 0;font-size:11px;color:#AEB8D0");
+
+    updateProgress();
+  }
+
+  function answeredIn(k) {
+    const qs = sections[k].questions || [];
+    return qs.filter((q, j) => {
+      const v = answers[starts[k] + j];
+      return v !== undefined && v !== "";
+    }).length;
+  }
+
+  function updateBar() {
+    const count = questions.filter((q, i) =>
+      answers[i] !== undefined && answers[i] !== "").length;
+    doneText.textContent = count + " / " + questions.length + " answered";
+    doneText.style.color = count === questions.length ? "#7CE0A8" : "#FFD27A";
+
+    pillButtons.forEach((b, k) => {
+      const on = k === current;
+      const n = answeredIn(k);
+      const all = (sections[k].questions || []).length;
+      b.textContent = "Part " + (k + 1) + "  " + n + "/" + all;
+      b.style.cssText =
+        "flex:1;padding:8px 2px;border-radius:8px;font-size:11px;font-weight:bold;" +
+        (on ? "background:#C9A45C;color:#111A30;border:0"
+            : "background:transparent;color:white;border:1px solid #FFFFFF44");
+    });
+  }
+
+  function save(i, value) {
+    answers[i] = value;
+    storageSet(draftKey, JSON.stringify(answers));
+    updateBar();
+  }
+
+  function draw() {
+    body.innerHTML = "";
+    window.scrollTo(0, 0);
+    updateBar();
+    drawPlayer();
+
+    const s = sections[current];
+    const qs = s.questions || [];
+    const first = starts[current];
+
+    if (current === 0 && !questions.some((q, i) => answers[i] !== undefined && answers[i] !== "")) {
+      add(body, "p",
+        "🎧 The recording plays by itself" +
+        (sections.length > 1 ? " from Part 1 to Part " + sections.length +
+          ". Use the Part buttons to see other questions." : ".") +
+        " Type your answers while you listen.",
+        "margin:0 0 10px;padding:10px 12px;border-radius:10px;" +
+        "background:#FFF6E3;color:#7A5A12;font-size:13px;line-height:1.5");
+    }
+
+    if (sections.length > 1 || s.title) {
+      const head = add(body, "div", "", "margin:4px 0 8px");
+      if (sections.length > 1) {
+        add(head, "p", "PART " + (current + 1),
+          "margin:0;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
+      }
+      if (s.title) add(head, "h3", s.title, "margin:2px 0 0;color:#111A30");
+    }
+
+    if (view !== "q") return;
+
+    // Questions – laid out like an exam paper
+    const paper = add(body, "div", "",
+      "background:#fff;border:1px solid #E1E6EF;border-radius:12px;" +
+      "padding:6px 16px 16px;color:#17233B");
+
+    let lastType = null;
+    let lastMatch = null;
+
+    qs.forEach((q, j) => {
+      const i = first + j;
+
+      if (q.type !== lastType || q.instruction) {
+        // A group runs until the type changes or new instructions start
+        let end = j;
+        while (qs[end + 1] && qs[end + 1].type === q.type && !qs[end + 1].instruction) end++;
+
+        add(paper, "h3", end > j
+          ? "Questions " + (i + 1) + "–" + (first + end + 1)
+          : "Question " + (i + 1),
+          "margin:20px 0 8px;font-size:18px;color:#111A30");
+
+        add(paper, "p", q.instruction || DEFAULT_INSTRUCTIONS[q.type],
+          "margin:0 0 12px;font-size:15px;line-height:1.6;font-style:italic;" +
+          "color:#3A4560;white-space:pre-wrap");
+
+        lastType = q.type;
+      }
+
+      // Matching: show the list of choices once per group
+      if (q.type === "MATCH" && !sameOptions(q, lastMatch)) {
+        const box = add(paper, "div", "",
+          "padding:12px 14px;margin:4px 0 12px;border:1px solid #CFC4A8;border-radius:8px;" +
+          "background:#FFFCF4");
+        add(box, "p", q.labels === "roman" ? "List of Headings" : "List of Choices",
+          "margin:0 0 8px;font-weight:bold;text-align:center");
+        q.options.forEach((o, k) => {
+          const row = add(box, "div", "",
+            "display:flex;gap:10px;margin:5px 0;line-height:1.5;font-size:15px");
+          add(row, "span", labelFor(q, k), "min-width:30px;font-weight:bold");
+          add(row, "span", o);
+        });
+      }
+      lastMatch = q.type === "MATCH" ? q : null;
+
+      // Title and sub-headings inside a group (form or notes layout)
+      if (q.title) {
+        add(paper, "p", q.title,
+          "margin:10px 0 6px;padding:9px 12px;border:1.5px solid #17233B;border-radius:6px;" +
+          "text-align:center;font-weight:bold;font-size:16px;color:#111A30");
+      }
+      if (q.heading) {
+        add(paper, "p", q.heading,
+          "margin:14px 0 2px;font-weight:bold;font-style:italic;font-size:15px;color:#1746a2");
+      }
+
+      const item = add(paper, "div", "",
+        "display:flex;gap:10px;padding:10px 0;border-top:1px solid #F0F2F6");
+      add(item, "strong", (i + 1) + ".", "min-width:26px;font-size:15px;line-height:1.7");
+      const main = add(item, "div", "", "flex:1;min-width:0");
+
+      // Fill in the blank: the box goes inside the sentence
+      if (q.type === "GAP") {
+        const line = add(main, "p", "", "margin:0;font-size:15px;line-height:2.1");
+        const input = document.createElement("input");
+        input.type = "text";
+        input.autocomplete = "off";
+        input.autocapitalize = "off";
+        input.spellcheck = false;
+        input.setAttribute("autocorrect", "off");
+        input.setAttribute("data-answer", "1");
+        input.value = answers[i] || "";
+        input.setAttribute("aria-label", "Answer " + (i + 1));
+        input.style.cssText =
+          "width:130px;max-width:60%;padding:3px 6px;margin:0 3px;font-size:15px;" +
+          "border:0;border-bottom:2px solid #1746a2;background:#F3F6FF;" +
+          "border-radius:4px 4px 0 0;color:#1746a2;font-weight:bold";
+        input.addEventListener("input", () => save(i, input.value.trim()));
+
+        const parts = q.text.split(/_{3,}/);
+        if (parts.length > 1) {
+          line.appendChild(document.createTextNode(parts[0]));
+          line.appendChild(input);
+          line.appendChild(document.createTextNode(parts.slice(1).join(" ")));
+        } else {
+          line.appendChild(document.createTextNode(q.text + " "));
+          line.appendChild(input);
+        }
+        return;
+      }
+
+      add(main, "p", q.text, "margin:0 0 8px;font-size:15px;line-height:1.7");
+
+      const buttons = [];
+
+      if (q.type === "MCQ") {
+        // A, B, C, D listed under the question
+        q.options.forEach((o, k) => {
+          const value = labelFor(q, k);
+          const b = add(main, "button", "");
+          b.type = "button";
+          add(b, "span", value, "");
+          add(b, "span", o, "flex:1;text-align:left");
+          buttons.push([b, value, "row"]);
+        });
+      } else {
+        // TRUE / FALSE / NOT GIVEN, or matching labels, in one compact row
+        const row = add(main, "div", "", "display:flex;flex-wrap:wrap;gap:6px");
+        const values = q.type === "MATCH" ? labelsOf(q) : TYPES[q.type].choices;
+        values.forEach(value => {
+          const b = add(row, "button", value);
+          b.type = "button";
+          buttons.push([b, value, "pill"]);
+        });
+      }
+
+      function paint() {
+        buttons.forEach(([b, value, kind]) => {
+          const chosen = String(answers[i]).toLowerCase() === value.toLowerCase();
+          const colours = chosen
+            ? "background:#1746a2;color:white;border:1.5px solid #1746a2;font-weight:bold"
+            : "background:white;color:#17233B;border:1.5px solid #C9D1E0";
+
+          if (kind === "row") {
+            b.style.cssText =
+              "display:flex;gap:10px;align-items:flex-start;width:100%;padding:8px 10px;" +
+              "margin:4px 0;border-radius:8px;font-size:14px;line-height:1.5;" + colours;
+            b.firstChild.style.cssText =
+              "display:inline-grid;place-items:center;min-width:24px;height:24px;" +
+              "border-radius:50%;font-weight:bold;font-size:13px;" +
+              (chosen ? "background:white;color:#1746a2" : "background:#EEF1F7;color:#17233B");
+          } else {
+            b.style.cssText =
+              "padding:6px 12px;min-width:40px;border-radius:16px;font-size:13px;" + colours;
+          }
+        });
+      }
+
+      buttons.forEach(([b, value]) => {
+        b.addEventListener("click", () => {
+          save(i, value);
+          paint();
+        });
+      });
+
+      paint();
+    });
+
+    // Bottom navigation
+    const nav = add(body, "div", "", "display:flex;gap:8px;margin-top:14px");
+
+    if (current < sections.length - 1) {
+      const next = add(nav, "button", "Next: Part " + (current + 2) + " →", BTN);
+      next.type = "button";
+      next.style.flex = "1";
+      next.addEventListener("click", () => {
+        current += 1;
+        draw();
+      });
+    }
+
+    const submit = add(body, "button", "✓ Submit test",
+      BTN + ";background:#16865B");
+    submit.type = "button";
+    submit.style.cssText += ";width:100%;margin-top:10px;padding:14px";
+    submit.addEventListener("click", () => submitTest(false));
+    submitButton = submit;
+
+    message = add(body, "p", "", "margin-top:10px;font-size:13px");
+  }
+
+  let submitButton = null;
+  let message = null;
+
+  async function submitTest(timeUp) {
+    if (submitting) return;
+
+    const unanswered = questions.filter((q, i) =>
+      answers[i] === undefined || answers[i] === "").length;
+
+    if (!timeUp && unanswered && !confirm(unanswered +
+        " question(s) are not answered. Submit anyway?")) {
+      return;
+    }
+
+    if (hooks) {
+      // Mock Test: give the answers back to mock.js
+      const r = mark(item, answers);
+      submitting = true;
+      stopTimer();
+      storageSet(draftKey, "");
+      storageSet(startKey, "");
+      storageSet(audioKey, "");
+      hooks.onDone({
+        answers, correct: r.correct, total: r.total,
+        band: bandEstimate(r.correct, r.total),
+        spent: Math.min(limit, Math.round((Date.now() - startedAt) / 1000)),
+        timeUp: !!timeUp
+      });
+      return;
+    }
+
+    if (!me.batchId) {
+      if (message) {
+        message.style.color = "#D34A4A";
+        message.textContent = "You are not assigned to a batch yet, so you cannot submit.";
+      }
+      stopTimer();
+      return;
+    }
+
+    const result = mark(item, answers);
+    const spent = Math.min(limit, Math.round((Date.now() - startedAt) / 1000));
+
+    submitting = true;
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "Submitting...";
+    }
+
+    try {
+      await withTimeout(setDoc(doc(collection(db, "practiceAttempts")), {
+        practiceId: item.id,
+        practiceTitle: item.title || "",
+        skill: "listening",
+        task: isFullTest(item) ? "listening-full" : "listening",
+        batchId: me.batchId,
+        batchName: me.batchName || "",
+        studentId: me.uid,
+        studentName: me.name || "Student",
+        studentEmail: me.email || "",
+        answerText: JSON.stringify({ answers, correct: result.correct, total: result.total }),
+        wordCount: result.correct,
+        timeSpentSeconds: spent,
+        status: "submitted",
+        submittedAt: serverTimestamp()
+      }));
+
+      storageSet(draftKey, "");
+      storageSet(startKey, "");
+      storageSet(audioKey, "");
+      stopTimer();
+
+      if (timeUp) alert("⏱ Time's up! Your test has been submitted.");
+
+      renderReview(item, {
+        answerText: JSON.stringify({ answers, ...result }),
+        timeSpentSeconds: spent
+      }, true);
+
+    } catch (error) {
+      console.error("Listening submit error:", error);
+      submitting = false;
+      if (message) {
+        message.style.color = "#D34A4A";
+        message.textContent = "Could not submit: " + error.message +
+          ". Your answers are saved here – tap Submit again.";
+      }
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = "✓ Submit test";
+      }
+      if (timeUp) alert("Time's up, but the test could not be submitted: " +
+        error.message + ". Tap Submit when your internet is back.");
+    }
+  }
+
+  timerHandle = setInterval(() => {
+    if (!document.body.contains(timerText)) {
+      stopTimer();
+      return;
+    }
+    const left = limit - (Date.now() - startedAt) / 1000;
+    if (left <= 0) {
+      timerText.textContent = "⏱ Time's up";
+      timerText.style.color = "#FF9A9A";
+      // Handed in automatically, like the real exam
+      if (!submitting) submitTest(true);
+    } else {
+      timerText.textContent = "⏱ " + fmtTime(left);
+      timerText.style.color = left < 300 ? "#FFD27A" : "white";
+    }
+  }, 1000);
+
+  draw();
+
+  if (fromStart || !audioStartedAt) startRecording();
+  else resumeRecording();
+
+  drawPlayer();
+}
+
+// =====================================
+// REVIEW
+// =====================================
+
+function scoreBanner(parent, correct, total, extra) {
+  const band = bandEstimate(correct, total);
+  const percent = total ? Math.round((correct / total) * 100) : 0;
+
+  const banner = add(parent, "div", "",
+    "padding:20px;border-radius:16px;color:white;text-align:center;margin:14px 0;" +
+    "background:linear-gradient(125deg,#111A30,#30466E)");
+
+  add(banner, "p", "YOUR SCORE",
+    "margin:0;font-size:11px;letter-spacing:1.5px;color:#C9A45C;font-weight:bold");
+  add(banner, "h2", correct + " / " + total, "margin:8px 0 4px;font-size:40px");
+  add(banner, "p", percent + "% correct" + (extra ? "  ·  " + extra : ""),
+    "margin:0;color:#D0D7E7;font-size:13px");
+
+  if (band !== null) {
+    add(banner, "p", (total === 40 ? "Band score: " : "Band estimate: ") + band,
+      "display:inline-block;margin:12px 0 0;padding:6px 14px;border-radius:20px;" +
+      "background:#C9A45C;color:#111A30;font-weight:bold");
+  }
+
+  return banner;
+}
+
+function renderReview(item, attempt, justFinished) {
+  const content = $("pageContent");
+  content.innerHTML = "";
+  window.scrollTo(0, 0);
+
+  const wrap = add(content, "div", "", "padding:5px");
+
+  const back = add(wrap, "button", "← Back to Listening", GREY_BTN);
+  back.type = "button";
+  back.addEventListener("click", renderStudentListening);
+
+  const data = readAttempt(attempt);
+
+  if (justFinished) add(wrap, "h2", "✅ Submitted!", "margin:16px 0 0");
+  add(wrap, "h3", item ? item.title : "Listening result", "margin:10px 0 0");
+
+  scoreBanner(wrap, data.correct, data.total,
+    fmtTime(attempt.timeSpentSeconds || 0) + " spent");
+
+  if (!item) {
+    add(wrap, "p", "This test is no longer available, so answers can't be shown.", MUTED);
+    return;
+  }
+
+  const sections = sectionsOf(item);
+  const starts = sectionStarts(item);
+
+  if (sections.length > 1) {
+    const scores = sectionScores(item, data.answers);
+    const grid = add(wrap, "div", "",
+      "display:grid;grid-template-columns:repeat(" + sections.length + ",1fr);" +
+      "gap:8px;margin-bottom:10px");
+    scores.forEach((s, k) => {
+      const box = add(grid, "div", "",
+        "padding:10px;border-radius:10px;background:#fff;border:1px solid #E1E6EF;" +
+        "text-align:center");
+      add(box, "p", "Part " + (k + 1), MUTED + ";margin:0");
+      add(box, "strong", s.correct + "/" + s.total, "font-size:18px");
+    });
+  }
+
+  if (data.total !== 40) {
+    add(wrap, "p", "The band is an estimate based on the official 40-question " +
+      "IELTS Listening scale.", MUTED);
+  }
+
+  sections.forEach((s, k) => {
+    if (sections.length > 1) {
+      add(wrap, "h3", "Part " + (k + 1) + (s.title ? ": " + s.title : ""),
+        "margin:20px 0 4px");
+    }
+
+    // Transcript helps students find what they missed
+    if (s.transcript) {
+      const more = add(wrap, "details", "",
+        "margin:8px 0;padding:10px 12px;border-radius:10px;background:#FFF6E3");
+      add(more, "summary", "📜 Show transcript" + (sections.length > 1 ? " (Part " + (k + 1) + ")" : ""),
+        "cursor:pointer;font-weight:bold;color:#7A5A12");
+      add(more, "p", s.transcript,
+        "white-space:pre-wrap;line-height:1.7;margin:10px 0 0;font-size:14px");
+    }
+
+    (s.questions || []).forEach((q, j) => {
+      const i = starts[k] + j;
+      const given = data.answers[i];
+      const right = isCorrect(q, given);
+
+      const card = add(wrap, "div", "",
+        CARD + ";margin:8px 0;border-left:5px solid " + (right ? "#16865B" : "#C0392B"));
+
+      add(card, "p", (i + 1) + ". " + q.text,
+        "font-weight:bold;line-height:1.6;margin:0 0 8px");
+      add(card, "p", (right ? "✓ " : "✗ ") + "Your answer: " + answerLabel(q, given),
+        "margin:4px 0;font-weight:bold;color:" + (right ? "#16865B" : "#C0392B"));
+
+      if (!right) {
+        add(card, "p", "Correct answer: " + correctLabel(q), "margin:4px 0;color:#16865B");
+      }
+    });
+  });
+}
+
+// =====================================
+// RESULT CARD (student, teacher, admin)
+// =====================================
+
+function resultCard(attempt, item, mode) {
+  const data = readAttempt(attempt);
+  const band = bandEstimate(data.correct, data.total);
+  const percent = data.total ? Math.round(data.correct / data.total * 100) : 0;
+  const [bg, fg] = bandColour(band);
+  const full = attempt.task === "listening-full";
+
+  const card = document.createElement("div");
+  card.style.cssText =
+    "margin:0 0 12px;padding:14px;border-radius:16px;background:#fff;color:#17233B;" +
+    "border:1px solid #E6EAF2;box-shadow:0 4px 14px rgba(17,26,48,.06)";
+
+  if (mode !== "student") {
+    const who = add(card, "div", "",
+      "display:flex;justify-content:space-between;gap:8px;margin-bottom:10px;" +
+      "padding-bottom:10px;border-bottom:1px solid #F0F2F6");
+    const name = add(who, "div", "", "min-width:0");
+    add(name, "strong", attempt.studentName || "Student", "font-size:15px");
+    add(name, "div", attempt.studentEmail || "", MUTED + ";overflow:hidden;text-overflow:ellipsis");
+    add(who, "span", attempt.batchName || attempt.batchId || "",
+      "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:11px;" +
+      "font-weight:bold;background:#EEF1F7;color:#45506A");
+  }
+
+  const row = add(card, "div", "", "display:flex;gap:14px;align-items:center");
+
+  // Band circle
+  const ring = add(row, "div", "",
+    "flex:none;display:grid;place-items:center;width:62px;height:62px;border-radius:50%;" +
+    "background:conic-gradient(" + fg + " " + percent + "%, " + bg + " 0)");
+  const inner = add(ring, "div", "",
+    "display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:white");
+  const innerText = add(inner, "div", "", "text-align:center;line-height:1");
+  add(innerText, "div", band === null ? "–" : String(band), "font-size:18px;font-weight:bold;color:" + fg);
+  add(innerText, "div", "BAND", "font-size:8px;letter-spacing:1px;color:#8A94AA;margin-top:2px");
+
+  const info = add(row, "div", "", "flex:1;min-width:0");
+  const titleRow = add(info, "div", "", "display:flex;gap:6px;align-items:center;flex-wrap:wrap");
+  if (full) {
+    add(titleRow, "span", "FULL",
+      "padding:2px 7px;border-radius:6px;font-size:10px;font-weight:bold;letter-spacing:1px;" +
+      "background:#111A30;color:#E8C77E");
+  }
+  add(titleRow, "strong", attempt.practiceTitle || "Listening test",
+    "font-size:15px;line-height:1.3;color:#111A30");
+
+  add(info, "div", data.correct + " / " + data.total + " correct  ·  " + percent + "%",
+    "margin-top:4px;font-size:13px;font-weight:bold;color:" + fg);
+  add(info, "div", fmtDate(attempt.submittedAt) + "  ·  ⏱ " +
+    fmtTime(attempt.timeSpentSeconds || 0), "margin-top:2px;font-size:12px;color:#8A94AA");
+
+  if (item && isFullTest(item)) {
+    const parts = add(card, "div", "",
+      "display:grid;grid-template-columns:repeat(" + sectionsOf(item).length + ",1fr);" +
+      "gap:8px;margin-top:12px");
+    sectionScores(item, data.answers).forEach((s, k) => {
+      const p = s.total ? s.correct / s.total * 100 : 0;
+      const box = add(parts, "div", "");
+      const label = add(box, "div", "",
+        "display:flex;justify-content:space-between;font-size:11px;color:#65718A;margin-bottom:4px");
+      add(label, "span", "Part " + (k + 1));
+      add(label, "strong", s.correct + "/" + s.total, "color:#17233B");
+      const bar = add(box, "div", "", "height:6px;border-radius:6px;background:#EEF1F7;overflow:hidden");
+      add(bar, "div", "", "height:100%;width:" + p + "%;border-radius:6px;background:" + fg);
+    });
+  }
+
+  const view = add(card, "button", mode === "student" ? "Review answers  ›" : "See answers  ›",
+    "width:100%;margin-top:12px;padding:10px;border:0;border-radius:10px;font-size:13px;" +
+    "font-weight:bold;background:#F3F6FF;color:#1746A2");
+  view.type = "button";
+
+  view.addEventListener("click", () => {
+    if (mode === "student") {
+      renderReview(item, attempt, false);
+      return;
+    }
+
+    const open = card.querySelector(".answers");
+    if (open) {
+      open.remove();
+      view.textContent = "See answers  ›";
+      return;
+    }
+
+    const box = add(card, "div", "", "margin-top:10px");
+    box.className = "answers";
+    view.textContent = "Hide answers";
+
+    if (!item) {
+      add(box, "p", "This test has been deleted.", MUTED);
+      return;
+    }
+
+    allQuestions(item).forEach((q, i) => {
+      const given = data.answers[i];
+      const right = isCorrect(q, given);
+      add(box, "p",
+        (right ? "✓ " : "✗ ") + (i + 1) + ". " + answerLabel(q, given) +
+        (right ? "" : "  (correct: " + correctLabel(q) + ")"),
+        "margin:6px 0;font-size:14px;line-height:1.5;color:" +
+        (right ? "#16865B" : "#C0392B"));
+    });
+  });
+
+  return card;
+}
+
+// =====================================
+// TEACHER + ADMIN: RESULTS
+// =====================================
+
+async function renderResults(container) {
+  container.innerHTML = `
+    <label style="display:block;font-size:12px;font-weight:bold">Batch</label>
+    <select id="rrBatch" style="${INPUT}"><option value="">All</option></select>
+    <div id="rrSummary" style="margin:8px 0;font-weight:bold"></div>
+    <div id="rrList">Loading results...</div>
+  `;
+
+  const batchSelect = $("rrBatch");
+  const summary = $("rrSummary");
+  const list = $("rrList");
+
+  let attempts = [];
+  const items = new Map();
+
+  function render() {
+    const shown = attempts.filter(a => !batchSelect.value || a.batchId === batchSelect.value);
+
+    const scores = shown.map(readAttempt).filter(d => d.total);
+    const avg = scores.length
+      ? Math.round(scores.reduce((s, d) => s + d.correct / d.total, 0) / scores.length * 100)
+      : null;
+
+    summary.textContent = shown.length + " result(s)" +
+      (avg !== null ? "  |  Average " + avg + "% correct" : "");
+
+    list.innerHTML = "";
+    if (!shown.length) {
+      list.textContent = "No listening results yet.";
+      return;
+    }
+
+    shown
+      .sort((a, b) => toMillis(b.submittedAt) - toMillis(a.submittedAt))
+      .forEach(a => list.appendChild(resultCard(a, items.get(a.practiceId), "review")));
+  }
+
+  try {
+    const isAdmin = profile.role === "admin";
+    const batches = await activeBatches();
+    let allowed = batches;
+
+    if (isAdmin) {
+      attempts = await fetchList(collection(db, "practiceAttempts"));
+    } else {
+      const ids = teacherBatchIds(profile);
+      allowed = batches.filter(b => ids.includes(b.id));
+
+      if (!ids.length) {
+        list.textContent = "You have no assigned batches. Please contact Admin.";
+        return;
+      }
+
+      attempts = (await Promise.all(ids.map(id =>
+        fetchList(query(collection(db, "practiceAttempts"), where("batchId", "==", id)))
+      ))).flat();
+    }
+
+    attempts = attempts.filter(a => a.skill === "listening");
+
+    (await fetchList(query(collection(db, "practiceItems"), where("skill", "==", "listening"))))
+      .forEach(item => items.set(item.id, item));
+
+    allowed.forEach(b => {
+      const option = document.createElement("option");
+      option.value = b.id;
+      option.textContent = b.name;
+      batchSelect.appendChild(option);
+    });
+
+    batchSelect.addEventListener("change", render);
+    render();
+
+  } catch (error) {
+    console.error("Listening results error:", error);
+    list.textContent = "Unable to load results: " + error.message;
+  }
+}
+
+async function renderTeacherListening() {
+  const content = $("pageContent");
+  if (!content) return;
+
+  content.innerHTML = `
+    <div style="padding:5px">
+      <h2>🎧 Listening Results</h2>
+      <p style="${MUTED}">
+        Listening practice is marked automatically. See how students
+        in your batches are doing.
+      </p>
+      <button id="trRefresh" class="tool-item" type="button">↻ Refresh</button>
+      <div id="trBox" style="margin-top:12px"></div>
+    </div>
+  `;
+
+  const run = async () => {
+    try {
+      profile = await loadProfile();
+      await renderResults($("trBox"));
+    } catch (error) {
+      $("trBox").textContent = error.message;
+    }
+  };
+
+  $("trRefresh").addEventListener("click", run);
+  await run();
+}
+
+// =====================================
+// ADMIN: FORM PIECES
+// =====================================
+
+function audienceText(item, batches) {
+  const ids = Array.isArray(item.batchIds) ? item.batchIds : [];
+  if (ids.includes("ALL")) return "All batches";
+  if (!ids.length) return "Hidden from students";
+  return ids.map(id => (batches.find(b => b.id === id) || {}).name || id).join(", ");
+}
+
+function audiencePicker(parent, batches, selected = ["ALL"]) {
+  label(parent, "Who can see this?");
+
+  const mode = document.createElement("select");
+  mode.style.cssText = INPUT;
+  [["ALL", "All batches"], ["SOME", "Selected batches only"],
+   ["NONE", "Hidden (draft)"]].forEach(([value, text]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    mode.appendChild(option);
+  });
+  parent.appendChild(mode);
+
+  const boxes = add(parent, "div", "",
+    "margin:0 0 12px;padding:10px;background:#F5F7FB;border-radius:10px");
+
+  const checks = batches.map(batch => {
+    const row = add(boxes, "label", "",
+      "display:flex;align-items:center;gap:10px;margin:6px 0;font-weight:normal;font-size:14px");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.value = batch.id;
+    check.style.cssText = "width:auto;margin:0";
+    check.checked = selected.includes(batch.id);
+    row.appendChild(check);
+    add(row, "span", batch.name);
+    return check;
+  });
+
+  mode.value = selected.includes("ALL") ? "ALL" : selected.length ? "SOME" : "NONE";
+
+  const sync = () => { boxes.style.display = mode.value === "SOME" ? "block" : "none"; };
+  mode.addEventListener("change", sync);
+  sync();
+
+  return () => {
+    if (mode.value === "ALL") return ["ALL"];
+    if (mode.value === "NONE") return [];
+    return checks.filter(c => c.checked).map(c => c.value);
+  };
+}
+
+function stepTitle(parent, number, text) {
+  const row = add(parent, "div", "", "display:flex;align-items:center;gap:10px;margin:18px 0 8px");
+  add(row, "span", String(number),
+    "display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;" +
+    "background:#111A30;color:#C9A45C;font-weight:bold;font-size:13px");
+  add(row, "strong", text, "font-size:15px;color:#111A30");
+}
+
+function paintPick(button, on, round) {
+  button.style.cssText =
+    (round ? "min-width:38px;height:38px;border-radius:50%;padding:0 6px;"
+           : "padding:9px 12px;border-radius:20px;") +
+    "font-size:13px;font-weight:bold;" +
+    (on ? "background:#16865B;color:white;border:2px solid #16865B"
+        : "background:white;color:#45506A;border:2px solid #E1E6EF");
+}
+
+// Tap-to-build question editor. `numberOffset` keeps numbering
+// continuous across the passages of a full test.
+function questionBuilder(parent, initial, numberOffset, onChange) {
+  let questions = (initial || []).map(q => ({ ...q, options: q.options ? [...q.options] : undefined }));
+
+  const count = add(parent, "p", "", MUTED + ";margin:0 0 6px");
+  const list = add(parent, "div");
+
+  function draw() {
+    list.innerHTML = "";
+    const first = numberOffset() + 1;
+
+    count.textContent = questions.length
+      ? "Questions " + first + "–" + (first + questions.length - 1) +
+        " (" + questions.length + "). Tap the correct answer for each one."
+      : "No questions yet. Add one with the buttons below.";
+
+    questions.forEach((q, i) => {
+      const card = add(list, "div", "",
+        "padding:12px;margin:10px 0;border-radius:12px;background:#F8F9FC;" +
+        "border:1px solid #E1E6EF;border-left:4px solid #1746a2");
+
+      const head = add(card, "div", "",
+        "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px");
+      add(head, "strong", "Q" + (first + i) + " · " + TYPES[q.type].label,
+        "font-size:13px;color:#1746a2");
+
+      const tools = add(head, "div", "", "display:flex;gap:4px");
+      const small = "border:0;border-radius:8px;padding:6px 9px;" +
+        "background:#E8EDFF;color:#344A9A;font-size:13px";
+
+      if (i > 0) {
+        const up = add(tools, "button", "↑", small);
+        up.type = "button";
+        up.addEventListener("click", () => {
+          [questions[i - 1], questions[i]] = [questions[i], questions[i - 1]];
+          draw();
+        });
+      }
+
+      const del = add(tools, "button", "🗑", small + ";background:#FDECEC;color:#C0392B");
+      del.type = "button";
+      del.addEventListener("click", () => {
+        if (q.text && !confirm("Remove question " + (first + i) + "?")) return;
+        questions.splice(i, 1);
+        draw();
+      });
+
+      if (q.instruction !== undefined) {
+        const box = add(card, "div", "",
+          "margin:0 0 10px;padding:10px;border-radius:10px;background:#EEF2FF;" +
+          "border-left:4px solid #1746a2");
+        const top = add(box, "div", "",
+          "display:flex;justify-content:space-between;align-items:center");
+        add(top, "strong", "📝 Instructions (students see this above Q" + (first + i) + ")",
+          "font-size:12px;color:#1746a2");
+        const off = add(top, "button", "✕",
+          "border:0;background:transparent;color:#C0392B;font-size:16px;padding:2px 6px");
+        off.type = "button";
+        off.addEventListener("click", () => {
+          delete q.instruction;
+          draw();
+        });
+
+        const note = document.createElement("textarea");
+        note.rows = 2;
+        note.value = q.instruction;
+        note.placeholder = "Example: Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.";
+        note.style.cssText = INPUT + ";margin:6px 0 0;background:white";
+        note.addEventListener("input", () => { q.instruction = note.value; });
+        box.appendChild(note);
+      } else {
+        const on = add(card, "button", "📝 Add instructions above this question",
+          "border:0;background:transparent;color:#1746a2;font-size:12px;" +
+          "font-weight:bold;padding:0 0 8px");
+        on.type = "button";
+        on.addEventListener("click", () => {
+          q.instruction = DEFAULT_INSTRUCTIONS[q.type] || "";
+          draw();
+        });
+      }
+
+      // Optional title / sub-heading shown above this question
+      [["title", "🏷 Title", "Example: Tea Production in Bangladesh"],
+       ["heading", "🔤 Sub-heading", "Example: Background"]].forEach(([key, name, hint]) => {
+        if (q[key] === undefined) return;
+        const row = add(card, "div", "", "display:flex;gap:6px;align-items:center;margin:0 0 8px");
+        add(row, "span", name, "flex:none;font-size:12px;font-weight:bold;color:#1746a2");
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = q[key];
+        input.placeholder = hint;
+        input.style.cssText =
+          "flex:1;min-width:0;padding:8px;border:1px solid #C9D1E0;border-radius:8px;background:white";
+        input.addEventListener("input", () => { q[key] = input.value; });
+        row.appendChild(input);
+        const off = add(row, "button", "✕",
+          "flex:none;border:0;background:transparent;color:#C0392B;font-size:15px;padding:2px 6px");
+        off.type = "button";
+        off.addEventListener("click", () => {
+          delete q[key];
+          draw();
+        });
+      });
+
+      if (q.title === undefined || q.heading === undefined) {
+        const links = add(card, "div", "", "display:flex;gap:12px;margin:0 0 8px");
+        [["title", "+ Title"], ["heading", "+ Sub-heading"]].forEach(([key, name]) => {
+          if (q[key] !== undefined) return;
+          const b = add(links, "button", name,
+            "border:0;background:transparent;color:#1746a2;font-size:12px;font-weight:bold;padding:0");
+          b.type = "button";
+          b.addEventListener("click", () => {
+            q[key] = "";
+            draw();
+          });
+        });
+      }
+
+      const text = document.createElement("textarea");
+      text.rows = 2;
+      text.value = q.text || "";
+      text.placeholder = {
+        GAP: "Note or sentence with ______ for the missing word, e.g. Name: John ______",
+        MCQ: "Question",
+        MATCH: "Item to match, e.g. Library (map) or Speaker 1",
+        TFNG: "Statement",
+        YNNG: "Statement about the writer's view"
+      }[q.type];
+      text.style.cssText = INPUT + ";margin:0 0 8px;background:white";
+      text.addEventListener("input", () => { q.text = text.value; });
+      card.appendChild(text);
+
+      if (q.type === "TFNG" || q.type === "YNNG") {
+        add(card, "p", "Correct answer:", MUTED + ";margin:0 0 6px");
+        const row = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:6px");
+        const buttons = TYPES[q.type].choices.map(c => {
+          const b = add(row, "button", c);
+          b.type = "button";
+          b.addEventListener("click", () => {
+            q.answer = c;
+            buttons.forEach(([bb, cc]) => paintPick(bb, cc === c, false));
+          });
+          return [b, c];
+        });
+        buttons.forEach(([b, c]) => paintPick(b, c === q.answer, false));
+      }
+
+      if (q.type === "MCQ" || q.type === "MATCH") {
+        if (q.type === "MATCH") {
+          const styleRow = add(card, "div", "",
+            "display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px");
+          add(styleRow, "span", "Labels:", MUTED + ";align-self:center");
+          [["letters", "A, B, C (map, people, options)"], ["roman", "i, ii, iii"]]
+            .forEach(([value, text]) => {
+              const b = add(styleRow, "button", text);
+              b.type = "button";
+              paintPick(b, (q.labels || "letters") === value, false);
+              b.addEventListener("click", () => {
+                q.labels = value;
+                q.answer = "";
+                draw();
+              });
+            });
+        }
+
+        add(card, "p", "Choices – tap the label of the correct one:",
+          MUTED + ";margin:0 0 6px");
+
+        const pickButtons = [];
+
+        q.options.forEach((option, k) => {
+          const letter = labelFor(q, k);
+          const row = add(card, "div", "", "display:flex;gap:8px;align-items:center;margin:6px 0");
+
+          const pick = add(row, "button", letter);
+          pick.type = "button";
+          pickButtons.push([pick, letter]);
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.value = option;
+          input.placeholder = "Choice " + letter + (k > 1 ? " (optional)" : "");
+          input.style.cssText =
+            "flex:1;padding:10px;border:1px solid #E1E6EF;border-radius:8px;background:white";
+          input.addEventListener("input", () => { q.options[k] = input.value; });
+          row.appendChild(input);
+
+          pick.addEventListener("click", () => {
+            q.answer = letter;
+            pickButtons.forEach(([b, l]) => paintPick(b, l === letter, true));
+          });
+        });
+
+        pickButtons.forEach(([b, l]) => paintPick(b, l === q.answer, true));
+
+        if (q.options.length < TYPES[q.type].maxOptions) {
+          const more = add(card, "button", "+ Add choice",
+            "border:0;background:transparent;color:#1746a2;font-weight:bold;padding:6px 0");
+          more.type = "button";
+          more.addEventListener("click", () => {
+            q.options.push("");
+            draw();
+          });
+        }
+
+        if (q.type === "MATCH") {
+          add(card, "p",
+            "Tip: the next Matching question you add copies these choices automatically.",
+            "margin:6px 0 0;font-size:12px;color:#9A6A00");
+        }
+      }
+
+      if (q.type === "GAP") {
+        const answer = document.createElement("input");
+        answer.type = "text";
+        answer.value = q.answer || "";
+        answer.placeholder = "Correct answer (use / for more than one, e.g. swim/swimming)";
+        answer.style.cssText = INPUT + ";margin:0;background:white;border:2px solid #16865B";
+        answer.addEventListener("input", () => { q.answer = answer.value.trim(); });
+        card.appendChild(answer);
+      }
+    });
+
+    if (onChange) onChange();
+  }
+
+  add(parent, "p", "Add a question:", "margin:12px 0 6px;font-size:12px;font-weight:bold");
+  const addRow = add(parent, "div", "", "display:grid;grid-template-columns:1fr 1fr;gap:8px");
+
+  BUILDER_TYPES.forEach(([type, text]) => {
+    const b = add(addRow, "button", text, GREY_BTN + ";font-size:13px;padding:11px 8px");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const previous = [...questions].reverse().find(x => x.type === type);
+      const q = { type, text: "", answer: "" };
+
+      // First question of a new group gets suggested instructions
+      const before = questions[questions.length - 1];
+      if (!before || before.type !== type) q.instruction = DEFAULT_INSTRUCTIONS[type];
+
+      if (type === "MCQ") q.options = Array(3).fill("");
+      if (type === "MATCH") {
+        q.labels = previous ? previous.labels : "letters";
+        q.options = previous
+          ? [...previous.options]
+          : Array(TYPES.MATCH.startOptions).fill("");
+      }
+
+      questions.push(q);
+      draw();
+
+      const last = list.lastElementChild;
+      if (last) {
+        last.scrollIntoView({ behavior: "smooth", block: "center" });
+        const box = last.querySelector("textarea");
+        if (box) box.focus();
+      }
+    });
+  });
+
+  // Optional bulk paste
+  const more = add(parent, "details", "", "margin-top:12px");
+  add(more, "summary", "Paste many questions at once (optional)",
+    "cursor:pointer;color:#1746a2;font-size:13px;font-weight:bold");
+  add(more, "div",
+    "One per line. A NOTE line adds instructions above the next question.\n" +
+    "TITLE and HEAD lines add a title / sub-heading above the next question.\n" +
+    "TITLE | Tea Production in Bangladesh\n" +
+    "HEAD | Background\n" +
+    "NOTE | Complete the sentences. Write ONE WORD ONLY.\n" +
+    "GAP | Name: Sarah ______ | Collins\n" +
+    "GAP | Phone number: ______ | 07788 3421/077883421\n" +
+    "MCQ | question | A) ... ; B) ... ; C) ... | B\n" +
+    "MATCH | Library | A) ... ; B) ... ; C) ... ; D) ... | C",
+    "white-space:pre-wrap;font-family:monospace;font-size:12px;background:#F5F7FB;" +
+    "padding:10px;border-radius:8px;margin:8px 0;line-height:1.6");
+  const bulk = document.createElement("textarea");
+  bulk.rows = 5;
+  bulk.style.cssText = INPUT;
+  more.appendChild(bulk);
+  const bulkAdd = add(more, "button", "Add these questions", GREY_BTN);
+  bulkAdd.type = "button";
+  const bulkMsg = add(more, "p", "", "font-size:13px;white-space:pre-wrap");
+
+  bulkAdd.addEventListener("click", () => {
+    const parsed = parseQuestions(bulk.value);
+    if (parsed.errors.length) {
+      bulkMsg.style.color = "#D34A4A";
+      bulkMsg.textContent = parsed.errors.join("\n");
+      return;
+    }
+    questions.push(...parsed.questions);
+    bulk.value = "";
+    bulkMsg.style.color = "#16865B";
+    bulkMsg.textContent = "✓ Added " + parsed.questions.length + " question(s).";
+    draw();
+  });
+
+  draw();
+
+  return {
+    count: () => questions.length,
+    redraw: draw,
+    raw: () => questions.map(q => ({ ...q, options: q.options ? [...q.options] : undefined })),
+    set(newQuestions) {
+      questions = newQuestions.map(q => ({ ...q, options: q.options ? [...q.options] : undefined }));
+      draw();
+    },
+    collect(prefix) {
+      const errors = [];
+      const clean = [];
+      const first = numberOffset() + 1;
+
+      questions.forEach((q, i) => {
+        const n = prefix + "Q" + (first + i) + ": ";
+        const text = (q.text || "").trim();
+
+        if (!text) { errors.push(n + "write the question."); return; }
+
+        if (q.type === "MCQ" || q.type === "MATCH") {
+          const options = q.options.map(o => (o || "").trim());
+          const filled = options.filter(Boolean);
+          if (filled.length < 2) { errors.push(n + "add at least two choices."); return; }
+          if (options.slice(0, filled.length).some(o => !o)) {
+            errors.push(n + "fill the choices in order without gaps.");
+            return;
+          }
+          const shaped = { ...q, options: filled };
+          const k = labelsOf(shaped).indexOf(q.answer);
+          if (k < 0) { errors.push(n + "tap the correct choice."); return; }
+
+          const out = { type: q.type, text, options: filled, answer: q.answer };
+          if (q.type === "MATCH") out.labels = q.labels || "letters";
+          if ((q.instruction || "").trim()) out.instruction = q.instruction.trim();
+          if ((q.title || "").trim()) out.title = q.title.trim();
+          if ((q.heading || "").trim()) out.heading = q.heading.trim();
+          clean.push(out);
+          return;
+        }
+
+        if (!q.answer) {
+          errors.push(n + (q.type === "GAP" ? "type the correct answer." : "tap the correct answer."));
+          return;
+        }
+
+        const out = { type: q.type, text, answer: q.answer };
+        if ((q.instruction || "").trim()) out.instruction = q.instruction.trim();
+        if ((q.title || "").trim()) out.title = q.title.trim();
+        if ((q.heading || "").trim()) out.heading = q.heading.trim();
+        clean.push(out);
+      });
+
+      return { questions: clean, errors };
+    }
+  };
+}
+
+// =====================================
+// ADMIN: TEST FORM (1 to 4 parts)
+// =====================================
+
+function testForm(parent, batches, item, onSave) {
+  // Step 1 – details
+  stepTitle(parent, 1, "Details");
+
+  label(parent, "Title");
+  const title = document.createElement("input");
+  title.type = "text";
+  title.maxLength = 150;
+  title.value = item ? item.title || "" : "";
+  title.placeholder = "Example: Cambridge-style Listening Test 1";
+  title.style.cssText = INPUT;
+  parent.appendChild(title);
+
+  label(parent, "Time limit");
+  const minutes = document.createElement("select");
+  minutes.style.cssText = INPUT;
+  [5, 10, 15, 20, 30, 40].forEach(m => {
+    const option = document.createElement("option");
+    option.value = m;
+    option.textContent = m + " minutes";
+    minutes.appendChild(option);
+  });
+  minutes.value = String(item ? item.minutes || 10 : 10);
+  if (!minutes.value) minutes.value = "10";
+  parent.appendChild(minutes);
+
+  const minutesNote = add(parent, "p",
+    "🔒 A full test (4 parts) is always 40 minutes (30 listening + 10 to check).",
+    "display:none;margin:-6px 0 12px;font-size:12px;font-weight:bold;color:#9A6A00");
+
+  function syncMinutes() {
+    const full = sections.length === MAX_SECTIONS;
+    if (full) minutes.value = String(FULL_TEST_MINUTES);
+    minutes.disabled = full;
+    minutesNote.style.display = full ? "block" : "none";
+  }
+
+  const getAudience = audiencePicker(parent, batches, item ? (item.batchIds || []) : ["ALL"]);
+
+
+
+  // Step 2 – passages + questions
+  stepTitle(parent, 2, "Recordings & Questions");
+  add(parent, "p",
+    "One part = quick practice. Add 4 parts for a full IELTS Listening test " +
+    "(40 questions, 40 minutes).", MUTED + ";margin:0");
+
+  const help = add(parent, "details", "",
+    "margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#EEF2FF;font-size:13px");
+  add(help, "summary", "🎧 How do I add a recording?",
+    "cursor:pointer;font-weight:bold;color:#1746A2");
+  add(help, "div",
+    "1. Upload the MP3 to Google Drive.\n" +
+    "2. Tap ⋮ on the file → Share → General access → \"Anyone with the link\".\n" +
+    "3. Tap Copy link and paste it into the Recording link box.\n\n" +
+    "One recording for the whole test? Paste it in Part 1 only and leave " +
+    "Parts 2–4 empty – they continue the same recording.\n\n" +
+    "Direct MP3 links (ending in .mp3) and Dropbox links also work.",
+    "white-space:pre-wrap;line-height:1.6;margin-top:8px;color:#17233B");
+
+  const totalLine = add(parent, "p", "",
+    "margin:8px 0;padding:8px 12px;border-radius:10px;background:#111A30;" +
+    "color:white;font-size:13px;font-weight:bold");
+
+  const sectionsBox = add(parent, "div");
+  const sections = [];
+
+  function offsetOf(k) {
+    let n = 0;
+    for (let x = 0; x < k; x++) n += sections[x].builder.count();
+    return n;
+  }
+
+  function refreshTotals() {
+    const total = sections.reduce((s, x) => s + (x.builder ? x.builder.count() : 0), 0);
+    totalLine.textContent = sections.length + " part(s) · " + total + " question(s)" +
+      (sections.length === MAX_SECTIONS ? (total === 40 ? " ✓ full test" : " (a full test has 40)") : "");
+  }
+
+  let redrawing = false;
+
+  function redrawAll() {
+    if (redrawing) return;
+    redrawing = true;
+    sections.forEach(s => s.builder && s.builder.redraw());
+    redrawing = false;
+    refreshTotals();
+  }
+
+  function addSection(data) {
+    const k = sections.length;
+    const box = add(sectionsBox, "div", "",
+      "margin:14px 0;padding:14px;border-radius:14px;border:2px solid #E1E6EF;background:#fff");
+
+    const head = add(box, "div", "",
+      "display:flex;justify-content:space-between;align-items:center");
+    add(head, "strong", "🎧 Part " + (k + 1), "font-size:16px;color:#111A30");
+
+    const entry = { box };
+
+    if (k > 0) {
+      const remove = add(head, "button", "Remove", DANGER_BTN + ";padding:7px 10px;font-size:12px");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        if (!confirm("Remove Part " + (k + 1) + " and its questions?")) return;
+        const index = sections.indexOf(entry);
+        sections.splice(index, 1);
+        rebuild();
+      });
+    }
+
+    label(box, "Part title (optional)");
+    const sTitle = document.createElement("input");
+    sTitle.type = "text";
+    sTitle.maxLength = 150;
+    sTitle.value = data.title || "";
+    sTitle.placeholder = "Example: Booking a hotel room";
+    sTitle.style.cssText = INPUT;
+    box.appendChild(sTitle);
+
+    label(box, k === 0 ? "Recording link" : "Recording link (leave empty to continue Part " + k + "'s recording)");
+    const audio = document.createElement("input");
+    audio.type = "url";
+    audio.value = data.audio || "";
+    audio.placeholder = "https://drive.google.com/file/d/...";
+    audio.style.cssText = INPUT;
+    box.appendChild(audio);
+
+    const testRow = add(box, "div", "", "display:flex;gap:8px;align-items:center;margin:-4px 0 10px");
+    const testBtn = add(testRow, "button", "▶ Test link", GREY_BTN + ";padding:8px 12px;font-size:13px");
+    testBtn.type = "button";
+    const testMsg = add(testRow, "span", "", "font-size:12px;line-height:1.4");
+    let tester = null;
+    testBtn.addEventListener("click", () => {
+      if (tester && !tester.paused) {
+        tester.pause();
+        testBtn.textContent = "▶ Test link";
+        return;
+      }
+      const url = audio.value.trim();
+      if (!url) { testMsg.textContent = "Paste a link first."; testMsg.style.color = "#C0392B"; return; }
+      tester = new Audio(audioSource(url));
+      liveAudio.add(tester);
+      testMsg.style.color = "#65718A";
+      testMsg.textContent = "Loading...";
+      tester.addEventListener("playing", () => {
+        testMsg.style.color = "#16865B";
+        testMsg.textContent = "✓ The recording plays.";
+        testBtn.textContent = "❚❚ Stop";
+      });
+      tester.play().catch(() => {
+        testMsg.style.color = "#9A6A00";
+        testMsg.textContent = drivePreview(url)
+          ? "Could not play here. Students will get the Google Drive player instead. " +
+            "Make sure the file is shared with \"Anyone with the link\"."
+          : "Could not play this link. Check that it is public. (Audio does not play inside Acode – test in Chrome.)";
+      });
+    });
+
+    label(box, "Transcript (optional – students see it only after submitting)");
+    const passage = document.createElement("textarea");
+    passage.rows = 4;
+    passage.maxLength = 20000;
+    passage.value = data.transcript || "";
+    passage.placeholder = "Paste what the speakers say...";
+    passage.style.cssText = INPUT;
+    box.appendChild(passage);
+
+    const countParas = () => {};
+
+    add(box, "p", "Questions for this part", "margin:12px 0 4px;font-weight:bold;font-size:14px");
+
+    entry.audio = audio;
+    entry.title = sTitle;
+    entry.passage = passage;
+    entry.countParas = countParas;
+    sections.push(entry);
+
+    entry.builder = questionBuilder(box, data.questions || [],
+      () => offsetOf(sections.indexOf(entry)),
+      () => { if (!redrawing) setTimeout(redrawAllExcept(entry), 0); });
+
+    return entry;
+  }
+
+  // Keep numbering in later passages correct when an earlier one changes
+  function redrawAllExcept(changed) {
+    return () => {
+      if (redrawing) return;
+      redrawing = true;
+      const k = sections.indexOf(changed);
+      sections.slice(k + 1).forEach(s => s.builder.redraw());
+      redrawing = false;
+      refreshTotals();
+    };
+  }
+
+  function rebuild(datas) {
+    const data = datas || sections.map(s => ({
+      title: s.title.value,
+      audio: s.audio.value,
+      transcript: s.passage.value,
+      questions: rawQuestions(s)
+    }));
+    sections.length = 0;
+    sectionsBox.innerHTML = "";
+    data.forEach(d => addSection(d));
+    addButton.style.display = sections.length < MAX_SECTIONS ? "block" : "none";
+    syncMinutes();
+    redrawAll();
+  }
+
+  // Raw (possibly unfinished) questions, so nothing typed is lost on rebuild
+  function rawQuestions(s) {
+    return s.builder.raw();
+  }
+
+  const addButton = add(parent, "button", "+ Add another part", GREY_BTN);
+  addButton.type = "button";
+  addButton.style.cssText += ";width:100%;margin-top:4px";
+  addButton.addEventListener("click", () => {
+    addSection({});
+    addButton.style.display = sections.length < MAX_SECTIONS ? "block" : "none";
+    syncMinutes();
+    if (!minutes.disabled && Number(minutes.value) < sections.length * 10) {
+      minutes.value = String(Math.min(30, sections.length * 10));
+    }
+    redrawAll();
+    sections[sections.length - 1].box.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  const initial = item ? sectionsOf(item) : [{}];
+  initial.forEach(d => addSection(d));
+  addButton.style.display = sections.length < MAX_SECTIONS ? "block" : "none";
+  syncMinutes();
+  redrawAll();
+
+  // Save
+  const save = add(parent, "button", item ? "Save Changes" : "✓ Create", BTN);
+  save.type = "button";
+  save.style.cssText += ";width:100%;margin-top:18px;padding:14px";
+
+  const message = add(parent, "p", "",
+    "margin-top:10px;font-size:13px;white-space:pre-wrap;line-height:1.6");
+
+  save.addEventListener("click", async () => {
+    message.style.color = "#D34A4A";
+
+    if (!title.value.trim()) { message.textContent = "Step 1: add a title."; return; }
+
+    const errors = [];
+    const out = [];
+
+    sections.forEach((s, k) => {
+      const prefix = sections.length > 1 ? "Part " + (k + 1) + " " : "";
+      const link = s.audio.value.trim();
+      if (k === 0 && !link) errors.push((prefix || "") + "paste the recording link.");
+      if (link && !/^https?:\/\//i.test(link)) errors.push((prefix || "") + "the recording link must start with https://");
+      const result = s.builder.collect(prefix);
+      errors.push(...result.errors);
+      if (!s.builder.count()) errors.push((prefix || "") + "add at least one question.");
+      out.push({
+        title: s.title.value.trim(),
+        audio: s.audio.value.trim(),
+        transcript: s.passage.value.trim(),
+        questions: result.questions
+      });
+    });
+
+    if (errors.length) {
+      message.textContent = "Please fix:\n" + errors.join("\n");
+      return;
+    }
+
+    save.disabled = true;
+    save.textContent = "Saving...";
+
+    try {
+      await onSave({
+        title: title.value.trim(),
+        minutes: sections.length === MAX_SECTIONS
+          ? FULL_TEST_MINUTES
+          : Number(minutes.value) || 20,
+        batchIds: getAudience(),
+        sections: out,
+        questionCount: out.reduce((n, s) => n + s.questions.length, 0),
+        // Old single-passage fields are cleared so only `sections` is used
+        passage: null,
+        questions: null
+      });
+    } catch (error) {
+      console.error("Save listening error:", error);
+      message.textContent = "Could not save: " + error.message;
+      save.disabled = false;
+      save.textContent = item ? "Save Changes" : "✓ Create";
+    }
+  });
+}
+
+// =====================================
+// ADMIN: LIST
+// =====================================
+
+async function renderAdminTests(box) {
+  box.innerHTML = "";
+
+  const form = add(box, "div", "", CARD);
+  const heading = add(box, "h3", "Listening tests", "margin-top:20px");
+  const list = add(box, "div", "Loading...");
+
+  let batches = [];
+  let items = [];
+  let attempts = [];
+
+  async function load() {
+    list.textContent = "Loading...";
+
+    try {
+      [batches, items, attempts] = await Promise.all([
+        activeBatches(),
+        fetchList(query(collection(db, "practiceItems"), where("skill", "==", "listening"))),
+        fetchList(collection(db, "practiceAttempts"))
+      ]);
+
+      items.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+
+      form.innerHTML = "";
+      add(form, "h3", "Create Listening Practice", "margin:0");
+
+
+      testForm(form, batches, null, async data => {
+        await withTimeout(setDoc(doc(collection(db, "practiceItems")), {
+          skill: "listening",
+          task: data.sections.length > 1 ? "listening-full" : "listening",
+          ...data,
+          createdBy: profile.uid,
+          createdByName: profile.name || "Admin",
+          createdAt: serverTimestamp()
+        }));
+        await load();
+      });
+
+      heading.textContent = "Listening tests (" + items.length + ")";
+      list.innerHTML = "";
+
+      if (!items.length) {
+        list.textContent = "Nothing created yet.";
+        return;
+      }
+
+      items.forEach(item => list.appendChild(itemCard(item)));
+
+    } catch (error) {
+      console.error("Admin listening load error:", error);
+      list.textContent = "Unable to load: " + error.message;
+    }
+  }
+
+  function itemCard(item) {
+    const used = attempts.filter(a => a.practiceId === item.id).length;
+
+    const card = document.createElement("div");
+    card.style.cssText = CARD;
+
+    if (isFullTest(item)) badge(card, "Full test · " + sectionsOf(item).length + " parts",
+      "#111A30", "#C9A45C");
+    badge(card, allQuestions(item).length + " questions", "#E8EDFF", "#344A9A");
+    badge(card, "⏱ " + minutesOf(item) + " min", "#FFF3DC", "#9A6A00");
+    badge(card, used + " attempt(s)", "#F1E8FF", "#6A3DB8");
+
+    add(card, "h3", item.title || "Listening test", "margin:8px 0 4px");
+    add(card, "p", "Visible to: " + audienceText(item, batches),
+      "font-weight:bold;color:#16865B;font-size:13px");
+
+    const buttons = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px");
+    const editBtn = add(buttons, "button", "✏️ Edit", BTN);
+    editBtn.type = "button";
+    const delBtn = add(buttons, "button", "🗑 Delete", DANGER_BTN);
+    delBtn.type = "button";
+
+    const edit = add(card, "div", "",
+      "display:none;margin-top:14px;padding-top:12px;border-top:1px solid #E1E6EF");
+
+    let built = false;
+
+    editBtn.addEventListener("click", () => {
+      if (!built) {
+        if (used) {
+          add(edit, "p",
+            "⚠ Students have already done this test. Changing questions or answers " +
+            "changes how their old results are marked.",
+            "color:#9A6A00;font-size:13px;line-height:1.5");
+        }
+        testForm(edit, batches, item, async data => {
+          await withTimeout(updateDoc(doc(db, "practiceItems", item.id), {
+            ...data,
+            task: data.sections.length > 1 ? "listening-full" : "listening"
+          }));
+          await load();
+        });
+        built = true;
+      }
+      edit.style.display = edit.style.display === "none" ? "block" : "none";
+    });
+
+    delBtn.addEventListener("click", async () => {
+      if (used) {
+        alert("Students have already done this test (" + used + " attempts), so it " +
+          "cannot be deleted. Edit it and choose \"Hidden (draft)\" instead.");
+        return;
+      }
+      if (!confirm("Delete \"" + item.title + "\" permanently?")) return;
+
+      delBtn.disabled = true;
+      try {
+        await withTimeout(deleteDoc(doc(db, "practiceItems", item.id)));
+        await load();
+      } catch (error) {
+        alert("Could not delete: " + error.message);
+        delBtn.disabled = false;
+      }
+    });
+
+    return card;
+  }
+
+  await load();
+}
+
+async function renderAdminListening(tab = "tests") {
+  const content = $("pageContent");
+  if (!content) return;
+
+  content.innerHTML = `
+    <div style="padding:5px">
+      <h2>🎧 Listening Practice</h2>
+      <p style="${MUTED}">
+        Create single parts or full 4-part tests with a recording link.
+        Students are marked automatically and get a band score.
+      </p>
+      <div style="display:flex;gap:8px;margin:12px 0">
+        <button id="arTabP" type="button"></button>
+        <button id="arTabR" type="button"></button>
+      </div>
+      <div id="arBox"></div>
+    </div>
+  `;
+
+  const tabP = $("arTabP");
+  const tabR = $("arTabR");
+  tabP.textContent = "Tests";
+  tabR.textContent = "Student Results";
+  tabP.style.cssText = (tab === "tests" ? BTN : GREY_BTN) + ";flex:1";
+  tabR.style.cssText = (tab === "results" ? BTN : GREY_BTN) + ";flex:1";
+  tabP.addEventListener("click", () => renderAdminListening("tests"));
+  tabR.addEventListener("click", () => renderAdminListening("results"));
+
+  try {
+    profile = await loadProfile();
+  } catch (error) {
+    $("arBox").textContent = error.message;
+    return;
+  }
+
+  if (tab === "results") await renderResults($("arBox"));
+  else await renderAdminTests($("arBox"));
+}
+
+// =====================================
+// CONNECT TO THE APP
+// =====================================
+
+function addButtons() {
+  const adminAnchor = document.querySelector('#adminDashboard [data-page="adminReading"]') ||
+    document.querySelector('#adminDashboard [data-page="adminTestResults"]');
+
+  if (adminAnchor && !document.querySelector('[data-page="adminListening"]')) {
+    const button = document.createElement("button");
+    button.className = "tool-item";
+    button.dataset.page = "adminListening";
+    button.innerHTML = "🎧 <span>Listening Practice</span> ›";
+    adminAnchor.before(button);
+  }
+
+  const teacherList = document.querySelector("#teacherDashboard .tools-list");
+
+  if (teacherList && !document.querySelector('[data-page="teacherListening"]')) {
+    const button = document.createElement("button");
+    button.className = "tool-item";
+    button.dataset.page = "teacherListening";
+    button.innerHTML = "🎧 <span>Listening Results</span> ›";
+
+    const anchor = teacherList.querySelector('[data-page="teacherReading"]') ||
+      teacherList.querySelector('[data-page="teacherProgress"]');
+    if (anchor) anchor.before(button);
+    else teacherList.appendChild(button);
+  }
+}
+
+addButtons();
+
+onAuthStateChanged(auth, async user => {
+  profile = null;
+  stopTimer();
+  if (!user) return;
+
+  addButtons();
+
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    if (snap.exists() && auth.currentUser?.uid === user.uid) {
+      profile = { ...snap.data(), uid: user.uid };
+    }
+  } catch (error) {
+    console.error("Listening profile error:", error);
+  }
+});
+
+document.addEventListener("click", event => {
+  if (event.target.closest("#backBtn")) stopTimer();
+
+  const button = event.target.closest("[data-page]");
+  if (!button) return;
+
+  stopTimer();
+
+  if (!profile || profile.status !== "active") return;
+
+  const page = button.dataset.page;
+  let handler = null;
+
+  if (page === "listening" && profile.role === "student") {
+    handler = renderStudentListening;
+  } else if (page === "teacherListening" && profile.role === "teacher") {
+    handler = renderTeacherListening;
+  } else if (page === "adminListening" && profile.role === "admin") {
+    handler = () => renderAdminListening("tests");
+  }
+
+  if (!handler) return;
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
+  showContent();
+  handler();
+}, true);

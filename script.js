@@ -1,0 +1,3669 @@
+import("./mock.js").catch(error => alert("mock.js problem: " + error.message));
+import("./announcements.js").catch(error => alert("announcements.js problem: " + error.message));
+import("./speaking.js").catch(error => alert("speaking.js problem: " + error.message));
+import("./listening.js").catch(error => alert("listening.js problem: " + error.message));
+import("./reading.js").catch(error => alert("reading.js problem: " + error.message));
+import("./materials.js").catch(error => alert("materials.js problem: " + error.message));
+import("./no-paste.js").catch(error => alert("no-paste.js problem: " + error.message));
+import("./writing.js").catch(error => alert("writing.js problem: " + error.message));
+import("./safe-download.js").catch(error => alert("safe-download.js problem: " + error.message));
+import("./admin-reports.js").catch(error => alert("admin-reports.js problem: " + error.message));
+import("./open-fix.js").catch(error => alert("open-fix.js problem: " + error.message));
+import("./admin-files.js").catch(error => alert("admin-files.js problem: " + error.message));
+import("./admin-monitor.js").catch(error => alert("admin-monitor.js problem: " + error.message));
+import("./submissions.js").catch(error => alert("submissions.js problem: " + error.message));
+import("./teacher-tools.js").catch(error => alert("teacher-tools.js problem: " + error.message));
+import { callStorageFunction } from "./supabase.js";
+
+import {
+  auth, db, teacherAuth,
+  doc, setDoc, getDoc, updateDoc, serverTimestamp,
+  collection, getDocs, query, where, onSnapshot,
+  rtdb, rtdbRef, rtdbSet, onValue, onDisconnect,
+  rtdbServerTimestamp,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "./firebase.js";
+
+
+const $ = id => document.getElementById(id);
+
+let currentMode = "login";
+let currentUserRole = null;
+let isCreatingAccount = false;
+let currentUserData = null;
+
+let presenceUnsubscribe = null;
+let adminUsersUnsubscribe = null;
+let adminPresenceUnsubscribe = null;
+
+let adminUserProfiles = [];
+let adminPresenceData = {};
+
+const sections = [
+  "authSection",
+  "pendingSection",
+  "restrictedSection",
+  "dashboardSection",
+  "contentSection"
+];
+
+// =====================================
+// SECTION MANAGEMENT
+// =====================================
+
+function showSection(id) {
+  sections.forEach(section => {
+    const element = $(section);
+    if (element) element.classList.add("hidden");
+  });
+
+  if ($(id)) $(id).classList.remove("hidden");
+}
+
+// =====================================
+// AUTHENTICATION MESSAGE
+// =====================================
+
+function message(text, error = true) {
+  if (!$("authMessage")) return;
+
+  $("authMessage").textContent = text;
+  $("authMessage").style.color =
+    error ? "#D34A4A" : "#16865B";
+}
+
+// =====================================
+// COURSE (chosen at registration)
+// =====================================
+
+const COURSES = {
+  academic: "IELTS Academic",
+  general: "IELTS General Training",
+  spoken: "Spoken English"
+};
+
+// Batches can also mix Academic and GT students
+const BATCH_COURSES = {
+  academic: "IELTS Academic",
+  general: "IELTS General Training",
+  mixed: "IELTS Mixed (Academic + GT)",
+  spoken: "Spoken English"
+};
+
+// IELTS practice pages hidden from Spoken English students
+const IELTS_ONLY_PAGES = ["listening", "reading", "writing", "mock"];
+
+function ensureCourseField() {
+  const fields = $("registerFields");
+  if (!fields || $("courseInput")) return;
+
+  const label = document.createElement("label");
+  label.htmlFor = "courseInput";
+  label.textContent = "Course";
+
+  const select = document.createElement("select");
+  select.id = "courseInput";
+  select.style.cssText =
+    "width:100%;box-sizing:border-box;padding:13px;margin:6px 0 12px;" +
+    "border:1px solid #D5DCE8;border-radius:10px;background:white;" +
+    "color:#17233B;font-size:15px";
+
+  [["", "Select your course"], ...Object.entries(COURSES)].forEach(([value, text]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    select.appendChild(option);
+  });
+
+  fields.append(label, select);
+}
+
+ensureCourseField();
+
+// Spoken English students see a dashboard for basic grammar and
+// English communication; the IELTS test modules are hidden.
+function setText(element, key, spokenText, spoken) {
+  if (!element) return;
+  if (element.dataset[key] === undefined) element.dataset[key] = element.innerHTML;
+  element.innerHTML = spoken ? spokenText : element.dataset[key];
+}
+
+function applyCourseVisibility(course) {
+  const dashboard = $("studentDashboard");
+  if (!dashboard) return;
+  const spoken = course === "spoken";
+
+  IELTS_ONLY_PAGES.forEach(page => {
+    dashboard.querySelectorAll('[data-page="' + page + '"]').forEach(button => {
+      button.style.display = spoken ? "none" : "";
+    });
+  });
+
+  // Hero card
+  const hero = dashboard.querySelector(".hero-card");
+  if (hero) {
+    setText(hero.querySelector(".hero-tag"), "orig", "YOUR SPOKEN ENGLISH PLAN", spoken);
+    setText(hero.querySelector("h2"), "orig", "Speak Today.<br>Shine Tomorrow.", spoken);
+    const score = hero.querySelector(".hero-score");
+    if (score) score.style.display = spoken ? "none" : "";
+  }
+
+  // First section heading
+  const heading = dashboard.querySelector(".section-heading");
+  if (heading) {
+    setText(heading.querySelector("h2"), "orig", "Spoken English", spoken);
+    setText(heading.querySelector("span"), "orig", "BASIC GRAMMAR &amp; COMMUNICATION", spoken);
+  }
+
+  // Speaking card becomes English Communication
+  const speaking = dashboard.querySelector('.skill-card[data-page="speaking"]');
+  if (speaking) {
+    setText(speaking.querySelector("strong"), "orig", "Communication", spoken);
+    setText(speaking.querySelector("small"), "orig", "Daily speaking practice", spoken);
+  }
+
+  // Grammar and Vocabulary as big cards next to Communication
+  const grid = dashboard.querySelector(".skills-grid");
+  if (grid) {
+    [["grammar", "📘", "Basic Grammar", "Step-by-step lessons"],
+     ["vocabulary", "📚", "Vocabulary", "Everyday words"]].forEach(([page, icon, title, sub]) => {
+      let card = grid.querySelector('.skill-card[data-spoken="' + page + '"]');
+      if (spoken && !card) {
+        card = document.createElement("button");
+        card.className = "skill-card";
+        card.dataset.page = page;
+        card.dataset.spoken = page;
+        card.innerHTML = "<span>" + icon + "</span><strong>" + title +
+          "</strong><small>" + sub + "</small>";
+        grid.appendChild(card);
+      }
+      if (card) card.style.display = spoken ? "" : "none";
+
+      // Avoid showing the same page twice in Learning Tools
+      dashboard.querySelectorAll('.tool-item[data-page="' + page + '"]').forEach(item => {
+        item.style.display = spoken ? "none" : "";
+      });
+    });
+  }
+}
+
+// =====================================
+// LOGIN / REGISTER TAB
+// =====================================
+
+function setMode(mode) {
+  currentMode = mode;
+
+  $("loginTab").classList.toggle("active", mode === "login");
+  $("registerTab").classList.toggle("active", mode === "register");
+
+  const fields = $("registerFields");
+
+  if (mode === "register") {
+    fields.classList.remove("hidden");
+    fields.style.display = "block";
+  } else {
+    fields.classList.add("hidden");
+    fields.style.display = "none";
+  }
+
+  $("nameInput").required = mode === "register";
+
+  $("authSubmit").textContent =
+    mode === "login" ? "Login" : "Register Account";
+
+  message("");
+}
+
+$("loginTab").addEventListener("click", event => {
+  event.preventDefault();
+  setMode("login");
+});
+
+$("registerTab").addEventListener("click", event => {
+  event.preventDefault();
+  setMode("register");
+});
+
+// =====================================
+// LOGIN / REGISTRATION FORM
+// =====================================
+
+$("authForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const email = $("emailInput").value.trim().toLowerCase();
+  const password = $("passwordInput").value;
+
+  $("authSubmit").disabled = true;
+  message("Please wait...", false);
+
+  try {
+    if (currentMode === "register") {
+      const name = $("nameInput").value.trim();
+
+      if (!name) {
+        throw new Error("Please enter your full name.");
+      }
+
+      const course = $("courseInput") ? $("courseInput").value : "";
+
+      if (!COURSES[course]) {
+        throw new Error("Please select your course.");
+      }
+
+      isCreatingAccount = true;
+
+      try {
+        const result = await createUserWithEmailAndPassword(
+          auth, email, password
+        );
+
+        await setDoc(doc(db, "users", result.user.uid), {
+          name,
+          email,
+          role: "student",
+          status: "pending",
+          batchId: null,
+          batchName: null,
+          ieltsModule: course,
+          createdAt: serverTimestamp()
+        });
+
+        isCreatingAccount = false;
+
+        message(
+          "Registration successful. Your account is awaiting admin approval.",
+          false
+        );
+
+        await loadDashboard(result.user);
+
+      } catch (registrationError) {
+        isCreatingAccount = false;
+
+        if (auth.currentUser) {
+          try {
+            await signOut(auth);
+          } catch (signOutError) {
+            console.error(signOutError);
+          }
+        }
+
+        throw registrationError;
+      }
+
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+
+  } catch (error) {
+    console.error("Authentication error:", error);
+
+    message(
+      error.message || "Something went wrong. Please try again."
+    );
+
+  } finally {
+    $("authSubmit").disabled = false;
+  }
+});
+
+// =====================================
+// LIVE USER PRESENCE SYSTEM
+// =====================================
+
+function startPresence(user) {
+  if (!user) return;
+
+  if (presenceUnsubscribe) {
+    presenceUnsubscribe();
+    presenceUnsubscribe = null;
+  }
+
+  const statusRef = rtdbRef(rtdb, "status/" + user.uid);
+  const connectedRef = rtdbRef(rtdb, ".info/connected");
+
+  presenceUnsubscribe = onValue(connectedRef, async snapshot => {
+    if (snapshot.val() !== true) return;
+
+    try {
+      await onDisconnect(statusRef).set({
+        state: "offline",
+        last_changed: rtdbServerTimestamp()
+      });
+
+      await rtdbSet(statusRef, {
+        state: "online",
+        last_changed: rtdbServerTimestamp()
+      });
+
+    } catch (error) {
+      console.error("Presence update error:", error);
+    }
+  });
+}
+
+async function setCurrentUserOffline() {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  try {
+    await rtdbSet(rtdbRef(rtdb, "status/" + user.uid), {
+      state: "offline",
+      last_changed: rtdbServerTimestamp()
+    });
+  } catch (error) {
+    console.error("Offline status error:", error);
+  }
+}
+
+// =====================================
+// ADMIN: LIVE ONLINE USERS
+// =====================================
+
+function stopAdminOnlineMonitor() {
+  if (adminUsersUnsubscribe) {
+    adminUsersUnsubscribe();
+    adminUsersUnsubscribe = null;
+  }
+
+  if (adminPresenceUnsubscribe) {
+    adminPresenceUnsubscribe();
+    adminPresenceUnsubscribe = null;
+  }
+
+  adminUserProfiles = [];
+  adminPresenceData = {};
+}
+
+function createAdminOnlinePanel() {
+  const dashboard = $("adminDashboard");
+  if (!dashboard || $("adminOnlinePanel")) return;
+
+  const panel = document.createElement("div");
+  panel.id = "adminOnlinePanel";
+
+  panel.style.cssText = `
+    background:#FFFFFF;
+    color:#17233B;
+    padding:18px;
+    margin:18px 0;
+    border-radius:14px;
+    border:1px solid #E1E6EF;
+  `;
+
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;
+      align-items:center;gap:10px;flex-wrap:wrap">
+      <div>
+        <h3 style="margin:0 0 6px">Live Online Users</h3>
+        <p style="margin:0;color:#8992A5;font-size:13px">
+          Real-time platform presence
+        </p>
+      </div>
+      <div style="background:#E7F8EF;color:#16865B;
+        padding:7px 12px;border-radius:20px;font-size:13px;
+        font-weight:bold">
+        <span id="adminOnlineCount">0</span> Online
+      </div>
+    </div>
+    <div id="adminOnlineUsersList" style="margin-top:16px">
+      Connecting to live presence...
+    </div>
+  `;
+
+  dashboard.insertBefore(panel, dashboard.firstChild);
+}
+
+function renderAdminOnlineUsers() {
+  const countElement = $("adminOnlineCount");
+  const list = $("adminOnlineUsersList");
+
+  if (!countElement || !list) return;
+
+  const onlineUsers = adminUserProfiles.filter(user =>
+    adminPresenceData[user.uid] &&
+    adminPresenceData[user.uid].state === "online"
+  );
+
+  countElement.textContent = onlineUsers.length;
+  list.innerHTML = "";
+
+  if (onlineUsers.length === 0) {
+    list.textContent = "No users are currently online.";
+    return;
+  }
+
+  onlineUsers.sort((a, b) =>
+    (a.name || "").localeCompare(b.name || "")
+  );
+
+  onlineUsers.forEach(user => {
+    const card = document.createElement("div");
+
+    card.style.cssText = `
+      display:flex;justify-content:space-between;
+      align-items:center;gap:12px;padding:12px;
+      margin-top:9px;background:#F5F7FB;border-radius:10px;
+    `;
+
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = user.name || "Unknown User";
+
+    const email = document.createElement("p");
+    email.textContent = user.email || "No email";
+    email.style.cssText =
+      "margin:5px 0 0;font-size:12px;color:#65718A;word-break:break-word";
+
+    info.append(name, email);
+
+    const role = document.createElement("span");
+    role.textContent = (user.role || "user").toUpperCase();
+    role.style.cssText = `
+      background:#E8EDFF;color:#344A9A;padding:6px 9px;
+      border-radius:7px;font-size:10px;font-weight:bold;
+      white-space:nowrap;
+    `;
+
+    card.append(info, role);
+    list.appendChild(card);
+  });
+}
+
+function startAdminOnlineMonitor() {
+  if (currentUserRole !== "admin") return;
+
+  createAdminOnlinePanel();
+  stopAdminOnlineMonitor();
+
+  adminUsersUnsubscribe = onSnapshot(
+    collection(db, "users"),
+    snapshot => {
+      adminUserProfiles = [];
+
+      snapshot.forEach(document => {
+        adminUserProfiles.push({
+          uid: document.id,
+          ...document.data()
+        });
+      });
+
+      renderAdminOnlineUsers();
+    },
+    error => {
+      console.error("Admin user monitor error:", error);
+      const list = $("adminOnlineUsersList");
+      if (list) {
+        list.textContent =
+          "Unable to load user profiles: " + error.message;
+      }
+    }
+  );
+
+  adminPresenceUnsubscribe = onValue(
+    rtdbRef(rtdb, "status"),
+    snapshot => {
+      adminPresenceData = snapshot.val() || {};
+      renderAdminOnlineUsers();
+    },
+    error => {
+      console.error("Admin presence monitor error:", error);
+      const list = $("adminOnlineUsersList");
+      if (list) {
+        list.textContent =
+          "Unable to access live presence: " + error.message;
+      }
+    }
+  );
+}
+
+// =====================================
+// LOAD DASHBOARD
+// =====================================
+
+async function loadDashboard(user) {
+  $("logoutBtn").classList.remove("hidden");
+
+  $("studentDashboard").classList.add("hidden");
+  $("teacherDashboard").classList.add("hidden");
+  $("adminDashboard").classList.add("hidden");
+  $("bottomNav").classList.add("hidden");
+
+  try {
+    const profile = await getDoc(doc(db, "users", user.uid));
+
+    if (!profile.exists()) {
+      $("restrictedMessage").textContent =
+        "User profile not found in Firestore.";
+      showSection("restrictedSection");
+      return;
+    }
+
+    const data = profile.data();
+
+    currentUserRole = data.role;
+    currentUserData = data;
+
+    if (data.status === "pending") {
+      showSection("pendingSection");
+      return;
+    }
+
+    if (data.status !== "active") {
+      $("restrictedMessage").textContent =
+        "Your account currently does not have platform access.";
+      showSection("restrictedSection");
+      return;
+    }
+
+    if (!["student", "teacher", "admin"].includes(data.role)) {
+      $("restrictedMessage").textContent =
+        "Invalid or missing role field: " + JSON.stringify(data.role);
+      showSection("restrictedSection");
+      return;
+    }
+
+    $("userName").textContent = data.name || "User";
+
+    $("userRole").textContent =
+      data.role.charAt(0).toUpperCase() +
+      data.role.slice(1) +
+      " Dashboard";
+
+    $("userAvatar").textContent =
+      (data.name || "E").charAt(0).toUpperCase();
+
+    if (data.role === "student") {
+      // Student's own course, or the batch course if not chosen
+      let course = COURSES[data.ieltsModule] ? data.ieltsModule : "";
+      if (!course && data.batchId) {
+        try {
+          const batchSnap = await getDoc(doc(db, "batches", data.batchId));
+          const batchCourse = batchSnap.exists() ? batchSnap.data().ieltsModule : "";
+          if (BATCH_COURSES[batchCourse]) course = batchCourse;
+        } catch (error) {
+          console.error("Batch course error:", error);
+        }
+      }
+
+      $("userBatch").textContent = (data.batchName
+        ? "Batch: " + data.batchName
+        : "Batch: Not Assigned") +
+        (course ? "  ·  " + BATCH_COURSES[course] : "");
+
+      applyCourseVisibility(course);
+
+      $("studentDashboard").classList.remove("hidden");
+
+    } else {
+      $("userBatch").textContent = "";
+
+      if (data.role === "teacher") {
+        $("teacherDashboard").classList.remove("hidden");
+      } else {
+        $("adminDashboard").classList.remove("hidden");
+      }
+    }
+
+    $("bottomNav").classList.remove("hidden");
+    showSection("dashboardSection");
+
+    startPresence(user);
+
+    if (data.role === "admin") {
+      startAdminOnlineMonitor();
+      renderAdminOverview();
+    } else {
+      stopAdminOnlineMonitor();
+    }
+
+  } catch (error) {
+    console.error("Dashboard error:", error);
+
+    $("restrictedMessage").textContent =
+      "Error code: " + (error.code || "unknown") +
+      " | Message: " + (error.message || "Unknown error");
+
+    showSection("restrictedSection");
+  }
+}
+
+// =====================================
+// ADMIN: DASHBOARD OVERVIEW
+// =====================================
+
+async function renderAdminOverview() {
+  if (currentUserRole !== "admin") return;
+
+  const elements = [
+    $("adminTotalStudents"),
+    $("adminPendingStudents"),
+    $("adminActiveStudents"),
+    $("adminTotalTeachers"),
+    $("adminTotalBatches"),
+    $("adminActiveUsers")
+  ];
+
+  if (elements.some(element => !element)) return;
+
+  elements.forEach(element => {
+    element.textContent = "...";
+  });
+
+  try {
+    const [
+      studentsSnap,
+      pendingSnap,
+      activeStudentsSnap,
+      teachersSnap,
+      batchesSnap,
+      activeUsersSnap
+    ] = await Promise.all([
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "student"))),
+
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "student"),
+        where("status", "==", "pending"))),
+
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "student"),
+        where("status", "==", "active"))),
+
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "teacher"))),
+
+      getDocs(collection(db, "batches")),
+
+      getDocs(query(collection(db, "users"),
+        where("status", "==", "active")))
+    ]);
+
+    elements[0].textContent = studentsSnap.size;
+    elements[1].textContent = pendingSnap.size;
+    elements[2].textContent = activeStudentsSnap.size;
+    elements[3].textContent = teachersSnap.size;
+    elements[4].textContent = batchesSnap.size;
+    elements[5].textContent = activeUsersSnap.size;
+
+  } catch (error) {
+    console.error("Admin overview error:", error);
+    elements.forEach(element => {
+      element.textContent = "!";
+    });
+    console.error("Error details:", error.message);
+  }
+}
+
+// =====================================
+// ADMIN: ACADEMIC OVERVIEW
+// =====================================
+
+async function renderAdminAcademicOverview() {
+  if (currentUserRole !== "admin") {
+    $("pageContent").textContent = "Admin access required.";
+    return;
+  }
+
+  $("pageContent").innerHTML = `
+    <div class="auth-card">
+      <span class="eyebrow">ENGLISH ACHIEVERS</span>
+      <h2>Academic Overview</h2>
+
+      <p style="color:#8992A5;line-height:1.6">
+        Platform-wide academic monitoring and batch statistics.
+      </p>
+
+      <button id="refreshAcademic"
+        class="auth-submit" type="button">
+        ↻ Refresh Academic Data
+      </button>
+
+      <div id="academicSummary" style="margin-top:20px">
+        Loading academic information...
+      </div>
+
+      <hr style="margin:25px 0">
+
+      <h3>Batch-wise Student Enrollment</h3>
+      <div id="academicBatchList">Loading batches...</div>
+
+      <hr style="margin:25px 0">
+
+      <h3>Teacher Batch Assignments</h3>
+      <div id="academicTeacherList">Loading teachers...</div>
+
+      <hr style="margin:25px 0">
+
+      <h3>Recent Student Registrations</h3>
+      <div id="academicRecentStudents">Loading registrations...</div>
+
+      <p style="margin-top:20px;color:#8992A5;font-size:12px">
+        Note: Homework, assignments, submissions and test-result
+        statistics will appear after those modules are implemented.
+      </p>
+    </div>
+  `;
+
+  $("refreshAcademic").addEventListener(
+    "click",
+    renderAdminAcademicOverview
+  );
+
+  try {
+    const [usersSnap, batchesSnap] = await Promise.all([
+      getDocs(collection(db, "users")),
+      getDocs(collection(db, "batches"))
+    ]);
+
+    const users = [];
+    const batches = [];
+
+    usersSnap.forEach(d => {
+      users.push({ uid: d.id, ...d.data() });
+    });
+
+    batchesSnap.forEach(d => {
+      batches.push({ id: d.id, ...d.data() });
+    });
+
+    const students = users.filter(u => u.role === "student");
+    const teachers = users.filter(u => u.role === "teacher");
+
+    const activeStudents =
+      students.filter(u => u.status === "active");
+
+    const pendingStudents =
+      students.filter(u => u.status === "pending");
+
+    const rejectedStudents =
+      students.filter(u => u.status === "rejected");
+
+    const unassignedStudents =
+      students.filter(u => !u.batchId);
+
+    const activeBatches =
+      batches.filter(b => b.status === "active");
+
+    const activeTeachers =
+      teachers.filter(t => t.status === "active");
+
+    const summary = $("academicSummary");
+    summary.innerHTML = "";
+
+    const stats = [
+      ["Total Students", students.length],
+      ["Active Students", activeStudents.length],
+      ["Pending Students", pendingStudents.length],
+      ["Rejected Students", rejectedStudents.length],
+      ["Unassigned Students", unassignedStudents.length],
+      ["Total Teachers", teachers.length],
+      ["Active Teachers", activeTeachers.length],
+      ["Total Batches", batches.length],
+      ["Active Batches", activeBatches.length]
+    ];
+
+    const grid = document.createElement("div");
+
+    grid.style.cssText = `
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+      gap:10px;
+    `;
+
+    stats.forEach(([label, value]) => {
+      const card = document.createElement("div");
+
+      card.style.cssText = `
+        background:#F5F7FB;
+        border:1px solid #E1E6EF;
+        border-radius:12px;
+        padding:14px;
+      `;
+
+      const number = document.createElement("h2");
+      number.textContent = value;
+      number.style.cssText =
+        "margin:0 0 7px;color:#17233B;font-size:25px";
+
+      const caption = document.createElement("p");
+      caption.textContent = label;
+      caption.style.cssText =
+        "margin:0;color:#65718A;font-size:12px";
+
+      card.append(number, caption);
+      grid.appendChild(card);
+    });
+
+    summary.appendChild(grid);
+
+    // Batch-wise enrollment
+    const batchList = $("academicBatchList");
+    batchList.innerHTML = "";
+
+    batches.sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "")
+    );
+
+    if (batches.length === 0) {
+      batchList.textContent = "No batches created yet.";
+    } else {
+      batches.forEach(batch => {
+        const enrolled = students.filter(
+          student => student.batchId === batch.id
+        );
+
+        const activeEnrolled = enrolled.filter(
+          student => student.status === "active"
+        );
+
+        const card = document.createElement("div");
+
+        card.style.cssText = `
+          background:#F5F7FB;
+          border:1px solid #E1E6EF;
+          border-radius:10px;
+          padding:13px;
+          margin-top:10px;
+        `;
+
+        const heading = document.createElement("strong");
+        heading.textContent = batch.name || "Unnamed Batch";
+
+        const details = document.createElement("p");
+        details.textContent =
+          "Total enrolled: " + enrolled.length +
+          " | Active students: " + activeEnrolled.length;
+
+        details.style.cssText =
+          "margin:7px 0;color:#65718A;font-size:13px";
+
+        const status = document.createElement("span");
+        status.textContent =
+          "Batch Status: " + (batch.status || "Unknown");
+
+        status.style.cssText =
+          "font-size:12px;color:#344A9A;font-weight:bold";
+
+        card.append(heading, details, status);
+        batchList.appendChild(card);
+      });
+    }
+
+    // Teacher batch assignments
+    const teacherList = $("academicTeacherList");
+    teacherList.innerHTML = "";
+
+    teachers.sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "")
+    );
+
+    if (teachers.length === 0) {
+      teacherList.textContent = "No teachers registered yet.";
+    } else {
+      teachers.forEach(teacher => {
+        const assignedIds = Array.isArray(teacher.assignedBatches)
+          ? teacher.assignedBatches.map(item =>
+              typeof item === "string" ? item : item?.id
+            ).filter(Boolean)
+          : [];
+
+        const assignedNames = assignedIds.map(id => {
+          const batch = batches.find(b => b.id === id);
+          return batch ? batch.name : "Unknown batch (" + id + ")";
+        });
+
+        const card = document.createElement("div");
+
+        card.style.cssText = `
+          background:#F5F7FB;
+          border:1px solid #E1E6EF;
+          border-radius:10px;
+          padding:13px;
+          margin-top:10px;
+        `;
+
+        const name = document.createElement("strong");
+        name.textContent = teacher.name || "Name unavailable";
+
+        const email = document.createElement("p");
+        email.textContent = teacher.email || "No email";
+        email.style.cssText =
+          "margin:5px 0;color:#65718A;font-size:12px";
+
+        const assignment = document.createElement("p");
+        assignment.textContent = assignedNames.length
+          ? "Assigned batches: " + assignedNames.join(", ")
+          : "No batches assigned";
+
+        assignment.style.cssText =
+          "margin:7px 0;color:#344A9A;font-size:13px";
+
+        const status = document.createElement("p");
+        status.textContent =
+          "Account Status: " + (teacher.status || "Unknown");
+        status.style.cssText =
+          "margin:0;color:#65718A;font-size:12px";
+
+        card.append(name, email, assignment, status);
+        teacherList.appendChild(card);
+      });
+    }
+
+    // Recent student registrations
+    const recentList = $("academicRecentStudents");
+    recentList.innerHTML = "";
+
+    const recentStudents = [...students].sort((a, b) => {
+      const dateA = a.createdAt?.toMillis
+        ? a.createdAt.toMillis()
+        : 0;
+
+      const dateB = b.createdAt?.toMillis
+        ? b.createdAt.toMillis()
+        : 0;
+
+      return dateB - dateA;
+    }).slice(0, 10);
+
+    if (recentStudents.length === 0) {
+      recentList.textContent = "No student registrations found.";
+    } else {
+      recentStudents.forEach(student => {
+        const card = document.createElement("div");
+
+        card.style.cssText = `
+          background:#F5F7FB;
+          border:1px solid #E1E6EF;
+          border-radius:10px;
+          padding:12px;
+          margin-top:9px;
+        `;
+
+        const name = document.createElement("strong");
+        name.textContent = student.name || "Name unavailable";
+
+        const email = document.createElement("p");
+        email.textContent = student.email || "No email";
+        email.style.cssText =
+          "margin:5px 0;color:#65718A;font-size:12px";
+
+        const batch = document.createElement("p");
+        batch.textContent =
+          "Batch: " + (student.batchName || "Not Assigned");
+        batch.style.cssText =
+          "margin:5px 0;color:#65718A;font-size:12px";
+
+        const status = document.createElement("p");
+        status.textContent =
+          "Status: " + (student.status || "Unknown");
+        status.style.cssText =
+          "margin:5px 0;color:#344A9A;font-size:12px;font-weight:bold";
+
+        let dateText = "Registration date unavailable";
+
+        if (student.createdAt?.toDate) {
+          dateText = student.createdAt.toDate().toLocaleString();
+        }
+
+        const date = document.createElement("p");
+        date.textContent = dateText;
+        date.style.cssText =
+          "margin:5px 0 0;color:#8992A5;font-size:11px";
+
+        card.append(name, email, batch, status, date);
+        recentList.appendChild(card);
+      });
+    }
+
+  } catch (error) {
+    console.error("Academic overview error:", error);
+
+    $("academicSummary").textContent =
+      "Unable to load academic information: " + error.message;
+
+    $("academicBatchList").textContent =
+      "Unable to load batch information.";
+
+    $("academicTeacherList").textContent =
+      "Unable to load teacher information.";
+
+    $("academicRecentStudents").textContent =
+      "Unable to load registration information.";
+  }
+}
+
+// =====================================
+// FIREBASE AUTH STATE
+// =====================================
+
+onAuthStateChanged(auth, user => {
+  if (user) {
+    if (!isCreatingAccount) loadDashboard(user);
+
+  } else {
+    if (presenceUnsubscribe) {
+      presenceUnsubscribe();
+      presenceUnsubscribe = null;
+    }
+
+    stopAdminOnlineMonitor();
+
+    currentUserRole = null;
+    currentUserData = null;
+
+    $("logoutBtn").classList.add("hidden");
+    $("bottomNav").classList.add("hidden");
+
+    showSection("authSection");
+  }
+});
+
+// =====================================
+// LOGOUT
+// =====================================
+
+async function logout() {
+  try {
+    await setCurrentUserOffline();
+
+    if (presenceUnsubscribe) {
+      presenceUnsubscribe();
+      presenceUnsubscribe = null;
+    }
+
+    stopAdminOnlineMonitor();
+    await signOut(auth);
+
+  } catch (error) {
+    console.error("Logout error:", error);
+  }
+}
+
+$("logoutBtn").addEventListener("click", logout);
+$("pendingLogout").addEventListener("click", logout);
+$("restrictedLogout").addEventListener("click", logout);
+
+// =====================================
+// UPDATE STUDENT STATUS
+// =====================================
+
+async function setStatus(uid, status) {
+  try {
+    await updateDoc(doc(db, "users", uid), { status });
+    await renderAdminStudents();
+  } catch (error) {
+    alert("Error: " + error.message);
+    await renderAdminStudents();
+  }
+}
+
+// =====================================
+// LOAD ACTIVE BATCHES
+// =====================================
+
+async function getActiveBatches() {
+  const snap = await getDocs(
+    query(collection(db, "batches"), where("status", "==", "active"))
+  );
+
+  const batches = [];
+
+  snap.forEach(d => {
+    const data = d.data();
+    batches.push({
+      id: d.id,
+      name: data.name || "Unnamed Batch"
+    });
+  });
+
+  batches.sort((a, b) => a.name.localeCompare(b.name));
+  return batches;
+}
+
+// =====================================
+// CREATE STUDENT BATCH DROPDOWN
+// =====================================
+
+function createBatchDropdown(batches, selectedId = "") {
+  const select = document.createElement("select");
+
+  select.style.cssText =
+    "width:100%;padding:13px;margin:10px 0;border:1px solid #D5DCE8;border-radius:10px;background:white;color:#17233B;font-size:15px";
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select a batch";
+  select.appendChild(placeholder);
+
+  batches.forEach(batch => {
+    const option = document.createElement("option");
+    option.value = batch.id;
+    option.textContent = batch.name;
+
+    if (batch.id === selectedId) option.selected = true;
+    select.appendChild(option);
+  });
+
+  if (batches.length === 0) {
+    select.disabled = true;
+    placeholder.textContent = "No active batches available";
+  }
+
+  return select;
+}
+
+// =====================================
+// ASSIGN STUDENT BATCH
+// =====================================
+
+async function assignStudentBatch(student, batch, feedback, button) {
+  if (!batch) {
+    alert("Please select a batch.");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Assigning...";
+
+  try {
+    await updateDoc(doc(db, "users", student.uid), {
+      batchId: batch.id,
+      batchName: batch.name
+    });
+
+    feedback.textContent =
+      "✓ " + batch.name + " assigned successfully.";
+
+    feedback.style.color = "#16865B";
+    button.textContent = "✓ Assigned";
+
+  } catch (error) {
+    console.error("Student batch assignment error:", error);
+
+    feedback.textContent = "Error: " + error.message;
+    feedback.style.color = "#D34A4A";
+    button.textContent = "Assign Batch";
+
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// =====================================
+// STUDENT CARD
+// =====================================
+
+const STATUS_LOOK = {
+  pending: ["⏳ Waiting for approval", "#FFF3DC", "#9A6A00", "#E8B64C"],
+  active: ["✅ Approved", "#E3F7EC", "#13794F", "#16865B"],
+  rejected: ["⛔ Rejected", "#FDE8E8", "#B42318", "#D34A4A"]
+};
+
+function statusBadge(status) {
+  const [text, bg, fg] = STATUS_LOOK[status] || ["Status: " + (status || "unknown"), "#EEF1F7", "#45506A"];
+  const badge = document.createElement("span");
+  badge.textContent = text;
+  badge.style.cssText =
+    "display:inline-block;padding:5px 11px;border-radius:20px;font-size:12px;" +
+    "font-weight:bold;background:" + bg + ";color:" + fg;
+  return badge;
+}
+
+// Big, clear Approve / Reject buttons for Admin
+function decisionBox(student) {
+  const box = document.createElement("div");
+  box.style.cssText =
+    "margin:12px 0 4px;padding:12px;border-radius:12px;background:white;" +
+    "border:1px solid #E6EAF2";
+
+  const question = document.createElement("p");
+  question.style.cssText = "margin:0 0 10px;font-size:14px;font-weight:bold;color:#17233B";
+
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:8px";
+
+  function makeButton(text, colours) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.style.cssText =
+      "flex:1;padding:13px 8px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer;" + colours;
+    return b;
+  }
+
+  const note = document.createElement("p");
+  note.style.cssText = "margin:8px 0 0;font-size:12px;color:#65718A";
+
+  async function decide(button, status, confirmText) {
+    if (confirmText && !confirm(confirmText)) return;
+    box.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    button.textContent = "Saving...";
+    await setStatus(student.uid, status);
+  }
+
+  if (student.status === "pending") {
+    question.textContent = "Allow this student to use the app?";
+    const approve = makeButton("✓ Approve", "border:0;background:#16865B;color:white");
+    const reject = makeButton("✕ Reject", "background:white;color:#C0392B;border:2px solid #E8A0A0");
+    approve.addEventListener("click", () => decide(approve, "active"));
+    reject.addEventListener("click", () => decide(reject, "rejected",
+      "Reject " + (student.name || "this student") + "? They will not be able to use the app."));
+    row.append(approve, reject);
+    note.textContent = student.batchId
+      ? "After approval the student can log in and see their batch."
+      : "After approval you can assign a batch here.";
+  } else if (student.status === "rejected") {
+    question.textContent = "This student was rejected.";
+    const again = makeButton("↺ Approve instead", "border:0;background:#16865B;color:white");
+    again.addEventListener("click", () => decide(again, "active"));
+    row.append(again);
+  } else {
+    return null;
+  }
+
+  box.append(question, row, note);
+  return box;
+}
+
+function createStudentCard(student, batches, allowStatusActions = false) {
+  const card = document.createElement("div");
+  const look = STATUS_LOOK[student.status] || STATUS_LOOK.active;
+
+  card.style.cssText =
+    "padding:15px;margin-top:12px;background:#F5F7FB;color:#17233B;border-radius:12px;" +
+    "border-left:5px solid " + look[3];
+
+  const name = document.createElement("h3");
+  name.textContent = student.name || "Name unavailable";
+  name.style.margin = "0 0 6px";
+
+  const email = document.createElement("p");
+  email.textContent = "Email: " + (student.email || "N/A");
+
+  const status = statusBadge(student.status);
+
+  const currentBatch = document.createElement("p");
+  currentBatch.textContent =
+    "Current Batch: " + (student.batchName || "Not Assigned");
+
+  const course = document.createElement("p");
+  course.textContent = "Course: " + (COURSES[student.ieltsModule] || "Not selected");
+  course.style.cssText = "font-weight:bold;color:#344A9A";
+
+  card.append(name, status, email, currentBatch, course);
+
+  if (allowStatusActions) {
+    const decision = decisionBox(student);
+    if (decision) card.appendChild(decision);
+  }
+
+  // Admin can correct the course
+  if (allowStatusActions) {
+    const courseSelect = document.createElement("select");
+    courseSelect.style.cssText =
+      "width:100%;padding:11px;margin:4px 0;border:1px solid #D5DCE8;" +
+      "border-radius:10px;background:white;color:#17233B;font-size:14px";
+
+    [["", "Course not selected"], ...Object.entries(COURSES)].forEach(([value, text]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = text;
+      courseSelect.appendChild(option);
+    });
+    courseSelect.value = COURSES[student.ieltsModule] ? student.ieltsModule : "";
+
+    const courseNote = document.createElement("p");
+    courseNote.style.cssText = "margin:4px 0 0;font-size:12px";
+
+    courseSelect.addEventListener("change", async () => {
+      courseSelect.disabled = true;
+      courseNote.style.color = "#65718A";
+      courseNote.textContent = "Saving...";
+      try {
+        await updateDoc(doc(db, "users", student.uid), { ieltsModule: courseSelect.value });
+        student.ieltsModule = courseSelect.value;
+        course.textContent = "Course: " + (COURSES[courseSelect.value] || "Not selected");
+        courseNote.style.color = "#16865B";
+        courseNote.textContent = "✓ Course saved";
+      } catch (error) {
+        courseNote.style.color = "#D34A4A";
+        courseNote.textContent = "Error: " + error.message;
+      }
+      courseSelect.disabled = false;
+    });
+
+    const courseHeading = document.createElement("h4");
+    courseHeading.textContent = "Change Course";
+    courseHeading.style.marginTop = "16px";
+
+    card.append(courseHeading, courseSelect, courseNote);
+  }
+
+  // A batch can be given only after the student is approved
+  if (student.status !== "active") {
+    const wait = document.createElement("p");
+    wait.textContent = student.status === "pending"
+      ? "🔒 Batch: approve this student first, then you can assign a batch."
+      : "🔒 Batch: this student is not approved, so no batch can be assigned.";
+    if (!allowStatusActions && student.status === "pending") {
+      wait.textContent = "🔒 Waiting for Admin approval. You can enrol this student after Admin approves.";
+    }
+    wait.style.cssText =
+      "margin-top:12px;padding:10px 12px;border-radius:10px;" +
+      "background:#EEF1F7;color:#45506A;font-size:13px;font-weight:bold";
+    card.appendChild(wait);
+    return card;
+  }
+
+  // Teachers can enrol a student only once. After that, only Admin
+  // can move the student to another batch.
+  if (!allowStatusActions && student.batchId) {
+    const locked = document.createElement("p");
+    locked.textContent =
+      "🔒 Enrolled in " + (student.batchName || "a batch") +
+      ". Only Admin can change the batch.";
+    locked.style.cssText =
+      "margin-top:12px;padding:10px 12px;border-radius:10px;" +
+      "background:#FFF6E3;color:#7A5A12;font-size:13px;font-weight:bold";
+    card.appendChild(locked);
+    return card;
+  }
+
+  const heading = document.createElement("h4");
+  heading.textContent = allowStatusActions ? "Assign / Change Batch" : "Enrol in a Batch";
+  heading.style.marginTop = "18px";
+
+  const select = createBatchDropdown(batches, student.batchId || "");
+
+  const assignButton = document.createElement("button");
+  assignButton.type = "button";
+  assignButton.className = "auth-submit";
+  assignButton.textContent = "Assign Batch";
+  assignButton.disabled = batches.length === 0;
+
+  const feedback = document.createElement("p");
+  feedback.style.marginTop = "8px";
+
+  assignButton.addEventListener("click", async () => {
+    const batch = batches.find(item => item.id === select.value);
+    if (!allowStatusActions && batch && !confirm(
+      "Enrol " + (student.name || "this student") + " in " + batch.name +
+      "?\n\nAfter this, only Admin can change the batch.")) {
+      return;
+    }
+    await assignStudentBatch(student, batch, feedback, assignButton);
+    if (!allowStatusActions && feedback.style.color === "rgb(22, 134, 91)") {
+      select.disabled = true;
+      assignButton.disabled = true;
+      assignButton.textContent = "🔒 Enrolled";
+    }
+  });
+
+  card.append(heading, select, assignButton, feedback);
+
+
+  return card;
+}
+
+// =====================================
+// ADMIN: STUDENT MANAGEMENT
+// =====================================
+
+async function renderAdminStudents() {
+  if (currentUserRole !== "admin") {
+    $("pageContent").textContent = "Admin access required.";
+    return;
+  }
+
+  $("pageContent").innerHTML = `
+    <div class="auth-card">
+      <span class="eyebrow">ENGLISH ACHIEVERS</span>
+      <h2>Manage Students</h2>
+
+      <button id="refreshStudents" class="auth-submit" type="button">
+        ↻ Refresh Students
+      </button>
+
+      <div id="studentCount" style="margin:15px 0"></div>
+      <div id="studentsList">Loading students...</div>
+    </div>
+  `;
+
+  $("refreshStudents").addEventListener("click", renderAdminStudents);
+
+  try {
+    const [studentSnap, batches] = await Promise.all([
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "student"))),
+      getActiveBatches()
+    ]);
+
+    const list = $("studentsList");
+
+    $("studentCount").textContent =
+      "Total registered students: " + studentSnap.size;
+
+    if (studentSnap.empty) {
+      list.textContent = "No students registered yet.";
+      return;
+    }
+
+    list.innerHTML = "";
+
+    const students = [];
+
+    studentSnap.forEach(d => {
+      students.push({ ...d.data(), uid: d.id });
+    });
+
+    const order = { pending: 0, active: 1, rejected: 2 };
+    students.sort((a, b) =>
+      ((order[a.status] ?? 3) - (order[b.status] ?? 3)) ||
+      (a.name || "").localeCompare(b.name || "")
+    );
+
+    const waiting = students.filter(st => st.status === "pending").length;
+    $("studentCount").innerHTML = "";
+    const total = document.createElement("p");
+    total.textContent = "Total registered students: " + students.length;
+    total.style.margin = "0 0 8px";
+    $("studentCount").appendChild(total);
+    if (waiting) {
+      const alertBox = document.createElement("p");
+      alertBox.textContent = "⏳ " + waiting + " student(s) waiting for your approval – shown first.";
+      alertBox.style.cssText =
+        "margin:0;padding:10px 12px;border-radius:10px;background:#FFF3DC;color:#9A6A00;font-weight:bold";
+      $("studentCount").appendChild(alertBox);
+    }
+
+    students.forEach(student => {
+      list.appendChild(createStudentCard(student, batches, true));
+    });
+
+  } catch (error) {
+    console.error("Student loading error:", error);
+    $("studentsList").textContent =
+      "Error loading students: " + error.message;
+  }
+}
+
+// =====================================
+// TEACHER: MY STUDENTS
+// =====================================
+
+async function renderTeacherStudents() {
+  if (currentUserRole !== "teacher" || !auth.currentUser) {
+    $("pageContent").textContent = "Teacher access required.";
+    return;
+  }
+
+  $("pageContent").innerHTML = `
+    <div class="auth-card">
+      <span class="eyebrow">ENGLISH ACHIEVERS</span>
+      <h2>My Students</h2>
+
+      <p style="color:#8992A5">
+        Assign unassigned students to your batches.
+      </p>
+
+      <button id="refreshTeacherStudents"
+        class="auth-submit" type="button">
+        ↻ Refresh Students
+      </button>
+
+      <div id="teacherStudentCount" style="margin:15px 0"></div>
+      <div id="teacherStudentsList">Loading students...</div>
+    </div>
+  `;
+
+  $("refreshTeacherStudents").addEventListener(
+    "click",
+    renderTeacherStudents
+  );
+
+  try {
+    const teacherSnap = await getDoc(
+      doc(db, "users", auth.currentUser.uid)
+    );
+
+    if (!teacherSnap.exists()) {
+      throw new Error("Teacher profile not found.");
+    }
+
+    const teacher = teacherSnap.data();
+
+    const assignedIds = Array.isArray(teacher.assignedBatches)
+      ? teacher.assignedBatches.map(item =>
+          typeof item === "string" ? item : item?.id
+        ).filter(Boolean)
+      : [];
+
+    const allBatches = await getActiveBatches();
+
+    const teacherBatches = allBatches.filter(
+      batch => assignedIds.includes(batch.id)
+    );
+
+    if (teacherBatches.length === 0) {
+      $("teacherStudentCount").textContent =
+        "You have no assigned batches.";
+
+      $("teacherStudentsList").textContent =
+        "Please contact Admin to assign batches to your account.";
+
+      return;
+    }
+
+    const studentQueries = [
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "student"),
+        where("batchId", "==", null)))
+    ];
+
+    teacherBatches.forEach(batch => {
+      studentQueries.push(
+        getDocs(query(collection(db, "users"),
+          where("role", "==", "student"),
+          where("batchId", "==", batch.id)))
+      );
+    });
+
+    const results = await Promise.all(studentQueries);
+    const studentMap = new Map();
+
+    results.forEach(snap => {
+      snap.forEach(d => {
+        studentMap.set(d.id, { ...d.data(), uid: d.id });
+      });
+    });
+
+    const students = [...studentMap.values()];
+
+    $("teacherStudentCount").textContent =
+      "Students available to you: " + students.length;
+
+    const list = $("teacherStudentsList");
+    list.innerHTML = "";
+
+    if (students.length === 0) {
+      list.textContent =
+        "No unassigned or assigned students found.";
+      return;
+    }
+
+    students.sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "")
+    );
+
+    students.forEach(student => {
+      list.appendChild(createStudentCard(student, teacherBatches, false));
+    });
+
+  } catch (error) {
+    console.error("Teacher student loading error:", error);
+
+    $("teacherStudentsList").textContent =
+      "Error loading students: " + error.message;
+  }
+}
+
+// =====================================
+// ADMIN: TEACHER MANAGEMENT
+// =====================================
+
+async function renderAdminTeachers() {
+  if (currentUserRole !== "admin") {
+    $("pageContent").textContent = "Admin access required.";
+    return;
+  }
+
+  $("pageContent").innerHTML = `
+    <div class="auth-card">
+      <span class="eyebrow">ENGLISH ACHIEVERS</span>
+      <h2>Create Teacher Account</h2>
+
+      <form id="createTeacherForm">
+        <label for="teacherNameInput">Teacher Name</label>
+        <input id="teacherNameInput" type="text"
+          placeholder="Enter teacher name" required maxlength="80" />
+
+        <label for="teacherEmailInput">Teacher Email</label>
+        <input id="teacherEmailInput" type="email"
+          placeholder="teacher@example.com" required />
+
+        <label for="teacherPasswordInput">Temporary Password</label>
+        <input id="teacherPasswordInput" type="password"
+          placeholder="Minimum 6 characters" minlength="6" required />
+
+        <button id="createTeacherBtn" class="auth-submit" type="submit">
+          + Create Teacher Account
+        </button>
+      </form>
+
+      <p id="teacherMessage" style="margin-top:15px"></p>
+
+      <hr style="margin:25px 0">
+
+      <h2>Registered Teachers</h2>
+
+      <button id="refreshTeachers" class="auth-submit" type="button">
+        ↻ Refresh Teachers
+      </button>
+
+      <div id="teacherCount" style="margin:15px 0"></div>
+      <div id="teachersList">Loading teachers...</div>
+    </div>
+  `;
+
+  $("createTeacherForm").addEventListener(
+    "submit", createTeacherAccount
+  );
+
+  $("refreshTeachers").addEventListener(
+    "click", loadAdminTeachers
+  );
+
+  await loadAdminTeachers();
+}
+
+// =====================================
+// CREATE TEACHER ACCOUNT
+// =====================================
+
+async function createTeacherAccount(event) {
+  event.preventDefault();
+
+  if (currentUserRole !== "admin" || !auth.currentUser) {
+    alert("Admin access required.");
+    return;
+  }
+
+  const name = $("teacherNameInput").value.trim();
+  const email = $("teacherEmailInput").value.trim().toLowerCase();
+  const password = $("teacherPasswordInput").value;
+
+  const button = $("createTeacherBtn");
+  const messageBox = $("teacherMessage");
+
+  if (!name || !email || password.length < 6) {
+    messageBox.textContent =
+      "Enter valid information. Password must contain at least 6 characters.";
+    messageBox.style.color = "#D34A4A";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Creating Account...";
+  messageBox.textContent = "";
+
+  try {
+    const result = await createUserWithEmailAndPassword(
+      teacherAuth, email, password
+    );
+
+    const teacherUser = result.user;
+
+    await setDoc(doc(db, "users", teacherUser.uid), {
+      name,
+      email,
+      role: "teacher",
+      status: "active",
+      assignedBatches: [],
+      createdAt: serverTimestamp(),
+      createdBy: auth.currentUser.uid
+    });
+
+    messageBox.textContent =
+      "Teacher account created successfully!";
+    messageBox.style.color = "#16865B";
+
+    $("createTeacherForm").reset();
+
+  } catch (error) {
+    console.error("Teacher creation error:", error);
+    messageBox.textContent = "Error: " + error.message;
+    messageBox.style.color = "#D34A4A";
+
+  } finally {
+    try {
+      if (teacherAuth.currentUser) {
+        await signOut(teacherAuth);
+      }
+    } catch (error) {
+      console.error("Teacher sign-out error:", error);
+    }
+
+    button.disabled = false;
+    button.textContent = "+ Create Teacher Account";
+
+    await loadAdminTeachers();
+  }
+}
+
+// =====================================
+// LOAD TEACHERS AND ASSIGN BATCHES
+// =====================================
+
+async function loadAdminTeachers() {
+  const list = $("teachersList");
+  if (!list) return;
+
+  list.textContent = "Loading teachers and batches...";
+
+  try {
+    const [teacherSnap, batches] = await Promise.all([
+      getDocs(query(collection(db, "users"),
+        where("role", "==", "teacher"))),
+      getActiveBatches()
+    ]);
+
+    $("teacherCount").textContent =
+      "Total registered teachers: " + teacherSnap.size;
+
+    if (teacherSnap.empty) {
+      list.textContent = "No teachers registered yet.";
+      return;
+    }
+
+    list.innerHTML = "";
+
+    teacherSnap.forEach(d => {
+      const teacher = d.data();
+      const teacherId = d.id;
+
+      let selectedBatches = Array.isArray(teacher.assignedBatches)
+        ? teacher.assignedBatches.map(item =>
+            typeof item === "string" ? item : item?.id
+          ).filter(Boolean)
+        : [];
+
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "padding:16px;margin-top:15px;background:#F5F7FB;color:#17233B;border-radius:12px";
+
+      const name = document.createElement("h3");
+      name.textContent = teacher.name || "Name unavailable";
+
+      const email = document.createElement("p");
+      email.textContent = "Email: " + (teacher.email || "N/A");
+
+      const status = document.createElement("p");
+      status.textContent = "Status: " + (teacher.status || "Unknown");
+
+      const heading = document.createElement("h4");
+      heading.textContent = "Assign Batches";
+      heading.style.marginTop = "18px";
+
+      const batchSelect = createBatchDropdown(batches);
+
+      const addBatchButton = document.createElement("button");
+      addBatchButton.type = "button";
+      addBatchButton.textContent = "+ Add Batch";
+      addBatchButton.className = "auth-submit";
+
+      const selectedContainer = document.createElement("div");
+
+      function renderSelectedBatches() {
+        selectedContainer.innerHTML = "";
+
+        if (selectedBatches.length === 0) {
+          selectedContainer.textContent = "No batches assigned yet.";
+          return;
+        }
+
+        selectedBatches.forEach(batchId => {
+          const batch = batches.find(b => b.id === batchId);
+          if (!batch) return;
+
+          const item = document.createElement("div");
+
+          item.style.cssText =
+            "display:flex;justify-content:space-between;align-items:center;padding:12px;margin:8px 0;background:white;border-radius:10px;color:#17233B";
+
+          const batchName = document.createElement("span");
+          batchName.textContent = batch.name;
+
+          const removeButton = document.createElement("button");
+          removeButton.type = "button";
+          removeButton.textContent = "Remove";
+
+          removeButton.style.cssText =
+            "border:0;background:#FDECEC;color:#C0392B;padding:8px;border-radius:7px";
+
+          removeButton.addEventListener("click", () => {
+            selectedBatches = selectedBatches.filter(
+              id => id !== batchId
+            );
+            renderSelectedBatches();
+          });
+
+          item.append(batchName, removeButton);
+          selectedContainer.appendChild(item);
+        });
+      }
+
+      addBatchButton.addEventListener("click", () => {
+        const batchId = batchSelect.value;
+
+        if (!batchId) {
+          alert("Please select a batch first.");
+          return;
+        }
+
+        if (selectedBatches.includes(batchId)) {
+          alert("This batch is already assigned.");
+          return;
+        }
+
+        selectedBatches.push(batchId);
+        batchSelect.value = "";
+        renderSelectedBatches();
+      });
+
+      card.append(
+        name, email, status, heading,
+        batchSelect, addBatchButton, selectedContainer
+      );
+
+      renderSelectedBatches();
+
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.className = "auth-submit";
+      saveButton.textContent = "Save Batch Assignments";
+      saveButton.style.marginTop = "12px";
+      saveButton.disabled = batches.length === 0;
+
+      const feedback = document.createElement("p");
+      feedback.style.marginTop = "10px";
+
+      saveButton.addEventListener("click", async () => {
+        saveButton.disabled = true;
+        saveButton.textContent = "Saving...";
+
+        try {
+          await updateDoc(doc(db, "users", teacherId), {
+            assignedBatches: selectedBatches
+          });
+
+          feedback.textContent =
+            "✓ Batch assignments saved successfully!";
+          feedback.style.color = "#16865B";
+          saveButton.textContent = "✓ Saved";
+
+        } catch (error) {
+          console.error("Batch assignment error:", error);
+          feedback.textContent = "Error: " + error.message;
+          feedback.style.color = "#D34A4A";
+          saveButton.textContent = "Save Batch Assignments";
+
+        } finally {
+          saveButton.disabled = false;
+        }
+      });
+
+      card.append(saveButton, feedback);
+      list.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("Teacher loading error:", error);
+    list.textContent =
+      "Error loading teachers or batches: " + error.message;
+  }
+}
+
+// =====================================
+// ADMIN: BATCH MANAGEMENT
+// =====================================
+
+async function renderAdminBatches() {
+  if (currentUserRole !== "admin") {
+    $("pageContent").textContent = "Admin access required.";
+    return;
+  }
+
+  $("pageContent").innerHTML = `
+    <div class="auth-card">
+      <span class="eyebrow">ENGLISH ACHIEVERS</span>
+      <h2>Manage Batches</h2>
+
+      <p style="color:#8992A5;line-height:1.6">
+        Create and manage IELTS student batches.
+      </p>
+
+      <hr style="margin:20px 0">
+
+      <h3>Create New Batch</h3>
+
+      <form id="createBatchForm">
+        <label for="batchNameInput">Batch Name</label>
+        <input id="batchNameInput" type="text"
+          placeholder="Example: EA IELTS 26014"
+          maxlength="80" required />
+
+        <label for="batchCourseInput">Course</label>
+        <select id="batchCourseInput" required
+          style="width:100%;box-sizing:border-box;padding:13px;margin:6px 0 14px;border:1px solid #D5DCE8;border-radius:10px;background:white;color:#17233B;font-size:15px">
+          <option value="">Select course</option>
+          <option value="academic">IELTS Academic</option>
+          <option value="general">IELTS General Training</option>
+          <option value="mixed">IELTS Mixed (Academic + GT)</option>
+          <option value="spoken">Spoken English</option>
+        </select>
+
+        <button id="createBatchBtn" class="auth-submit" type="submit">
+          + Create Batch
+        </button>
+      </form>
+
+      <p id="batchMessage" style="margin-top:15px"></p>
+
+      <hr style="margin:25px 0">
+
+      <h3>Registered Batches</h3>
+
+      <button id="refreshBatches" class="auth-submit" type="button">
+        ↻ Refresh Batches
+      </button>
+
+      <div id="batchCount" style="margin:15px 0"></div>
+      <div id="batchesList">Loading batches...</div>
+    </div>
+  `;
+
+  $("createBatchForm").addEventListener("submit", createNewBatch);
+  $("refreshBatches").addEventListener("click", loadAdminBatches);
+
+  await loadAdminBatches();
+}
+
+// =====================================
+// CREATE NEW BATCH
+// =====================================
+
+async function createNewBatch(event) {
+  event.preventDefault();
+
+  if (currentUserRole !== "admin" || !auth.currentUser) {
+    alert("Admin access required.");
+    return;
+  }
+
+  const name = $("batchNameInput").value.trim();
+  const course = $("batchCourseInput") ? $("batchCourseInput").value : "";
+  const button = $("createBatchBtn");
+  const messageBox = $("batchMessage");
+
+  if (!name) {
+    messageBox.textContent = "Please enter a batch name.";
+    messageBox.style.color = "#D34A4A";
+    return;
+  }
+
+  if (!BATCH_COURSES[course]) {
+    messageBox.textContent = "Please select the course for this batch.";
+    messageBox.style.color = "#D34A4A";
+    return;
+  }
+
+  const normalizedName = name.toLowerCase();
+
+  button.disabled = true;
+  button.textContent = "Creating Batch...";
+  messageBox.textContent = "";
+
+  try {
+    const duplicateQuery = query(
+      collection(db, "batches"),
+      where("normalizedName", "==", normalizedName)
+    );
+
+    const duplicateSnap = await getDocs(duplicateQuery);
+
+    if (!duplicateSnap.empty) {
+      throw new Error("A batch with this name already exists.");
+    }
+
+    const batchRef = doc(collection(db, "batches"));
+
+    await setDoc(batchRef, {
+      name,
+      normalizedName,
+      ieltsModule: course,
+      status: "active",
+      createdAt: serverTimestamp(),
+      createdBy: auth.currentUser.uid
+    });
+
+    messageBox.textContent = "✓ Batch created successfully!";
+    messageBox.style.color = "#16865B";
+
+    $("createBatchForm").reset();
+    await loadAdminBatches();
+
+  } catch (error) {
+    console.error("Batch creation error:", error);
+    messageBox.textContent = "Error: " + error.message;
+    messageBox.style.color = "#D34A4A";
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "+ Create Batch";
+  }
+}
+
+// =====================================
+// LOAD ADMIN BATCHES
+// =====================================
+
+async function loadAdminBatches() {
+  const list = $("batchesList");
+  if (!list) return;
+
+  if (currentUserRole !== "admin") {
+    list.textContent = "Admin access required.";
+    return;
+  }
+
+  list.textContent = "Loading batches...";
+
+  try {
+    const snap = await getDocs(collection(db, "batches"));
+
+    $("batchCount").textContent = "Total batches: " + snap.size;
+
+    if (snap.empty) {
+      list.textContent =
+        "No batches created yet. Create your first batch above.";
+      return;
+    }
+
+    const batches = [];
+
+    snap.forEach(d => {
+      batches.push({ id: d.id, ...d.data() });
+    });
+
+    batches.sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "")
+    );
+
+    list.innerHTML = "";
+
+    batches.forEach(batch => {
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "padding:16px;margin-top:12px;background:#F5F7FB;color:#17233B;border-radius:12px;border:1px solid #E1E6EF";
+
+      const name = document.createElement("h3");
+      name.textContent = batch.name || "Unnamed Batch";
+
+      const status = document.createElement("p");
+      status.textContent = "Status: " + (batch.status || "Unknown");
+      status.style.fontWeight = "bold";
+
+      const id = document.createElement("p");
+      id.textContent = "Batch ID: " + batch.id;
+      id.style.cssText =
+        "font-size:12px;word-break:break-all;color:#65718A";
+
+      // Course of the batch (can be changed)
+      const courseLabel = document.createElement("p");
+      courseLabel.textContent = "Course";
+      courseLabel.style.cssText = "margin:10px 0 0;font-size:12px;font-weight:bold";
+
+      const courseSelect = document.createElement("select");
+      courseSelect.style.cssText =
+        "width:100%;padding:11px;margin:4px 0;border:1px solid #D5DCE8;" +
+        "border-radius:10px;background:white;color:#17233B;font-size:14px";
+      [["", "Course not set"], ...Object.entries(BATCH_COURSES)].forEach(([value, text]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = text;
+        courseSelect.appendChild(option);
+      });
+      courseSelect.value = BATCH_COURSES[batch.ieltsModule] ? batch.ieltsModule : "";
+
+      const courseNote = document.createElement("p");
+      courseNote.style.cssText = "margin:4px 0 0;font-size:12px";
+
+      courseSelect.addEventListener("change", async () => {
+        courseSelect.disabled = true;
+        courseNote.style.color = "#65718A";
+        courseNote.textContent = "Saving...";
+        try {
+          await updateDoc(doc(db, "batches", batch.id), { ieltsModule: courseSelect.value });
+          courseNote.style.color = "#16865B";
+          courseNote.textContent = "✓ Course saved";
+        } catch (error) {
+          courseNote.style.color = "#D34A4A";
+          courseNote.textContent = "Error: " + error.message;
+        }
+        courseSelect.disabled = false;
+      });
+
+      card.append(name, status, id, courseLabel, courseSelect, courseNote);
+      list.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("Batch loading error:", error);
+    list.textContent = "Error loading batches: " + error.message;
+  }
+}
+
+// =====================================
+// PAGE NAVIGATION
+// =====================================
+
+function openPage(page) {
+  const adminPages = [
+    "adminStudents",
+    "adminTeachers",
+    "adminBatches",
+    "adminTests",
+    "adminAcademic",
+    "adminHomework"
+  ];
+
+  if (adminPages.includes(page) && currentUserRole !== "admin") {
+    $("pageContent").textContent = "Admin access required.";
+    showSection("contentSection");
+    return;
+  }
+
+  if (page === "adminStudents") {
+    showSection("contentSection");
+    renderAdminStudents();
+    return;
+  }
+
+  if (page === "adminTeachers") {
+    showSection("contentSection");
+    renderAdminTeachers();
+    return;
+  }
+
+  if (page === "adminBatches") {
+    showSection("contentSection");
+    renderAdminBatches();
+    return;
+  }
+
+  if (page === "adminAcademic") {
+    showSection("contentSection");
+    renderAdminAcademicOverview();
+    return;
+  }
+
+  if (page === "teacherStudents") {
+    if (currentUserRole !== "teacher") {
+      $("pageContent").textContent = "Teacher access required.";
+      showSection("contentSection");
+      return;
+    }
+
+    showSection("contentSection");
+    renderTeacherStudents();
+    return;
+  }
+
+  if (page === "teacherAssignments") {
+    if (currentUserRole !== "teacher") {
+      $("pageContent").textContent = "Teacher access required.";
+      showSection("contentSection");
+      return;
+    }
+
+    showSection("contentSection");
+    renderTeacherAssignments();
+    return;
+  }
+
+  if (page === "adminHomework") {
+    if (currentUserRole !== "admin") {
+      $("pageContent").textContent = "Admin access required.";
+      showSection("contentSection");
+      return;
+    }
+
+    showSection("contentSection");
+    renderAdminHomeworkMonitor();
+    return;
+  }
+
+  if (page === "dashboard") {
+    showSection("dashboardSection");
+    return;
+  }
+
+if (page === "assignments") {
+
+  if (currentUserRole !== "student") {
+    $("pageContent").textContent =
+      "Student access required.";
+
+    showSection("contentSection");
+    return;
+  }
+
+  showSection("contentSection");
+
+  renderMyAssignments();
+
+  return;
+}
+
+  const titles = {
+    listening: "IELTS Listening Practice",
+    reading: "IELTS Reading Practice",
+    writing: "IELTS Writing Practice",
+    speaking: "IELTS Speaking Practice",
+    mock: "IELTS Mock Tests",
+    vocabulary: "Vocabulary Builder",
+    grammar: "Grammar Lessons",
+    assignments: "My Assignments",
+    results: "My Results",
+    profile: "My Profile",
+    submissions: "Student Submissions",
+    adminTests: "Manage IELTS Tests"
+  };
+
+  const title = titles[page] || "Learning Module";
+
+  $("pageContent").innerHTML = `
+    <div class="auth-card">
+      <span class="eyebrow">ENGLISH ACHIEVERS</span>
+      <h2 style="margin:15px 0">${title}</h2>
+      <p style="color:#8992A5;line-height:1.7">
+        This module will be developed in the next stage.
+      </p>
+    </div>
+  `;
+
+  showSection("contentSection");
+}
+
+// =====================================
+// NAVIGATION BUTTON EVENTS
+// =====================================
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-page]");
+  if (!button) return;
+
+  openPage(button.dataset.page);
+});
+
+// =====================================
+// BACK BUTTON
+// =====================================
+
+$("backBtn").addEventListener("click", () => {
+  showSection("dashboardSection");
+});
+
+// =====================================
+// ADMIN OVERVIEW REFRESH BUTTON
+// =====================================
+
+const adminRefreshButton = $("adminRefreshOverview");
+
+if (adminRefreshButton) {
+  adminRefreshButton.addEventListener("click", () => {
+    renderAdminOverview();
+  });
+}
+
+// =====================================
+// INITIAL LOGIN MODE
+// =====================================
+
+setMode("login");
+
+/* Admin Homework is a read-only monitoring page. */
+
+
+/* =====================================================
+   ENGLISH ACHIEVERS
+   ADMIN READ-ONLY HOMEWORK MONITORING
+   APPEND AT THE VERY END OF script.js
+===================================================== */
+
+async function renderAdminHomeworkMonitor() {
+
+  const content =
+    document.getElementById("pageContent") ||
+    document.getElementById("contentSection");
+
+  if (!content) {
+    alert("Page content section not found!");
+    return;
+  }
+
+  if (currentUserRole !== "admin") {
+    alert("Admin access only.");
+    return;
+  }
+
+  content.style.display = "block";
+
+  content.innerHTML = `
+    <div style="padding:5px">
+
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:20px">
+        <div>
+          <h2 style="margin:0">Homework Monitoring</h2>
+          <p style="color:#888;margin:5px 0">
+            Monitor assignments from all teachers and batches
+          </p>
+        </div>
+
+        <button id="ahmRefresh" class="tool-item">
+          ↻ Refresh
+        </button>
+      </div>
+
+      <div id="ahmStats"
+        style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:22px">
+      </div>
+
+      <div style="background:var(--card-bg,#fff);padding:15px;border-radius:12px;margin-bottom:20px">
+        <h3 style="margin-top:0">Assignment Filters</h3>
+
+        <label>Filter by Batch</label>
+        <select id="ahmBatchFilter"
+          style="width:100%;padding:11px;margin:7px 0 14px">
+          <option value="">All Batches</option>
+        </select>
+
+        <label>Filter by Teacher</label>
+        <select id="ahmTeacherFilter"
+          style="width:100%;padding:11px;margin:7px 0 14px">
+          <option value="">All Teachers</option>
+        </select>
+
+        <label>Filter by Status</label>
+        <select id="ahmStatusFilter"
+          style="width:100%;padding:11px;margin-top:7px">
+          <option value="">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="draft">Draft</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+
+      <h3>All Teacher Assignments</h3>
+
+      <div id="ahmAssignmentList">
+        Loading assignments...
+      </div>
+
+    </div>
+  `;
+
+  const stats = document.getElementById("ahmStats");
+  const list = document.getElementById("ahmAssignmentList");
+
+  const batchFilter = document.getElementById("ahmBatchFilter");
+  const teacherFilter = document.getElementById("ahmTeacherFilter");
+  const statusFilter = document.getElementById("ahmStatusFilter");
+
+  let assignments = [];
+  let submissions = [];
+
+  function makeElement(tag, value, parent, style = "") {
+    const el = document.createElement(tag);
+    el.textContent = value ?? "";
+    el.style.cssText = style;
+
+    if (parent) parent.appendChild(el);
+
+    return el;
+  }
+
+  function formatDate(value) {
+    if (!value) return "Not specified";
+
+    if (value.toDate) {
+      return value.toDate().toLocaleString();
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return String(value);
+    }
+
+    return date.toLocaleString();
+  }
+
+  function makeStat(title, value) {
+    const box = document.createElement("div");
+
+    box.style.cssText =
+      "padding:15px;border:1px solid #ddd;border-radius:10px;background:var(--card-bg,#fff)";
+
+    makeElement("p", title, box, "margin:0;color:#888;font-size:13px");
+
+    makeElement(
+      "h2",
+      String(value),
+      box,
+      "margin:8px 0 0"
+    );
+
+    return box;
+  }
+
+  function populateFilters() {
+
+    const batches = [...new Set(
+      assignments.map(a => a.batchName || a.batchId).filter(Boolean)
+    )];
+
+    const teachers = [...new Set(
+      assignments.map(a => a.teacherName || a.teacherId).filter(Boolean)
+    )];
+
+    batchFilter.innerHTML = '<option value="">All Batches</option>';
+    teacherFilter.innerHTML = '<option value="">All Teachers</option>';
+
+    batches.sort().forEach(batch => {
+      const option = document.createElement("option");
+      option.value = batch;
+      option.textContent = batch;
+      batchFilter.appendChild(option);
+    });
+
+    teachers.sort().forEach(teacher => {
+      const option = document.createElement("option");
+      option.value = teacher;
+      option.textContent = teacher;
+      teacherFilter.appendChild(option);
+    });
+  }
+
+  function renderStats() {
+
+    stats.innerHTML = "";
+
+    const active = assignments.filter(
+      a => a.status === "active"
+    ).length;
+
+    const drafts = assignments.filter(
+      a => a.status === "draft"
+    ).length;
+
+    const reviewed = submissions.filter(
+      s => s.status === "reviewed"
+    ).length;
+
+    stats.appendChild(makeStat("Total Assignments", assignments.length));
+    stats.appendChild(makeStat("Active Assignments", active));
+    stats.appendChild(makeStat("Total Submissions", submissions.length));
+    stats.appendChild(makeStat("Reviewed Submissions", reviewed));
+  }
+
+  function renderAssignments() {
+
+    list.innerHTML = "";
+
+    const selectedBatch = batchFilter.value;
+    const selectedTeacher = teacherFilter.value;
+    const selectedStatus = statusFilter.value;
+
+    const filtered = assignments.filter(a => {
+
+      const batch = a.batchName || a.batchId || "";
+      const teacher = a.teacherName || a.teacherId || "";
+
+      if (selectedBatch && batch !== selectedBatch) return false;
+      if (selectedTeacher && teacher !== selectedTeacher) return false;
+      if (selectedStatus && a.status !== selectedStatus) return false;
+
+      return true;
+    });
+
+    if (!filtered.length) {
+      makeElement(
+        "p",
+        "No assignments found.",
+        list,
+        "padding:15px;color:#888"
+      );
+      return;
+    }
+
+    filtered.forEach(assignment => {
+
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "padding:16px;border:1px solid #ddd;border-radius:12px;margin:12px 0;background:var(--card-bg,#fff)";
+
+      const related = submissions.filter(
+        s => s.assignmentId === assignment.id
+      );
+
+      makeElement(
+        "h3",
+        assignment.title || "Untitled Assignment",
+        card
+      );
+
+      makeElement(
+        "p",
+        "Teacher: " + (assignment.teacherName || "Not recorded"),
+        card
+      );
+
+      makeElement(
+        "p",
+        "Batch: " + (assignment.batchName || assignment.batchId || "Unknown"),
+        card
+      );
+
+      makeElement(
+        "p",
+        "Due Date: " + formatDate(assignment.dueDate),
+        card
+      );
+
+      makeElement(
+        "p",
+        "Created: " + formatDate(assignment.createdAt),
+        card
+      );
+
+      makeElement(
+        "p",
+        "Status: " + (assignment.status || "Unknown"),
+        card
+      );
+
+      makeElement(
+        "p",
+        "Submissions: " + related.length,
+        card,
+        "font-weight:bold;color:#1746a2"
+      );
+
+      if (assignment.description) {
+        makeElement(
+          "div",
+          assignment.description,
+          card,
+          "white-space:pre-wrap;line-height:1.6;margin:12px 0"
+        );
+      }
+
+      const teacherAttachments = Array.isArray(assignment.attachments)
+        ? assignment.attachments
+        : [];
+
+      if (teacherAttachments.length) {
+        makeElement("p", "Teacher Attachments:", card, "font-weight:bold");
+
+        teacherAttachments.forEach(file => {
+          makeElement(
+            "p",
+            "📎 " + (file.fileName || "Attachment"),
+            card,
+            "font-size:13px;color:#65718A"
+          );
+        });
+      }
+
+      const viewButton = document.createElement("button");
+
+      viewButton.textContent =
+        "View Student Submissions (" + related.length + ")";
+
+      viewButton.style.cssText =
+        "padding:11px 14px;background:#1746a2;color:white;border:0;border-radius:7px";
+
+      viewButton.addEventListener("click", () => {
+        renderSubmissions(assignment, related);
+      });
+
+      card.appendChild(viewButton);
+
+      list.appendChild(card);
+    });
+  }
+
+  function renderSubmissions(assignment, related) {
+
+    list.innerHTML = "";
+
+    const back = document.createElement("button");
+
+    back.textContent = "← Back to Assignments";
+    back.className = "tool-item";
+
+    back.addEventListener("click", renderAssignments);
+
+    list.appendChild(back);
+
+    makeElement(
+      "h3",
+      "Submissions: " + (assignment.title || ""),
+      list
+    );
+
+    if (!related.length) {
+      makeElement("p", "No submissions received yet.", list);
+      return;
+    }
+
+    related.forEach(submission => {
+
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "padding:15px;border:1px solid #ddd;border-radius:10px;margin:12px 0;background:var(--card-bg,#fff)";
+
+      makeElement(
+        "h4",
+        submission.studentName || "Student",
+        card
+      );
+
+      makeElement(
+        "p",
+        "Submitted: " + formatDate(submission.submittedAt),
+        card
+      );
+
+      makeElement(
+        "p",
+        "Status: " + (submission.status || "submitted"),
+        card
+      );
+
+      makeElement(
+        "div",
+        submission.answerText || "No answer text provided.",
+        card,
+        "white-space:pre-wrap;line-height:1.6;padding:12px;background:rgba(128,128,128,.10);border-radius:8px"
+      );
+
+      if (submission.score !== undefined) {
+        makeElement("p", "Score: " + submission.score, card);
+      }
+
+      if (submission.feedback) {
+        makeElement(
+          "p",
+          "Feedback: " + submission.feedback,
+          card
+        );
+      }
+
+      list.appendChild(card);
+    });
+  }
+
+  async function loadMonitoringData() {
+
+    list.textContent = "Loading assignments and submissions...";
+
+    const [assignmentSnapshot, submissionSnapshot] =
+      await Promise.all([
+        getDocs(collection(db, "assignments")),
+        getDocs(collection(db, "submissions"))
+      ]);
+
+    assignments = [];
+
+    submissions = [];
+
+    assignmentSnapshot.forEach(item => {
+      assignments.push({
+        id: item.id,
+        ...item.data()
+      });
+    });
+
+    submissionSnapshot.forEach(item => {
+      submissions.push({
+        id: item.id,
+        ...item.data()
+      });
+    });
+
+    assignments.sort((a, b) => {
+      const aDate = a.createdAt?.toMillis
+        ? a.createdAt.toMillis()
+        : 0;
+
+      const bDate = b.createdAt?.toMillis
+        ? b.createdAt.toMillis()
+        : 0;
+
+      return bDate - aDate;
+    });
+
+    populateFilters();
+    renderStats();
+    renderAssignments();
+  }
+
+  batchFilter.addEventListener("change", renderAssignments);
+  teacherFilter.addEventListener("change", renderAssignments);
+  statusFilter.addEventListener("change", renderAssignments);
+
+  document.getElementById("ahmRefresh").addEventListener(
+    "click",
+    async () => {
+      try {
+        await loadMonitoringData();
+      } catch (error) {
+        alert("Refresh failed: " + error.message);
+      }
+    }
+  );
+
+  try {
+    await loadMonitoringData();
+  } catch (error) {
+    console.error("Admin monitoring error:", error);
+
+    list.textContent =
+      "Unable to load monitoring data: " + error.message;
+  }
+}
+
+
+/* =====================================================
+   ENGLISH ACHIEVERS
+   TEACHER ASSIGNMENT MANAGEMENT
+   Only Admin-assigned batches are allowed
+===================================================== */
+
+async function renderTeacherAssignments() {
+
+  const content = document.getElementById("pageContent");
+
+  if (!content) return;
+
+  if (currentUserRole !== "teacher") {
+    content.textContent = "Teacher access only.";
+    return;
+  }
+
+  const uid = auth.currentUser?.uid;
+
+  if (!uid) {
+    content.textContent = "Please login again.";
+    return;
+  }
+
+  content.innerHTML = `
+    <div style="padding:5px">
+
+      <h2>Create &amp; Manage Assignments</h2>
+      <p style="color:#888">
+        Create and manage assignments for your assigned batches only.
+      </p>
+
+      <div id="taAssignedInfo"
+        style="padding:14px;background:var(--card-bg,#fff);border:1px solid #ddd;border-radius:10px;margin:15px 0">
+        Loading your assigned batches...
+      </div>
+
+      <div style="padding:16px;background:var(--card-bg,#fff);border:1px solid #ddd;border-radius:12px;margin:18px 0">
+
+        <h3>Create New Assignment</h3>
+
+        <form id="taForm">
+
+          <label>Assignment Title</label>
+          <input id="taTitle" type="text" required
+            maxlength="150"
+            placeholder="Example: IELTS Writing Task 2"
+            style="width:100%;box-sizing:border-box;padding:12px;margin:7px 0 14px">
+
+          <label>Select Your Assigned Batch</label>
+          <select id="taBatch" required
+            style="width:100%;box-sizing:border-box;padding:12px;margin:7px 0 14px">
+            <option value="">Loading batches...</option>
+          </select>
+
+          <label>Assignment Instructions</label>
+          <textarea id="taDescription" required rows="5"
+            maxlength="10000"
+            placeholder="Write assignment instructions..."
+            style="width:100%;box-sizing:border-box;padding:12px;margin:7px 0 14px"></textarea>
+
+          <label>Submission Due Date</label>
+          <input id="taDueDate" type="date"
+            style="width:100%;box-sizing:border-box;padding:12px;margin:7px 0 18px">
+
+<label>Attach Assignment Files (PDF / Images)</label>
+
+<input
+  id="taFiles"
+  type="file"
+  multiple
+  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+  style="width:100%;box-sizing:border-box;padding:12px;margin:7px 0 14px"
+>
+
+<p style="font-size:12px;color:#888">
+  You can attach multiple PDF or image files.
+  Maximum 10 MB per file.
+</p>
+
+<div id="taFileList" style="margin:10px 0"></div>
+
+          <button id="taSubmit" type="submit"
+            style="width:100%;padding:13px;background:#1746a2;color:white;border:0;border-radius:8px;font-weight:bold">
+            + Create Assignment
+          </button>
+
+          <p id="taMessage" role="status"></p>
+
+        </form>
+      </div>
+
+      <h3>Assignments Created by Me</h3>
+
+      <button id="taRefresh" class="tool-item">
+        ↻ Refresh Assignments
+      </button>
+
+      <div id="taAssignmentList">
+        Loading assignments...
+      </div>
+
+    </div>
+  `;
+
+  const batchSelect = document.getElementById("taBatch");
+  const batchInfo = document.getElementById("taAssignedInfo");
+  const message = document.getElementById("taMessage");
+  const assignmentList = document.getElementById("taAssignmentList");
+  
+const fileInput = document.getElementById("taFiles");
+const fileList = document.getElementById("taFileList");
+
+fileInput.addEventListener("change", () => {
+
+  fileList.innerHTML = "";
+
+  const files = Array.from(fileInput.files);
+
+  files.forEach(file => {
+
+    const item = document.createElement("p");
+
+    item.textContent =
+      "📎 " + file.name +
+      " (" + (file.size / 1024 / 1024).toFixed(2) + " MB)";
+
+    fileList.appendChild(item);
+  });
+
+});
+
+
+  let teacherProfile = {};
+  let assignedBatches = [];
+  let assignments = [];
+
+  function addText(parent, tag, value, style = "") {
+    const el = document.createElement(tag);
+    el.textContent = value ?? "";
+    el.style.cssText = style;
+    parent.appendChild(el);
+    return el;
+  }
+
+  function formatDate(value) {
+    if (!value) return "Not specified";
+
+    if (value.toDate) {
+      return value.toDate().toLocaleString();
+    }
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+      ? String(value)
+      : date.toLocaleString();
+  }
+
+  async function loadTeacherBatches() {
+
+    const profileSnap = await getDoc(doc(db, "users", uid));
+
+    if (!profileSnap.exists()) {
+      throw new Error("Teacher profile not found.");
+    }
+
+    teacherProfile = profileSnap.data();
+
+    if (
+      teacherProfile.role !== "teacher" ||
+      teacherProfile.status !== "active"
+    ) {
+      throw new Error("Your teacher account is not active.");
+    }
+
+    const assigned = Array.isArray(teacherProfile.assignedBatches)
+      ? teacherProfile.assignedBatches
+      : [];
+
+    batchSelect.innerHTML = "";
+
+    const firstOption = document.createElement("option");
+    firstOption.value = "";
+    firstOption.textContent = "Select your batch";
+    batchSelect.appendChild(firstOption);
+
+    assignedBatches = [];
+
+    for (const item of assigned) {
+
+      const batchId =
+        typeof item === "string" ? item : item?.id;
+
+      if (!batchId) continue;
+
+      const batchSnap = await getDoc(
+        doc(db, "batches", batchId)
+      );
+
+      if (!batchSnap.exists()) continue;
+
+      const batchData = batchSnap.data();
+
+      if (
+        batchData.status === "inactive" ||
+        batchData.status === "archived"
+      ) {
+        continue;
+      }
+
+      const batchName =
+        batchData.name ||
+        batchData.batchName ||
+        batchId;
+
+      assignedBatches.push({
+        id: batchId,
+        name: batchName
+      });
+
+      const option = document.createElement("option");
+      option.value = batchId;
+      option.textContent = batchName;
+
+      batchSelect.appendChild(option);
+    }
+
+    if (!assignedBatches.length) {
+
+      batchSelect.innerHTML =
+        '<option value="">No assigned batches available</option>';
+
+      batchInfo.textContent =
+        "You currently have no active batches assigned by Admin. Please contact Admin.";
+
+      return;
+    }
+
+    batchInfo.textContent =
+      "Your active assigned batches: " +
+      assignedBatches.map(b => b.name).join(", ");
+  }
+
+  async function loadMyAssignments() {
+
+    assignmentList.textContent = "Loading assignments...";
+
+    assignments = [];
+
+    for (const batch of assignedBatches) {
+
+      const q = query(
+        collection(db, "assignments"),
+        where("teacherId", "==", uid),
+        where("batchId", "==", batch.id)
+      );
+
+      const snapshot = await getDocs(q);
+
+      snapshot.forEach(item => {
+        assignments.push({
+          id: item.id,
+          ...item.data()
+        });
+      });
+    }
+
+    assignments.sort((a, b) => {
+
+      const dateA = a.createdAt?.toMillis
+        ? a.createdAt.toMillis()
+        : 0;
+
+      const dateB = b.createdAt?.toMillis
+        ? b.createdAt.toMillis()
+        : 0;
+
+      return dateB - dateA;
+    });
+
+    renderMyAssignments();
+  }
+
+  function renderMyAssignments() {
+
+    assignmentList.innerHTML = "";
+
+    if (!assignments.length) {
+      addText(
+        assignmentList,
+        "p",
+        "You have not created any assignments yet.",
+        "padding:15px;color:#888"
+      );
+      return;
+    }
+
+    assignments.forEach(assignment => {
+
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "padding:16px;border:1px solid #ddd;border-radius:12px;margin:12px 0;background:var(--card-bg,#fff)";
+
+      addText(
+        card,
+        "h3",
+        assignment.title || "Untitled Assignment"
+      );
+
+      addText(
+        card,
+        "p",
+        "Batch: " + (assignment.batchName || assignment.batchId)
+      );
+
+      addText(
+        card,
+        "p",
+        "Due Date: " + formatDate(assignment.dueDate)
+      );
+
+      addText(
+        card,
+        "p",
+        "Status: " + (assignment.status || "Unknown")
+      );
+
+      addText(
+        card,
+        "p",
+        "Created: " + formatDate(assignment.createdAt)
+      );
+
+      addText(
+        card,
+        "p",
+        assignment.description || "",
+        "white-space:pre-wrap;line-height:1.6"
+      );
+if (Array.isArray(assignment.attachments)) {
+
+  assignment.attachments.forEach(file => {
+
+    addText(
+      card,
+      "p",
+      "📎 " + (file.fileName || "Attachment")
+    );
+
+  });
+
+}
+      assignmentList.appendChild(card);
+    });
+  }
+
+  document.getElementById("taForm").addEventListener(
+    "submit",
+    async event => {
+
+      event.preventDefault();
+
+      const title =
+        document.getElementById("taTitle").value.trim();
+
+      const description =
+        document.getElementById("taDescription").value.trim();
+
+      const batchId = batchSelect.value;
+
+      const dueDate =
+        document.getElementById("taDueDate").value;
+      
+const selectedFiles = Array.from(fileInput.files);
+
+const allowedTypes = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png"
+];
+
+for (const file of selectedFiles) {
+
+  if (!allowedTypes.includes(file.type)) {
+    message.textContent =
+      "Only PDF, JPG and PNG files are allowed.";
+    return;
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    message.textContent =
+      file.name + " exceeds the 10 MB limit.";
+    return;
+  }
+}
+
+
+      const selectedBatch = assignedBatches.find(
+        batch => batch.id === batchId
+      );
+
+      if (!selectedBatch) {
+        message.textContent =
+          "You are not authorized to use this batch.";
+        return;
+      }
+
+      if (!title || !description) {
+        message.textContent =
+          "Please complete all required fields.";
+        return;
+      }
+
+      const button = document.getElementById("taSubmit");
+
+      button.disabled = true;
+      button.textContent = "Creating...";
+
+      try {
+
+        // Recheck the teacher's current permission.
+        const latestProfile = await getDoc(
+          doc(db, "users", uid)
+        );
+
+        if (!latestProfile.exists()) {
+          throw new Error("Teacher profile not found.");
+        }
+
+        const latestData = latestProfile.data();
+
+        
+const latestAssigned = Array.isArray(
+  latestData.assignedBatches
+) ? latestData.assignedBatches : [];
+
+const latestBatchIds = latestAssigned.map(item =>
+  typeof item === "string" ? item : item?.id
+);
+
+if (
+  latestData.role !== "teacher" ||
+  latestData.status !== "active" ||
+  !latestBatchIds.includes(batchId)
+) {
+  throw new Error(
+    "Admin has not assigned this batch to you."
+  );
+}
+
+        const assignmentRef = doc(
+          collection(db, "assignments")
+        );
+
+        // Create the assignment first; attachment metadata is added after each upload.
+        let attachments = [];
+
+        await setDoc(assignmentRef, {
+          title,
+          description,
+          batchId: selectedBatch.id,
+          batchName: selectedBatch.name,
+          teacherId: uid,
+          teacherName: latestData.name || teacherProfile.name || "Teacher",
+          dueDate: dueDate || null,
+          status: "active",
+          attachments: [],
+          createdBy: uid,
+          createdByRole: "teacher",
+          createdAt: serverTimestamp()
+        });
+
+        // Upload each selected PDF/image to Supabase Storage.
+        for (const file of selectedFiles) {
+          const uploaded = await callStorageFunction({
+            action: "upload-assignment",
+            data: {
+              batchId: selectedBatch.id,
+              assignmentId: assignmentRef.id
+            },
+            file
+          });
+
+          if (!uploaded || !uploaded.path) {
+            throw new Error("Storage did not return a file path for " + file.name);
+          }
+
+          attachments.push({
+            path: uploaded.path,
+            fileName: uploaded.fileName || file.name,
+            contentType: uploaded.contentType || file.type,
+            size: uploaded.size || file.size,
+            uploadedAt: new Date().toISOString()
+          });
+
+          await updateDoc(assignmentRef, { attachments });
+        }
+
+        message.style.color = "green";
+        message.textContent = selectedFiles.length
+          ? "Assignment created successfully with " + selectedFiles.length + " attachment(s)!"
+          : "Assignment created successfully!";
+
+        event.target.reset();
+        fileInput.value = "";
+        fileList.innerHTML = "";
+
+        await loadMyAssignments();
+
+      } catch (error) {
+
+        console.error("Teacher assignment error:", error);
+
+        message.style.color = "red";
+
+        message.textContent =
+          "Could not create assignment: " + error.message;
+
+      } finally {
+
+        button.disabled = false;
+        button.textContent = "+ Create Assignment";
+      }
+    }
+  );
+
+  document.getElementById("taRefresh").addEventListener(
+    "click",
+    async () => {
+      try {
+        await loadTeacherBatches();
+        await loadMyAssignments();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+  );
+
+  try {
+    await loadTeacherBatches();
+
+    if (assignedBatches.length) {
+      await loadMyAssignments();
+    } else {
+      assignmentList.textContent =
+        "Assignments will be available after Admin assigns a batch.";
+    }
+
+  } catch (error) {
+
+    console.error(error);
+
+    batchInfo.textContent = error.message;
+
+    assignmentList.textContent =
+      "Unable to load assignments.";
+  }
+}
+
+
+// STUDENT: MY ASSIGNMENTS
+async function renderMyAssignments() {
+
+  const content = document.getElementById("pageContent");
+
+  if (!content) return;
+
+  if (currentUserRole !== "student") {
+    content.textContent = "Student access only.";
+    return;
+  }
+
+  const uid = auth.currentUser?.uid;
+
+  if (!uid) {
+    content.textContent = "Please login again.";
+    return;
+  }
+
+  content.innerHTML = `
+    <div style="padding:5px">
+
+      <h2>My Assignments</h2>
+
+      <p style="color:#888">
+        View your batch assignments and download teacher attachments.
+      </p>
+
+      <button id="saRefresh" class="tool-item">
+        ↻ Refresh Assignments
+      </button>
+
+      <div id="saMessage"
+        style="margin:12px 0">
+      </div>
+
+      <div id="saAssignmentList">
+        Loading assignments...
+      </div>
+
+    </div>
+  `;
+
+  const message = document.getElementById("saMessage");
+
+  const list = document.getElementById("saAssignmentList");
+
+  function addText(parent, tag, value, style = "") {
+
+    const el = document.createElement(tag);
+
+    el.textContent = value ?? "";
+
+    el.style.cssText = style;
+
+    parent.appendChild(el);
+
+    return el;
+  }
+
+  function formatDate(value) {
+
+    if (!value) return "Not specified";
+
+    if (value.toDate) {
+      return value.toDate().toLocaleString();
+    }
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+      ? String(value)
+      : date.toLocaleString();
+  }
+
+  async function loadAssignments() {
+
+    list.textContent = "Loading assignments...";
+
+    const profileSnap = await getDoc(
+      doc(db, "users", uid)
+    );
+
+    if (!profileSnap.exists()) {
+      throw new Error("Student profile not found.");
+    }
+
+    const profile = profileSnap.data();
+
+    if (
+      profile.role !== "student" ||
+      profile.status !== "active"
+    ) {
+      throw new Error("Your student account is not active.");
+    }
+
+    const batchId = profile.batchId;
+
+    if (!batchId) {
+      list.textContent =
+        "You have not been assigned to a batch yet.";
+      return;
+    }
+
+    const q = query(
+      collection(db, "assignments"),
+      where("batchId", "==", batchId),
+      where("status", "==", "active")
+    );
+
+    const snapshot = await getDocs(q);
+
+    list.innerHTML = "";
+
+    if (snapshot.empty) {
+
+      list.textContent =
+        "No assignments available for your batch yet.";
+
+      return;
+    }
+
+    const assignments = [];
+
+    snapshot.forEach(item => {
+
+      assignments.push({
+        id: item.id,
+        ...item.data()
+      });
+
+    });
+
+    assignments.sort((a, b) => {
+
+      const dateA = a.createdAt?.toMillis
+        ? a.createdAt.toMillis()
+        : 0;
+
+      const dateB = b.createdAt?.toMillis
+        ? b.createdAt.toMillis()
+        : 0;
+
+      return dateB - dateA;
+
+    });
+
+    assignments.forEach(assignment => {
+
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "padding:16px;border:1px solid #ddd;border-radius:12px;margin:12px 0;background:var(--card-bg,#fff)";
+
+      addText(
+        card,
+        "h3",
+        assignment.title || "Untitled Assignment"
+      );
+
+      addText(
+        card,
+        "p",
+        "Teacher: " + (assignment.teacherName || "Teacher")
+      );
+
+      addText(
+        card,
+        "p",
+        "Batch: " + (assignment.batchName || "")
+      );
+
+      addText(
+        card,
+        "p",
+        "Due Date: " + formatDate(assignment.dueDate)
+      );
+
+      addText(
+        card,
+        "p",
+        assignment.description || "",
+        "white-space:pre-wrap;line-height:1.6"
+      );
+
+      const attachments = Array.isArray(
+        assignment.attachments
+      ) ? assignment.attachments : [];
+
+      if (attachments.length) {
+
+        addText(card, "h4", "Teacher Attachments");
+
+        attachments.forEach(file => {
+
+          const row = document.createElement("div");
+
+          row.style.cssText =
+            "display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;padding:10px;background:rgba(120,120,120,.08);border-radius:8px";
+
+          addText(
+            row,
+            "span",
+            "📎 " + (file.fileName || "Attachment")
+          );
+
+          const downloadButton = document.createElement("button");
+
+          downloadButton.textContent = "Download";
+
+          downloadButton.style.cssText =
+            "padding:9px 12px;background:#1746a2;color:white;border:0;border-radius:7px";
+
+          downloadButton.addEventListener("click", async () => {
+
+            downloadButton.disabled = true;
+
+            downloadButton.textContent = "Preparing...";
+
+            try {
+
+              const result = await callStorageFunction({
+
+                action: "download-assignment",
+
+                data: {
+                  assignmentId: assignment.id,
+                  path: file.path
+                }
+
+              });
+
+              if (!result.signedUrl) {
+                throw new Error("Download link not received.");
+              }
+
+              const link = document.createElement("a");
+
+              link.href = result.signedUrl;
+
+              link.target = "_blank";
+
+              link.rel = "noopener";
+
+              link.click();
+
+            } catch (error) {
+
+              alert("Download failed: " + error.message);
+
+            } finally {
+
+              downloadButton.disabled = false;
+
+              downloadButton.textContent = "Download";
+
+            }
+
+          });
+
+          row.appendChild(downloadButton);
+
+          card.appendChild(row);
+
+        });
+
+      } else {
+
+        addText(
+          card,
+          "p",
+          "No attachments for this assignment.",
+          "color:#888"
+        );
+
+      }
+
+      list.appendChild(card);
+
+    });
+
+  }
+
+  document.getElementById("saRefresh").addEventListener(
+    "click",
+    async () => {
+
+      try {
+
+        await loadAssignments();
+
+      } catch (error) {
+
+        message.style.color = "red";
+
+        message.textContent = error.message;
+
+      }
+
+    }
+  );
+
+  try {
+
+    await loadAssignments();
+
+  } catch (error) {
+
+    console.error("Student assignments:", error);
+
+    message.style.color = "red";
+
+    message.textContent = error.message;
+
+    list.textContent = "Unable to load assignments.";
+
+  }
+
+}
