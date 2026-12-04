@@ -970,6 +970,10 @@ function openGroup(group) {
     panel.appendChild(c);
   });
   sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
+  // Other pages stop the click, so close on finger-up instead
+  panel.addEventListener("pointerup", e => {
+    if (e.target.closest("[data-page]")) setTimeout(closeSheet, 120);
+  });
   dash.appendChild(sheet);
 }
 

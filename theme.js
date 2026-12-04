@@ -8,6 +8,8 @@
 // Other files use: import { icon, iconFor } from "./theme.js"
 // =====================================================
 
+import { auth, onAuthStateChanged } from "./firebase.js";
+
 export const THEME = {
   blue: "#283593", deep: "#1A2270", ink: "#10173A", red: "#C8102E",
   redSoft: "#FDE8EB", blueSoft: "#ECEEFB", bg: "#F5F6FB"
@@ -262,3 +264,53 @@ document.addEventListener("click", e => {
   if (b) markNav(b.dataset.page);
   if (e.target.closest("#backBtn")) markNav("dashboard");
 }, true);
+
+
+// =====================================================
+// START SCREEN
+// When the page is opened or refreshed, Firebase needs a
+// moment to remember who is logged in. Instead of showing
+// the login form (which looks like being logged out), show
+// the logo until we know.
+// =====================================================
+
+(function splash() {
+  if (document.getElementById("eaSplash")) return;
+  const el = document.createElement("div");
+  el.id = "eaSplash";
+  el.style.cssText = "position:fixed;inset:0;z-index:20000;background:#fff;display:flex;flex-direction:column;" +
+    "align-items:center;justify-content:center;gap:14px;transition:opacity .25s";
+  el.innerHTML =
+    '<img src="icons/icon-192.png" alt="" style="width:92px;height:92px;border-radius:24px;box-shadow:0 10px 30px rgba(26,34,112,.18)">' +
+    '<div style="font:700 20px Arial,sans-serif;color:#1A2270">English Achievers</div>' +
+    '<div style="width:34px;height:34px;border-radius:50%;border:3px solid #ECEEFB;border-top-color:#C8102E;' +
+    'animation:eaSpin .8s linear infinite"></div>' +
+    '<style>@keyframes eaSpin{to{transform:rotate(360deg)}}</style>';
+  document.body.appendChild(el);
+
+  let done = false;
+  function hide() {
+    if (done) return;
+    done = true;
+    el.style.opacity = "0";
+    setTimeout(() => el.remove(), 260);
+  }
+  const shown = id => { const s = document.getElementById(id); return s && !s.classList.contains("hidden"); };
+
+  let first = true;
+  onAuthStateChanged(auth, user => {
+    if (!first) return;
+    first = false;
+    if (!user) { hide(); return; }
+    // Logged in: wait until a page other than the login form is on screen
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (["dashboardSection", "pendingSection", "restrictedSection", "contentSection"].some(shown) ||
+          Date.now() - started > 12000) {
+        clearInterval(timer);
+        hide();
+      }
+    }, 150);
+  });
+  setTimeout(hide, 15000);   // never stay forever
+})();
