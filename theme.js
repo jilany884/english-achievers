@@ -101,7 +101,8 @@ body{background:#F5F6FB}
 .avatar{background-color:#ECEEFB!important;color:#283593}
 .back-btn{background:#1A2270!important}
 
-/* Bottom bar */
+/* Bottom bar – keep the footer above it */
+footer{padding-bottom:104px!important}
 #bottomNav button{-webkit-tap-highlight-color:transparent;color:#8A92AD}
 #bottomNav button .ea-nav-ic{display:block;margin:0 auto 2px;line-height:0}
 #bottomNav button.ea-active{color:#283593}

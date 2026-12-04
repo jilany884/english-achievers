@@ -1037,20 +1037,22 @@ function drawTeacherHero(dash) {
   });
 }
 
-function drawQuick(dash, before) {
+// The round icons ARE the menu: each one opens its group of tools
+function drawQuick(dash, before, groups, all) {
   const box = section(dash, "ux-quick", before);
+  box.style.gridTemplateColumns = "repeat(" + Math.min(5, all.length) + ",1fr)";
   const toScore = tData ? tData.writing + tData.speaking + tData.mockWriting : 0;
-  [["clipboard", "Homework", "teacherAssignments"],
-   ["check", "Score", tData && !tData.writing && tData.speaking ? "teacherSpeaking" : "teacherWriting", toScore],
-   ["megaphone", "Notice", "teacherNotices"], ["users", "Students", "teacherStudents"]].forEach(([ic, text, page, badge]) => {
+  const LABEL = { students: "Students", score: "Score", teach: "Homework", notices: "Notice", more: "More" };
+  all.forEach(g => {
+    if (!(groups[g.id] || []).length) return;
     const b = add(box, "button", "");
     b.type = "button";
     b.className = "ux-q";
     const i = add(b, "i", "");
-    i.innerHTML = icon(ic, 24);
-    if (badge) add(i, "em", String(badge));
-    add(b, "span", text);
-    b.addEventListener("click", () => openPage(page));
+    i.innerHTML = icon(G_ICON[g.id] || "plus", 24);
+    if (g.id === "score" && toScore) add(i, "em", String(toScore));
+    add(b, "span", LABEL[g.id] || g.title);
+    b.addEventListener("click", () => openGroup(g));
   });
 }
 
@@ -1131,7 +1133,6 @@ function drawTeacherHome() {
 
   let head = list.previousElementSibling;
   while (head && !head.classList.contains("section-heading")) head = head.previousElementSibling;
-  if (head) { const t = head.querySelector("h2"); if (t && t.textContent !== "Menu") t.textContent = "Menu"; }
 
   let grid = dash.querySelector(".ea-tgrid");
   if (!grid) {
@@ -1149,38 +1150,15 @@ function drawTeacherHome() {
   if (grid.dataset.sig === sig) return;
   grid.dataset.sig = sig;
 
-  // Top part, in order: welcome + quick actions, numbers, activity + upcoming
+  // Hero, round menu, then activity + upcoming. The old menu cards are hidden.
   const anchor = head || grid;
+  if (head) head.style.display = "none";
+  grid.style.display = "none";
   drawTeacherHero(dash);
-  drawQuick(dash, anchor);
+  drawQuick(dash, anchor, groups, all);
   const two = section(dash, "ea-two", anchor);
   drawActivity(two);
   drawUpcoming(two);
-
-  grid.innerHTML = "";
-  all.forEach(g => {
-    const n = (groups[g.id] || []).length;
-    if (!n) return;
-    const c = document.createElement("button");
-    c.type = "button";
-    c.className = "ea-tcard";
-    c.style.background = g.tint;
-    const ic = add(c, "span", "");
-    ic.className = "ea-ti";
-    ic.innerHTML = icon(G_ICON[g.id] || "plus", 24);
-    ic.style.background = g.id === "score" || g.id === "notices" ? "#FDE8EB" : "#ECEEFB";
-    ic.style.color = g.id === "score" || g.id === "notices" ? "#C8102E" : "#283593";
-    add(c, "strong", g.title).style.color = "#10173A";
-    add(c, "small", g.sub);
-    if (g.id === "score" && toScore) add(c, "span", String(toScore)).className = "ea-tbadge";
-    if (!(g.id === "score" && toScore)) {
-      const go = add(c, "span", "");
-      go.className = "ea-tgo";
-      go.innerHTML = icon("arrow", 18);
-    }
-    c.addEventListener("click", () => openGroup(g));
-    grid.appendChild(c);
-  });
 }
 
 function teacherBatchIds() {
