@@ -7,6 +7,12 @@
   <meta name="description" content="English Achievers IELTS Learning Platform">
   <title>English Achievers | IELTS Platform</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Installable app (PWA / APK) -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
 
   <!-- Modern admin dashboard -->
   <style>
@@ -595,6 +601,14 @@
 <!-- FIREBASE APPLICATION -->
 
 <script type="module" src="script.js"></script>
+<script type="module" src="beta.js"></script>
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function (e) { console.warn("SW:", e); });
+    });
+  }
+</script>
 
 <!-- Turns the admin buttons into modern tiles (also the ones modules add) -->
 <script>
@@ -619,7 +633,8 @@
     adminEnrollmentHistory: "Batch changes",
     adminAccountHistory: "Approvals & status",
     adminBatchProgress: "Progress by batch",
-    adminReports: "Download data"
+    adminReports: "Download data",
+    adminBugs: "Beta problem reports"
   };
   var PRACTICE_ORDER = ["adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "manageMaterials"];
 
@@ -674,6 +689,11 @@
     var people = document.getElementById("eaPeopleTiles");
     var notice = admin.querySelector('#eaPracticeTiles [data-page="adminNotices"]');
     if (people && notice) people.appendChild(notice);
+
+    // Beta problem reports sit with Reports
+    var bugs = admin.querySelector('#eaPracticeTiles [data-page="adminBugs"]');
+    var reports = admin.querySelector('[data-page="adminReports"]');
+    if (bugs && reports && reports.parentNode) reports.parentNode.appendChild(bugs);
 
     // Live Online Users panel goes under the hero
     var panel = document.getElementById("adminOnlinePanel");
