@@ -299,6 +299,8 @@ $("authForm").addEventListener("submit", async event => {
 
     } else {
       await signInWithEmailAndPassword(auth, email, password);
+      message("✓ Logged in. Opening your dashboard...", false);
+      $("authSubmit").textContent = "Opening...";
     }
 
   } catch (error) {
@@ -1061,6 +1063,9 @@ onAuthStateChanged(auth, user => {
     $("logoutBtn").classList.add("hidden");
     $("bottomNav").classList.add("hidden");
 
+    $("authSubmit").textContent = currentMode === "register" ? "Register Account" : "Login";
+    message("");
+
     showSection("authSection");
   }
 });
@@ -1070,8 +1075,18 @@ onAuthStateChanged(auth, user => {
 // =====================================
 
 async function logout() {
+  const button = $("logoutBtn");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Logging out...";
+  }
+
   try {
-    await setCurrentUserOffline();
+    // Do not wait long for the "offline" mark
+    await Promise.race([
+      setCurrentUserOffline(),
+      new Promise(resolve => setTimeout(resolve, 1200))
+    ]);
 
     if (presenceUnsubscribe) {
       presenceUnsubscribe();
@@ -1083,6 +1098,11 @@ async function logout() {
 
   } catch (error) {
     console.error("Logout error:", error);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Logout";
+    }
   }
 }
 

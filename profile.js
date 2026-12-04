@@ -208,7 +208,7 @@ function estimate(p) {
 function showAvatar() {
   const a = $("userAvatar");
   if (!a) return;
-  if (me && me.photo) {
+  if (me && me.role === "student" && me.photo) {
     a.style.backgroundImage = "url(" + me.photo + ")";
     a.style.backgroundSize = "cover";
     a.style.backgroundPosition = "center";
@@ -415,6 +415,15 @@ async function openProfile() {
   }
 }
 
+function flash(parent, text) {
+  const t = document.createElement("div");
+  t.textContent = text;
+  t.style.cssText = "position:fixed;left:16px;right:16px;bottom:90px;z-index:9999;padding:12px 14px;border-radius:12px;" +
+    "background:#16865B;color:#fff;font-weight:bold;font-size:14px;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.25)";
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
 function drawProfile(wrap) {
   wrap.innerHTML = "";
   const spoken = course === "spoken";
@@ -435,6 +444,8 @@ function drawProfile(wrap) {
   const info = add(head, "div", "", "min-width:0");
   add(info, "h2", me.name || "Student", "margin:0 0 4px;font-size:20px;color:#fff");
   add(info, "p", me.email || "", "margin:0 0 8px;font-size:12px;color:#C8D0E4;word-break:break-all");
+  if (me.phone) add(info, "p", "📞 " + me.phone, "margin:0 0 4px;font-size:12px;color:#E4E9F5");
+  if (me.address) add(info, "p", "📍 " + me.address, "margin:0 0 8px;font-size:12px;color:#E4E9F5;word-break:break-word");
   add(info, "span", me.status === "active" ? "✅ Active student" : "⌛ " + (me.status || "pending"),
     "display:inline-block;padding:4px 10px;border-radius:12px;background:#FFFFFF1F;font-size:11px;font-weight:bold");
 
@@ -480,6 +491,77 @@ function drawProfile(wrap) {
       showAvatar();
       drawProfile(wrap);
     } catch (e) { alert(e.message); }
+  });
+
+  // ---------- my details (shown at the top; tap Edit to change)
+  const det = add(wrap, "div", "", CARD);
+  const dHead = add(det, "div", "", "display:flex;justify-content:space-between;align-items:center;margin-bottom:4px");
+  add(dHead, "h3", "📝 My details", "margin:0");
+  const editBtn = add(dHead, "button", "✏️ Edit", GREY_BTN + ";padding:7px 12px;font-size:13px");
+  editBtn.type = "button";
+  const view = add(det, "div");
+  const vRow = (icon, k, v) => {
+    const r = add(view, "div", "", "display:flex;gap:10px;padding:9px 0;border-top:1px solid #EEF1F6;font-size:14px");
+    add(r, "span", icon, "width:22px;flex:none");
+    const c = add(r, "div", "", "min-width:0");
+    add(c, "div", k, "font-size:11px;color:#65718A");
+    add(c, "div", v || "Not added yet", "font-weight:bold;word-break:break-word;color:" + (v ? "#17233B" : "#A0A8BA"));
+  };
+  vRow("👤", "Full name", me.name);
+  vRow("📞", "Phone", me.phone);
+  vRow("📍", "Address", me.address);
+  vRow("✉️", "Email", me.email);
+
+  const form = add(det, "div", "", "display:none;margin-top:8px");
+  label(form, "Full name");
+  const name = document.createElement("input");
+  name.type = "text"; name.maxLength = 60; name.value = me.name || ""; name.style.cssText = INPUT;
+  form.appendChild(name);
+  label(form, "Phone number");
+  const phone = document.createElement("input");
+  phone.type = "tel"; phone.maxLength = 20; phone.value = me.phone || ""; phone.placeholder = "01XXXXXXXXX"; phone.style.cssText = INPUT;
+  form.appendChild(phone);
+  label(form, "Address");
+  const address = document.createElement("input");
+  address.type = "text"; address.maxLength = 200; address.value = me.address || ""; address.style.cssText = INPUT;
+  form.appendChild(address);
+  const fRow = add(form, "div", "", "display:flex;gap:8px");
+  const cancel = add(fRow, "button", "Cancel", GREY_BTN + ";flex:1");
+  cancel.type = "button";
+  const save = add(fRow, "button", "Save", BTN + ";flex:2");
+  save.type = "button";
+  const dMsg = add(det, "p", "", "font-size:13px;margin:8px 0 0");
+
+  editBtn.addEventListener("click", () => {
+    view.style.display = "none"; form.style.display = "block"; editBtn.style.display = "none";
+    name.focus();
+  });
+  cancel.addEventListener("click", () => {
+    view.style.display = ""; form.style.display = "none"; editBtn.style.display = ""; dMsg.textContent = "";
+  });
+  save.addEventListener("click", async () => {
+    dMsg.style.color = "#C0392B";
+    const n = name.value.trim();
+    if (n.length < 2) { dMsg.textContent = "Please write your name."; return; }
+    if (phone.value.trim() && !/^[0-9+\-\s]{6,20}$/.test(phone.value.trim())) { dMsg.textContent = "Please check the phone number."; return; }
+    save.disabled = true;
+    save.textContent = "Saving...";
+    try {
+      await withTimeout(updateDoc(doc(db, "users", me.uid), {
+        name: n, phone: phone.value.trim(), address: address.value.trim(), profileUpdatedAt: serverTimestamp()
+      }));
+      Object.assign(me, { name: n, phone: phone.value.trim(), address: address.value.trim() });
+      const un = $("userName");
+      if (un) un.textContent = n;
+      const y = window.scrollY;
+      drawProfile(wrap);                      // header and details show the new values
+      window.scrollTo(0, y);
+      flash(wrap, "✓ Your details were saved");
+    } catch (e) {
+      dMsg.textContent = "Could not save: " + e.message;
+      save.disabled = false;
+      save.textContent = "Save";
+    }
   });
 
   // ---------- band progress (IELTS)
@@ -594,52 +676,19 @@ function drawProfile(wrap) {
       .then(snap => {
         const names = [];
         snap.forEach(d => { const t = d.data(); if (t.status !== "blocked") names.push(t.name || "Teacher"); });
-        teacherCell.textContent = names.length ? names.join(", ") : "Not assigned yet";
+        if (!names.length) throw new Error("none");
+        teacherCell.textContent = names.join(", ");
       })
-      .catch(() => { teacherCell.textContent = "Ask the office"; });
+      .catch(async () => {
+        // Second way: the teacher names the Admin's app keeps on the batch
+        try {
+          const b = await getDoc(doc(db, "batches", me.batchId));
+          const t = b.exists() ? b.data().teacherNames : null;
+          const names = t ? Object.values(t).filter(Boolean) : [];
+          teacherCell.textContent = names.length ? names.join(", ") : "Not assigned yet";
+        } catch (e) { teacherCell.textContent = "Not assigned yet"; }
+      });
   }
-
-  // ---------- my details
-  const det = add(wrap, "div", "", CARD);
-  add(det, "h3", "📝 My details", "margin:0 0 8px");
-  label(det, "Full name");
-  const name = document.createElement("input");
-  name.type = "text"; name.maxLength = 60; name.value = me.name || ""; name.style.cssText = INPUT;
-  det.appendChild(name);
-  label(det, "Phone number");
-  const phone = document.createElement("input");
-  phone.type = "tel"; phone.maxLength = 20; phone.value = me.phone || ""; phone.placeholder = "01XXXXXXXXX"; phone.style.cssText = INPUT;
-  det.appendChild(phone);
-  label(det, "Address");
-  const address = document.createElement("textarea");
-  address.rows = 2; address.maxLength = 200; address.value = me.address || ""; address.style.cssText = INPUT;
-  address.dataset.profile = "1";
-  det.appendChild(address);
-  const save = add(det, "button", "Save my details", BTN + ";width:100%");
-  save.type = "button";
-  const dMsg = add(det, "p", "", "font-size:13px;margin:8px 0 0");
-  save.addEventListener("click", async () => {
-    dMsg.style.color = "#C0392B";
-    const n = name.value.trim();
-    if (n.length < 2) { dMsg.textContent = "Please write your name."; return; }
-    if (phone.value.trim() && !/^[0-9+\-\s]{6,20}$/.test(phone.value.trim())) { dMsg.textContent = "Please check the phone number."; return; }
-    save.disabled = true;
-    save.textContent = "Saving...";
-    try {
-      await withTimeout(updateDoc(doc(db, "users", me.uid), {
-        name: n, phone: phone.value.trim(), address: address.value.trim(), profileUpdatedAt: serverTimestamp()
-      }));
-      Object.assign(me, { name: n, phone: phone.value.trim(), address: address.value.trim() });
-      const un = $("userName");
-      if (un) un.textContent = n;
-      dMsg.style.color = "#16865B";
-      dMsg.textContent = "✓ Saved";
-    } catch (e) {
-      dMsg.textContent = "Could not save: " + e.message;
-    }
-    save.disabled = false;
-    save.textContent = "Save my details";
-  });
 
   // ---------- password
   const pw = add(wrap, "div", "", CARD);
@@ -703,13 +752,22 @@ function drawProfile(wrap) {
 // START
 // =====================================
 
+// Remove the last person's photo (e.g. student logs out, teacher logs in)
+function clearAvatar() {
+  const a = $("userAvatar");
+  if (!a) return;
+  a.style.backgroundImage = "";
+  a.style.color = "";
+}
+
 onAuthStateChanged(auth, async user => {
   me = null;
   progress = null;
+  clearAvatar();
   if (!user) return;
   try {
     await loadMe();
-    if (me.role !== "student") return;
+    if (me.role !== "student") { me = null; clearAvatar(); return; }
     showAvatar();
     if (me.status === "active") {
       await loadProgress();
@@ -1117,3 +1175,150 @@ document.addEventListener("click", event => {
     setTimeout(refreshTeacher, 300);
   }
 }, true);
+
+
+// =====================================================
+// ADMIN: keep each batch's teacher names up to date
+// (students see their teacher's name in My Profile)
+// =====================================================
+async function syncTeacherNames() {
+  try {
+    const [teachers, batches] = await Promise.all([
+      getDocs(query(collection(db, "users"), where("role", "==", "teacher"))),
+      getDocs(collection(db, "batches"))
+    ]);
+    const map = {};
+    teachers.forEach(d => {
+      const t = d.data();
+      if (t.status === "blocked" || t.status === "inactive") return;
+      (Array.isArray(t.assignedBatches) ? t.assignedBatches : []).forEach(x => {
+        const id = typeof x === "string" ? x : x && x.id;
+        if (!id) return;
+        (map[id] = map[id] || {})[d.id] = t.name || t.email || "Teacher";
+      });
+    });
+    const jobs = [];
+    batches.forEach(d => {
+      const want = map[d.id] || {};
+      const have = d.data().teacherNames || {};
+      if (JSON.stringify(want) !== JSON.stringify(have)) {
+        jobs.push(updateRaw(doc(db, "batches", d.id), { teacherNames: want }));
+      }
+    });
+    await Promise.all(jobs);
+  } catch (e) {
+    console.warn("Teacher name sync:", e);
+  }
+}
+
+onAuthStateChanged(auth, async user => {
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    const p = snap.exists() ? snap.data() : null;
+    if (p && p.role === "admin") syncTeacherNames();
+  } catch (e) { /* ignore */ }
+});
+
+// After the Admin saves a teacher's batches, sync again
+document.addEventListener("click", event => {
+  const b = event.target.closest("button");
+  if (b && /Save Batch Assignments/i.test(b.textContent || "")) setTimeout(syncTeacherNames, 2500);
+}, true);
+
+// =====================================================
+// PHONE BACK BUTTON
+// - Back on a page (Listening, Profile, …) returns to the
+//   dashboard instead of closing the app / Chrome tab.
+// - Back while a menu sheet or pop-up is open closes it.
+// - Back during a running test asks first.
+// - On the dashboard: "Press back again to exit".
+// =====================================================
+
+(function () {
+  const content = () => $("contentSection");
+  const onPage = () => { const c = content(); return !!c && !c.classList.contains("hidden"); };
+  const loggedIn = () => !!auth.currentUser;
+  let skipNext = false;
+  let exitArmed = 0;
+
+  function push(tag) {
+    try { history.pushState({ ea: tag }, ""); } catch (e) { /* ignore */ }
+  }
+
+  // Keep one "page" step in the history while a page is open
+  function sync() {
+    const st = history.state && history.state.ea;
+    if (onPage() && st !== "page") push("page");
+    else if (!onPage() && st === "page") { skipNext = true; history.back(); }
+  }
+
+  function toast(text) {
+    const t = document.createElement("div");
+    t.textContent = text;
+    t.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:10001;padding:10px 16px;" +
+      "border-radius:20px;background:#111A30;color:#fff;font-size:13px;font-weight:bold;box-shadow:0 6px 18px rgba(0,0,0,.3)";
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 1800);
+  }
+
+  // Pop-ups that Back should close (menu sheet, notice, report form…)
+  function closeTopLayer() {
+    const sheet = $("eaTeacherSheet");
+    if (sheet) { sheet.remove(); return true; }
+    const layers = [...document.body.children].filter(el => {
+      if (el.id === "eaBugBtn") return false;
+      const cs = getComputedStyle(el);
+      return cs.position === "fixed" && Number(cs.zIndex) >= 9000 && el.offsetWidth > window.innerWidth * 0.8 &&
+        el.offsetHeight > window.innerHeight * 0.5;
+    });
+    const top = layers[layers.length - 1];
+    if (top) { top.remove(); return true; }
+    return false;
+  }
+
+  function testRunning() {
+    const page = $("pageContent");
+    if (!page) return false;
+    return /⏱\s*\d+:\d\d/.test(page.textContent || "");
+  }
+
+  window.addEventListener("popstate", () => {
+    if (skipNext) { skipNext = false; return; }
+    if (!loggedIn()) return;
+
+    if (closeTopLayer()) { push(onPage() ? "page" : "home"); return; }
+
+    if (onPage()) {
+      if (testRunning() && !confirm("Leave this test? The timer keeps running and your answers stay saved on this phone.")) {
+        push("page");
+        return;
+      }
+      const back = $("backBtn");
+      if (back) back.click();
+      return;
+    }
+
+    // On the dashboard
+    if (Date.now() - exitArmed < 2000) { history.back(); return; }   // second Back → leave
+    exitArmed = Date.now();
+    toast("Press back again to exit");
+    push("home");
+  });
+
+  // Start with a "home" step so the first Back stays in the app
+  function arm() {
+    if (!loggedIn()) return;
+    const st = history.state && history.state.ea;
+    if (!st) push("home");
+  }
+
+  const obs = new MutationObserver(() => { if (loggedIn()) sync(); });
+  function watch() {
+    const c = content();
+    if (c) obs.observe(c, { attributes: true, attributeFilter: ["class"] });
+    else setTimeout(watch, 500);
+  }
+  watch();
+  onAuthStateChanged(auth, user => { if (user) setTimeout(arm, 300); });
+})();

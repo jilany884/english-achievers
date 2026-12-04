@@ -285,7 +285,11 @@ async function signInWithEmailAndPassword(authInstance, email, password) {
 
 async function signOut(authInstance) {
   if (authInstance === auth && auth.currentUser) {
-    await logActivity("session", "Logged out");
+    // Write the log, but never wait more than 1.5 seconds for it
+    await Promise.race([
+      logActivity("session", "Logged out"),
+      new Promise(resolve => setTimeout(resolve, 1500))
+    ]);
   }
 
   const result = await fbSignOut(authInstance);
