@@ -1,0 +1,688 @@
+// =====================================================
+// ENGLISH ACHIEVERS – TEACHER APP
+// 1. Teacher's own bottom bar: Home · Students · Score · Profile
+// 2. "Score" – one list of everything waiting for a mark:
+//    Writing, Speaking, Homework and Mock Tests (oldest first)
+// 3. Teacher profile – photo, details, my batches, password
+// =====================================================
+
+import {
+  auth, db, doc, getDoc, getDocs, updateDoc, collection, query, where,
+  serverTimestamp, onAuthStateChanged
+} from "./firebase.js";
+import { icon } from "./theme.js";
+
+const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+const $ = id => document.getElementById(id);
+const DAY = 864e5;
+
+let teacher = null;      // logged-in teacher
+let queueCache = null;   // last loaded Score list
+let filter = "all";
+
+// ---------- helpers
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+function ms(v) {
+  if (!v) return 0;
+  if (typeof v === "number") return v;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  if (v.seconds) return v.seconds * 1000;
+  const t = new Date(v).getTime();
+  return isNaN(t) ? 0 : t;
+}
+function localToday() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function waited(t) {
+  if (!t) return "";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 60) return Math.max(1, m) + " min";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + " h";
+  const d = Math.floor(h / 24);
+  return d + (d === 1 ? " day" : " days");
+}
+async function withTimeout(promise, msLimit = 20000) {
+  let t;
+  const timer = new Promise((_, reject) => { t = setTimeout(() => reject(new Error("The internet is slow. Please try again.")), msLimit); });
+  try { return await Promise.race([promise, timer]); } finally { clearTimeout(t); }
+}
+let rawStore = null;
+async function updateRaw(ref, data) {     // so the activity log does not copy the photo
+  try {
+    if (!rawStore) rawStore = await import(STORE_CDN);
+    await rawStore.updateDoc(ref, data);
+  } catch (e) {
+    if (e && e.code === "permission-denied") throw e;
+    await updateDoc(ref, data);
+  }
+}
+function batchIds() {
+  return (Array.isArray(teacher && teacher.assignedBatches) ? teacher.assignedBatches : [])
+    .map(x => typeof x === "string" ? x : x && x.id).filter(Boolean);
+}
+function showContent() {
+  ["authSection", "pendingSection", "restrictedSection", "dashboardSection"].forEach(id => {
+    const el = $(id);
+    if (el) el.classList.add("hidden");
+  });
+  const c = $("contentSection");
+  if (c) c.classList.remove("hidden");
+  window.scrollTo(0, 0);
+}
+function openTool(page) {
+  // the real tool buttons live (hidden) on the teacher dashboard
+  const b = document.querySelector('#teacherDashboard .tools-list [data-page="' + page + '"]');
+  if (b) b.click();
+  else alert("This tool is still loading. Please try again in a moment.");
+}
+const AV = ["#283593", "#C8102E", "#1A2270", "#3644B5", "#A30D25", "#4A57C9"];
+function avatar(parent, name, photo, size) {
+  const a = add(parent, "div", photo ? "" : (name || "?").charAt(0).toUpperCase(), "tp-av");
+  if (size) { a.style.width = a.style.height = size + "px"; a.style.fontSize = Math.round(size / 2.6) + "px"; }
+  if (photo) a.style.backgroundImage = "url(" + photo + ")";
+  else a.style.background = AV[(name || "?").charCodeAt(0) % AV.length];
+  return a;
+}
+function toast(text, bad) {
+  const t = document.createElement("div");
+  t.textContent = text;
+  t.style.cssText = "position:fixed;left:16px;right:16px;bottom:90px;z-index:9999;padding:12px 14px;border-radius:12px;" +
+    "background:" + (bad ? "#C8102E" : "#17724B") + ";color:#fff;font-weight:bold;font-size:14px;text-align:center;" +
+    "box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:520px;margin:0 auto";
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+// =====================================
+// STYLE
+// =====================================
+
+function style() {
+  if ($("tpCss")) return;
+  const s = document.createElement("style");
+  s.id = "tpCss";
+  s.textContent = `
+  body.ea-teacher-on #bottomNav [data-page="mock"],
+  body.ea-teacher-on #bottomNav [data-page="assignments"]{display:none!important}
+  #bottomNav .tp-nav{position:relative}
+  #bottomNav .tp-nav em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#C8102E;
+    color:#fff;font:800 10px/18px Arial,sans-serif;font-style:normal;text-align:center;padding:0 4px}
+  .tp{color:#10173A}
+  .tp *{box-sizing:border-box}
+  .tp button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tp h2.tp-title{margin:0 0 4px;font-size:22px;color:#10173A}
+  .tp .tp-sub{margin:0 0 14px;font-size:13px;color:#5A6482}
+  .tp-card{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:16px;margin:0 0 14px}
+  .tp-card h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px}
+  .tp-av{width:42px;height:42px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;
+    background-size:cover;background-position:center}
+  .tp-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
+  .tp-sum button{border:1px solid #E5E8F2;background:#fff;border-radius:14px;padding:10px 6px;text-align:center;color:#10173A}
+  .tp-sum button b{display:block;font-size:20px}
+  .tp-sum button small{display:block;font-size:11px;color:#5A6482;font-weight:600}
+  .tp-sum button.on{background:#141C5E;border-color:#141C5E;color:#fff}
+  .tp-sum button.on small{color:#C9CEF0}
+  .tp-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border:0;border-top:1px solid #EEF0F6;background:none;
+    text-align:left;color:#10173A}
+  .tp-row:first-child{border-top:0}
+  .tp-rt{flex:1;min-width:0}
+  .tp-rt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-rt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tp-pill{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .tp-wait{font-size:12px;font-weight:700;white-space:nowrap;text-align:right;flex:none;min-width:56px}
+  .tp-empty{color:#5A6482;font-size:14px;padding:16px 4px;text-align:center}
+  .tp-head{border-radius:22px;padding:20px 18px;background:#1A2270;color:#fff;display:flex;gap:14px;align-items:center;margin:0 0 12px}
+  .tp-head h2{margin:0 0 4px;font-size:20px;color:#fff}
+  .tp-head p{margin:0 0 3px;font-size:12.5px;color:#C9CEF0;word-break:break-word}
+  .tp-head .tp-av{border:3px solid #fff;cursor:pointer}
+  .tp-badge{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:12px;background:#C8102E;font-size:11px;font-weight:800}
+  .tp-btn{border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;background:#283593;color:#fff}
+  .tp-grey{border:0;border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:#ECEEFB;color:#283593}
+  .tp input,.tp textarea{width:100%;padding:12px;margin:5px 0 12px;font-size:15px;border:1px solid #D9DDEA;border-radius:10px;font-family:inherit}
+  .tp label{font-size:12px;font-weight:700;color:#5A6482}
+  .tp-kv{display:flex;gap:10px;padding:9px 0;border-top:1px solid #F0F2F7;font-size:14px}
+  .tp-kv:first-of-type{border-top:0}
+  .tp-kv span{color:#5A6482;min-width:78px}
+  .tp-msg{font-size:13px;margin:6px 0 0}
+  .tp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+  .tp-stats div{background:#fff;border:1px solid #E5E8F2;border-radius:14px;padding:10px;text-align:center}
+  .tp-stats b{display:block;font-size:20px}
+  .tp-stats small{font-size:11px;color:#5A6482;font-weight:600}
+  `;
+  document.head.appendChild(s);
+}
+
+// =====================================
+// 1. BOTTOM BAR
+// =====================================
+
+function navButton(page, label, ic, after) {
+  const nav = $("bottomNav");
+  if (!nav || nav.querySelector('[data-page="' + page + '"]')) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.page = page;
+  b.dataset.eaIc = "1";          // theme.js: icon already added
+  b.className = "tp-nav";
+  const s = add(b, "span", null, "ea-nav-ic");
+  s.innerHTML = icon(ic, 22);
+  add(b, "small", label);
+  after.after(b);
+}
+
+function setNav() {
+  const nav = $("bottomNav");
+  if (!nav) return;
+  if (!teacher) {
+    document.body.classList.remove("ea-teacher-on");
+    nav.querySelectorAll(".tp-nav").forEach(b => b.remove());
+    return;
+  }
+  style();
+  document.body.classList.add("ea-teacher-on");
+  const home = nav.querySelector('[data-page="dashboard"]');
+  if (!home) return;
+  navButton("teacherScore", "Score", "check", home);
+  navButton("teacherProfiles", "Students", "users", home);   // opens the Student Profiles list
+  badge();
+}
+
+function badge() {
+  const b = document.querySelector('#bottomNav [data-page="teacherScore"]');
+  if (!b) return;
+  let em = b.querySelector("em");
+  const n = queueCache ? queueCache.length : 0;
+  if (!n) { if (em) em.remove(); return; }
+  if (!em) em = add(b, "em");
+  em.textContent = n > 99 ? "99+" : String(n);
+}
+
+// =====================================
+// 2. SCORE – everything waiting for a mark
+// =====================================
+
+const KIND = {
+  writing: ["Writing", "#ECEEFB", "#283593", "teacherWriting"],
+  speaking: ["Speaking", "#E5F4EC", "#17724B", "teacherSpeaking"],
+  homework: ["Homework", "#FFF3DD", "#9A6200", "teacherSubmissions"],
+  mock: ["Mock Test", "#FDE8EB", "#C8102E", "teacherMock"]
+};
+
+async function loadQueue() {
+  const ids = batchIds();
+  const today = localToday();
+  const out = [];
+  const safe = p => p.catch(() => null);
+  const names = {};
+  const lists = await Promise.all(ids.map(id => Promise.all([
+    safe(getDoc(doc(db, "batches", id))),
+    safe(getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)))),
+    safe(getDocs(query(collection(db, "submissions"), where("batchId", "==", id)))),
+    safe(getDocs(query(collection(db, "mockResults"), where("batchId", "==", id))))
+  ])));
+  const spk = await safe(getDocs(query(collection(db, "mockResults"), where("speakingExaminerId", "==", teacher.uid))));
+
+  lists.forEach(([b], i) => { names[ids[i]] = b && b.exists() ? (b.data().name || "") : ""; });
+  lists.forEach(([, att, subs, mocks], i) => {
+    const batch = names[ids[i]] || "My batch";
+    if (att) att.forEach(d => {
+      const a = d.data();
+      if (a.status !== "submitted" || (a.skill !== "writing" && a.skill !== "speaking")) return;
+      out.push({ kind: a.skill, name: a.studentName || "Student", sid: a.studentId, title: a.practiceTitle || (a.skill === "writing" ? "Writing answer" : "Speaking answer"),
+        batch, t: ms(a.submittedAt) });
+    });
+    if (subs) subs.forEach(d => {
+      const s = d.data();
+      if (s.status !== "submitted") return;
+      out.push({ kind: "homework", name: s.studentName || "Student", sid: s.studentId, title: s.assignmentTitle || "Homework", batch, t: ms(s.submittedAt) });
+    });
+    if (mocks) mocks.forEach(d => {
+      const r = d.data();
+      if (r.stage !== "done" || !r.writing || typeof r.writingBand === "number") return;
+      out.push({ kind: "mock", name: r.studentName || "Student", sid: r.studentId, title: "Mock Writing – " + (r.sessionTitle || "Mock Test"),
+        batch, t: ms(r.updatedAt || r.createdAt) });
+    });
+  });
+  if (spk) spk.forEach(d => {
+    const r = d.data();
+    if (typeof r.speakingBand === "number" || !r.speakingDate || r.speakingDate > today) return;
+    out.push({ kind: "mock", name: r.studentName || "Student", sid: r.studentId, title: "Mock Speaking – " + (r.sessionTitle || "Mock Test"),
+      batch: names[r.batchId] || r.batchName || "", t: ms(r.speakingDate + "T" + (r.slotTime || "09:00")) });
+  });
+  out.sort((a, b) => (a.t || 9e15) - (b.t || 9e15));     // oldest first
+  return out;
+}
+
+async function refreshQueue() {
+  if (!teacher) return;
+  try { queueCache = await loadQueue(); } catch (e) { console.error("Score list:", e); }
+  badge();
+}
+
+async function openScore() {
+  style();
+  showContent();
+  const content = $("pageContent");
+  content.innerHTML = "";
+  const wrap = add(content, "div", null, "tp");
+  add(wrap, "h2", "Score & Review", "tp-title");
+  add(wrap, "p", "Everything your students handed in that still needs a mark. Oldest first.", "tp-sub");
+  const body = add(wrap, "div");
+  if (!queueCache) add(body, "p", "Loading…", "tp-empty");
+  else drawScore(body);
+  await refreshQueue();
+  if (body.isConnected) drawScore(body);
+}
+
+function drawScore(body) {
+  body.innerHTML = "";
+  const list = queueCache || [];
+  const count = k => list.filter(x => k === "all" || x.kind === k).length;
+
+  const sum = add(body, "div", null, "tp-sum");
+  sum.style.gridTemplateColumns = "repeat(5,minmax(0,1fr))";
+  [["all", "All"], ["writing", "Writing"], ["speaking", "Speaking"], ["homework", "Homework"], ["mock", "Mock"]].forEach(([k, text]) => {
+    const b = add(sum, "button", null, filter === k ? "on" : "");
+    b.type = "button";
+    add(b, "b", String(count(k)));
+    add(b, "small", text);
+    b.addEventListener("click", () => { filter = k; drawScore(body); });
+  });
+
+  const shown = list.filter(x => filter === "all" || x.kind === filter);
+  const card = add(body, "div", null, "tp-card");
+  if (!shown.length) {
+    add(card, "div", "🎉 Nothing is waiting. Well done!", "tp-empty");
+  }
+  shown.forEach(x => {
+    const [kName, bg, ink, page] = KIND[x.kind];
+    const r = add(card, "button", null, "tp-row");
+    r.type = "button";
+    avatar(r, x.name, null, 40);
+    const tx = add(r, "div", null, "tp-rt");
+    add(tx, "b", x.name);
+    add(tx, "small", x.title + (x.batch ? " · " + x.batch : ""));
+    const p = add(r, "span", kName, "tp-pill");
+    p.style.background = bg; p.style.color = ink;
+    const days = x.t ? (Date.now() - x.t) / DAY : 0;
+    const w = add(r, "span", x.t ? waited(x.t) : "", "tp-wait");
+    w.style.color = days > 2 ? "#C8102E" : days > 1 ? "#9A6200" : "#5A6482";
+    r.title = "Open " + kName + " to score";
+    r.addEventListener("click", () => openTool(page));
+  });
+  if (shown.length) {
+    const n = add(body, "p", "Tap a row to open that page and give the mark. Red = waiting more than 2 days.", "tp-sub");
+    n.style.textAlign = "center";
+  }
+
+  // shortcuts to the full tools
+  const tools = add(body, "div", null, "tp-card");
+  add(tools, "h3", "All scoring tools");
+  const g = add(tools, "div");
+  g.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px";
+  Object.values(KIND).forEach(([kName, , , page]) => {
+    if (!document.querySelector('#teacherDashboard .tools-list [data-page="' + page + '"]')) return;
+    const b = add(g, "button", kName, "tp-grey");
+    b.type = "button";
+    b.addEventListener("click", () => openTool(page));
+  });
+}
+
+// =====================================
+// 3. TEACHER PROFILE
+// =====================================
+
+async function shrinkPhoto(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error("Please choose a photo.");
+  const url = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("Could not read the photo."));
+    r.readAsDataURL(file);
+  });
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error("This photo could not be opened."));
+    i.src = url;
+  });
+  const side = Math.min(img.width, img.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = 320;
+  c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 320, 320);
+  let q = 0.8, out = c.toDataURL("image/jpeg", q);
+  while (out.length > 120000 && q > 0.3) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+  return out;
+}
+
+function paintAvatar() {
+  const a = $("userAvatar");
+  if (!a || !teacher) return;
+  if (teacher.photo) {
+    a.style.backgroundImage = "url(" + teacher.photo + ")";
+    a.style.backgroundSize = "cover";
+    a.style.backgroundPosition = "center";
+    a.style.color = "transparent";
+  } else {
+    a.style.backgroundImage = "";
+    a.style.color = "";
+  }
+  a.style.cursor = "pointer";
+}
+
+async function openTeacherProfile() {
+  style();
+  showContent();
+  const content = $("pageContent");
+  content.innerHTML = "";
+  const wrap = add(content, "div", null, "tp");
+  add(wrap, "p", "Loading your profile…", "tp-empty");
+  try {
+    const snap = await getDoc(doc(db, "users", teacher.uid));
+    if (snap.exists()) teacher = { ...snap.data(), uid: teacher.uid };
+    const ids = batchIds();
+    const batches = await Promise.all(ids.map(async id => {
+      const out = { id, name: "Batch", course: "", students: 0 };
+      try {
+        const b = await getDoc(doc(db, "batches", id));
+        if (b.exists()) { out.name = b.data().name || "Batch"; out.course = b.data().ieltsModule || ""; out.time = b.data().classTime || b.data().schedule || ""; }
+      } catch (e) { /* ignore */ }
+      try {
+        const s = await getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)));
+        s.forEach(d => { if (d.data().status === "active") out.students++; });
+      } catch (e) { /* ignore */ }
+      return out;
+    }));
+    drawTeacherProfile(wrap, batches, false);
+  } catch (e) {
+    wrap.innerHTML = "";
+    add(wrap, "p", "Unable to load: " + e.message, "tp-empty").style.color = "#C8102E";
+  }
+}
+
+const COURSE = { academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English", mixed: "IELTS (AC + GT)" };
+
+function drawTeacherProfile(wrap, batches, editing) {
+  wrap.innerHTML = "";
+  const me = teacher;
+
+  // ---------- header
+  const head = add(wrap, "div", null, "tp-head");
+  const pic = avatar(head, me.name || "T", me.photo, 78);
+  pic.title = "Change photo";
+  const info = add(head, "div");
+  info.style.minWidth = "0";
+  add(info, "h2", me.name || "Teacher");
+  add(info, "p", me.email || "");
+  if (me.phone) add(info, "p", "📞 " + me.phone);
+  if (me.address) add(info, "p", "📍 " + me.address);
+  add(info, "span", "Teacher", "tp-badge");
+
+  // ---------- photo
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/*";
+  file.style.display = "none";
+  wrap.appendChild(file);
+  const pr = add(wrap, "div");
+  pr.style.cssText = "display:flex;gap:8px;margin:0 0 6px";
+  const change = add(pr, "button", "📷 Change photo", "tp-grey");
+  change.type = "button";
+  change.style.flex = "1";
+  if (me.photo) {
+    const rm = add(pr, "button", "Remove", "tp-grey");
+    rm.type = "button";
+    rm.addEventListener("click", async () => {
+      if (!confirm("Remove your photo?")) return;
+      try {
+        await withTimeout(updateRaw(doc(db, "users", me.uid), { photo: "", profileUpdatedAt: serverTimestamp() }));
+        teacher.photo = "";
+        paintAvatar();
+        drawTeacherProfile(wrap, batches, false);
+      } catch (e) { toast("Could not remove: " + e.message, true); }
+    });
+  }
+  const pMsg = add(wrap, "p", "", "tp-msg");
+  pic.addEventListener("click", () => file.click());
+  change.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0];
+    file.value = "";
+    if (!f) return;
+    pMsg.style.color = "#5A6482";
+    pMsg.textContent = "Saving photo…";
+    try {
+      const photo = await shrinkPhoto(f);
+      await withTimeout(updateRaw(doc(db, "users", me.uid), { photo, profileUpdatedAt: serverTimestamp() }));
+      teacher.photo = photo;
+      paintAvatar();
+      drawTeacherProfile(wrap, batches, false);
+      toast("✓ Photo saved");
+    } catch (e) {
+      pMsg.style.color = "#C8102E";
+      pMsg.textContent = "Could not save the photo: " + (e.code === "permission-denied" ? "the database rules need updating (ask the admin)." : e.message);
+    }
+  });
+
+  // ---------- numbers
+  const st = add(wrap, "div", null, "tp-stats");
+  const total = batches.reduce((s, b) => s + b.students, 0);
+  const waiting = queueCache ? queueCache.length : "…";
+  [[batches.length, "Batches"], [total, "Students"], [waiting, "To score"]].forEach(([v, n]) => {
+    const d = add(st, "div");
+    add(d, "b", String(v));
+    add(d, "small", n);
+  });
+
+  // ---------- my details
+  const det = add(wrap, "div", null, "tp-card");
+  const dh = add(det, "div");
+  dh.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px";
+  add(dh, "h3", "📝 My details").style.margin = "0";
+  if (!editing) {
+    const eb = add(dh, "button", "✏️ Edit", "tp-grey");
+    eb.type = "button";
+    eb.addEventListener("click", () => drawTeacherProfile(wrap, batches, true));
+    [["Name", me.name], ["Email", me.email], ["Phone", me.phone], ["Address", me.address]].forEach(([k, v]) => {
+      const r = add(det, "div", null, "tp-kv");
+      add(r, "span", k);
+      const b = add(r, "b", v || "Not added");
+      b.style.fontWeight = v ? "700" : "500";
+      b.style.color = v ? "#10173A" : "#8A92AD";
+      b.style.wordBreak = "break-word";
+    });
+  } else {
+    const field = (lab, val, ph, tag) => {
+      add(det, "label", lab);
+      const i = document.createElement(tag || "input");
+      i.value = val || "";
+      i.placeholder = ph;
+      det.appendChild(i);
+      return i;
+    };
+    const nm = field("Full name", me.name, "Your name");
+    const ph = field("Phone", me.phone, "01XXXXXXXXX");
+    ph.type = "tel";
+    const ad = field("Address", me.address, "Area, city", "textarea");
+    ad.rows = 2;
+    const row = add(det, "div");
+    row.style.cssText = "display:flex;gap:8px";
+    const save = add(row, "button", "Save", "tp-btn");
+    save.type = "button";
+    save.style.flex = "1";
+    const cancel = add(row, "button", "Cancel", "tp-grey");
+    cancel.type = "button";
+    const msg = add(det, "p", "", "tp-msg");
+    cancel.addEventListener("click", () => drawTeacherProfile(wrap, batches, false));
+    save.addEventListener("click", async () => {
+      const name = nm.value.trim(), phone = ph.value.trim(), address = ad.value.trim();
+      msg.style.color = "#C8102E";
+      if (name.length < 2) { msg.textContent = "Please type your name."; return; }
+      if (phone && !/^[+0-9 -]{6,20}$/.test(phone)) { msg.textContent = "The phone number looks wrong."; return; }
+      if (address.length > 200) { msg.textContent = "The address is too long."; return; }
+      save.disabled = true;
+      save.textContent = "Saving…";
+      try {
+        await withTimeout(updateDoc(doc(db, "users", me.uid), { name, phone, address, profileUpdatedAt: serverTimestamp() }));
+        Object.assign(teacher, { name, phone, address });
+        const un = $("userName");
+        if (un) un.textContent = name;
+        drawTeacherProfile(wrap, batches, false);
+        toast("✓ Details saved");
+      } catch (e) {
+        msg.textContent = e.code === "permission-denied"
+          ? "Could not save: the database rules need updating (ask the admin)."
+          : "Could not save: " + e.message;
+        save.disabled = false;
+        save.textContent = "Save";
+      }
+    });
+  }
+
+  // ---------- my batches
+  const bc = add(wrap, "div", null, "tp-card");
+  add(bc, "h3", "🏫 My batches");
+  if (!batches.length) add(bc, "div", "No batch yet. The admin will add you to a batch.", "tp-empty");
+  batches.forEach(b => {
+    const r = add(bc, "div", null, "tp-row");
+    const ic = add(r, "div", null, "tp-av");
+    ic.style.background = "#ECEEFB";
+    ic.style.color = "#283593";
+    ic.innerHTML = icon("school", 20);
+    const tx = add(r, "div", null, "tp-rt");
+    add(tx, "b", b.name);
+    add(tx, "small", (COURSE[b.course] || "Course not set") + (b.time ? " · " + b.time : ""));
+    const p = add(r, "span", b.students + (b.students === 1 ? " student" : " students"), "tp-pill");
+    p.style.background = "#E5F4EC"; p.style.color = "#17724B";
+  });
+  if (batches.length) {
+    const sb = add(bc, "button", "See my students →", "tp-grey");
+    sb.type = "button";
+    sb.style.cssText = "width:100%;margin-top:8px";
+    sb.addEventListener("click", () => { const b = document.querySelector('#bottomNav [data-page="teacherProfiles"]'); if (b) b.click(); });
+  }
+
+  // ---------- password
+  const pw = add(wrap, "div", null, "tp-card");
+  add(pw, "h3", "🔒 Change password");
+  const mk = ph => {
+    const i = document.createElement("input");
+    i.type = "password"; i.placeholder = ph; i.autocomplete = "new-password";
+    pw.appendChild(i);
+    return i;
+  };
+  const cur = mk("Current password");
+  cur.autocomplete = "current-password";
+  const n1 = mk("New password (at least 6 characters)");
+  const n2 = mk("Type the new password again");
+  const pb = add(pw, "button", "Change password", "tp-btn");
+  pb.type = "button";
+  pb.style.width = "100%";
+  const pm = add(pw, "p", "", "tp-msg");
+  const forgot = add(pw, "button", "Forgot your current password? Send a reset email");
+  forgot.type = "button";
+  forgot.style.cssText = "margin-top:8px;border:0;background:none;color:#283593;font-size:12px;text-decoration:underline;padding:0";
+  pb.addEventListener("click", async () => {
+    pm.style.color = "#C8102E";
+    if (!cur.value) { pm.textContent = "Type your current password."; return; }
+    if (n1.value.length < 6) { pm.textContent = "The new password must have at least 6 characters."; return; }
+    if (n1.value !== n2.value) { pm.textContent = "The two new passwords are not the same."; return; }
+    pb.disabled = true;
+    pb.textContent = "Changing…";
+    try {
+      const A = await import(AUTH_CDN);
+      const cred = A.EmailAuthProvider.credential(auth.currentUser.email, cur.value);
+      await A.reauthenticateWithCredential(auth.currentUser, cred);
+      await A.updatePassword(auth.currentUser, n1.value);
+      cur.value = n1.value = n2.value = "";
+      pm.style.color = "#17724B";
+      pm.textContent = "✓ Password changed. Use the new password next time you log in.";
+    } catch (e) {
+      const code = (e && e.code) || "";
+      pm.textContent = /wrong-password|invalid-credential/.test(code) ? "The current password is wrong."
+        : /too-many-requests/.test(code) ? "Too many tries. Please wait a few minutes."
+        : /weak-password/.test(code) ? "Please choose a stronger password."
+        : "Could not change the password: " + (e.message || code);
+    }
+    pb.disabled = false;
+    pb.textContent = "Change password";
+  });
+  forgot.addEventListener("click", async () => {
+    try {
+      const A = await import(AUTH_CDN);
+      await A.sendPasswordResetEmail(auth, auth.currentUser.email);
+      pm.style.color = "#17724B";
+      pm.textContent = "✓ A reset link was sent to " + auth.currentUser.email + ". Check your inbox (and Spam).";
+    } catch (e) {
+      pm.style.color = "#C8102E";
+      pm.textContent = "Could not send: " + e.message;
+    }
+  });
+}
+
+// =====================================
+// START
+// =====================================
+
+onAuthStateChanged(auth, async user => {
+  teacher = null;
+  queueCache = null;
+  filter = "all";
+  setNav();
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    const p = snap.exists() ? snap.data() : null;
+    if (!p || p.role !== "teacher" || p.status !== "active") return;
+    teacher = { ...p, uid: user.uid };
+    setNav();
+    paintAvatar();
+    setTimeout(paintAvatar, 1500);   // the student code clears the photo first
+    refreshQueue();
+  } catch (e) {
+    console.error("Teacher app:", e);
+  }
+});
+
+// The bottom bar is drawn again sometimes; keep the teacher buttons
+(function watchNav() {
+  const nav = $("bottomNav");
+  if (nav) new MutationObserver(() => { if (teacher && !nav.querySelector(".tp-nav")) setNav(); }).observe(nav, { childList: true });
+  else setTimeout(watchNav, 500);
+})();
+
+document.addEventListener("click", event => {
+  if (!teacher) return;
+  const b = event.target.closest("[data-page]");
+  if (b) {
+    const page = b.dataset.page;
+    if (page === "teacherScore" || page === "profile") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (page === "teacherScore") openScore(); else openTeacherProfile();
+      markNav(page);
+      return;
+    }
+    if (page === "dashboard") setTimeout(refreshQueue, 300);
+  }
+  if (event.target.closest("#userAvatar")) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openTeacherProfile();
+    markNav("profile");
+  }
+  if (event.target.closest("#backBtn")) setTimeout(refreshQueue, 300);
+}, true);
+
+function markNav(page) {
+  document.querySelectorAll("#bottomNav button[data-page]").forEach(x => x.classList.toggle("ea-active", x.dataset.page === page));
+}
