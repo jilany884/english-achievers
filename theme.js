@@ -1,0 +1,264 @@
+// =====================================================
+// ENGLISH ACHIEVERS – THEME FROM THE LOGO
+// Colours: logo blue (#283593), deep blue (#1A2270) and
+// logo red (#C8102E) on white.
+// - Clean line icons (SVG) instead of emoji on every home
+//   screen: student, teacher and admin
+// - Header, hero cards, tiles and bottom bar in the new colours
+// Other files use: import { icon, iconFor } from "./theme.js"
+// =====================================================
+
+export const THEME = {
+  blue: "#283593", deep: "#1A2270", ink: "#10173A", red: "#C8102E",
+  redSoft: "#FDE8EB", blueSoft: "#ECEEFB", bg: "#F5F6FB"
+};
+
+const P = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+  teacher: '<circle cx="9" cy="7" r="4"/><path d="M3 21v-1a6 6 0 0 1 9-5.2"/><path d="M14 13h8v6h-8z"/><path d="M16 19v2M20 19v2"/>',
+  school: '<path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/><path d="M12 9.5h.01"/>',
+  headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
+  check: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+  megaphone: '<path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+  bars: '<path d="M12 20V10M18 20V4M6 20v-4"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/>',
+  library: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8"/>',
+  grammar: '<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 14l2 2 4-4"/>',
+  folder: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  bug: '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M3 13h5M16 13h5M4 7l4 2M20 7l-4 2M4 19l4-2M20 19l-4-2M9 3l1.5 2.5M15 3l-1.5 2.5"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  video: '<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  sparkles: '<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  online: '<circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+  hourglass: '<path d="M5 22h14M5 2h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/>',
+  arrow: '<path d="m9 18 6-6-6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>'
+};
+
+export function icon(name, size = 22, stroke = 2) {
+  const d = P[name] || P.sparkles;
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="' + stroke + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
+}
+
+const PAGE_ICON = {
+  // student
+  dashboard: "home", listening: "headphones", reading: "book", writing: "pen", speaking: "mic", mock: "award",
+  vocabulary: "library", grammar: "grammar", assignments: "clipboard", results: "bars", profile: "user",
+  // teacher
+  teacherBatches: "school", teacherStudents: "users", teacherProgress: "chart", teacherSubmissions: "file",
+  teacherWriting: "pen", teacherSpeaking: "mic", teacherMock: "award", teacherListening: "headphones",
+  teacherReading: "book", teacherAssignments: "clipboard", teacherManage: "folder", manageMaterials: "library",
+  teacherNotices: "megaphone",
+  // admin
+  adminStudents: "users", adminTeachers: "teacher", adminBatches: "school", adminNotices: "megaphone",
+  adminMock: "award", adminListening: "headphones", adminReading: "book", adminWriting: "pen", adminSpeaking: "mic",
+  adminAcademic: "chart", adminHomework: "clipboard", adminActivities: "activity", adminAuditLogs: "shield",
+  adminTeacherActivities: "history", adminStudentActivities: "history", adminEnrollmentHistory: "calendar",
+  adminAccountHistory: "user", adminBatchProgress: "chart", adminReports: "download", adminBugs: "bug",
+  adminFiles: "folder", adminMonitor: "activity", adminTestResults: "bars"
+};
+
+export function iconFor(page, size, stroke) {
+  return icon(PAGE_ICON[page] || "sparkles", size, stroke);
+}
+
+// =====================================
+// STYLE
+// =====================================
+
+const CSS = `
+:root{--navy:#1A2270;--navy-light:#283593;--gold:#D7263D;--blue:#283593;--bg:#F5F6FB;
+  --ea-blue:#283593;--ea-deep:#1A2270;--ea-red:#C8102E;--ea-red-soft:#FDE8EB;--ea-blue-soft:#ECEEFB;--ea-ink:#10173A}
+body{background:#F5F6FB}
+.topbar{background:linear-gradient(120deg,#1A2270,#283593)!important;box-shadow:0 3px 0 #C8102E}
+.brand-icon{background:#fff url(icons/icon-192.png) center/88% no-repeat!important;color:transparent!important;
+  border:0!important;border-radius:12px!important}
+.logout-btn{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.22)!important;color:#fff!important}
+.eyebrow,.dashboard-heading .eyebrow{color:#C8102E!important}
+.dashboard-heading h1 span#userName{color:#283593!important}
+.batch-label{color:#283593!important}
+.avatar{background:#ECEEFB!important;color:#283593!important}
+.back-btn{background:#1A2270!important}
+
+/* Bottom bar */
+#bottomNav button{-webkit-tap-highlight-color:transparent;color:#8A92AD}
+#bottomNav button .ea-nav-ic{display:block;margin:0 auto 2px;line-height:0}
+#bottomNav button.ea-active{color:#283593}
+#bottomNav button.ea-active small{color:#283593;font-weight:bold}
+
+/* Student hero + skill cards */
+#studentDashboard .hero-card,#teacherDashboard .hero-card{
+  background:radial-gradient(circle at 100% 0,rgba(200,16,46,.55),transparent 42%),linear-gradient(135deg,#1A2270,#283593 65%,#3644B5)!important;
+  box-shadow:0 14px 30px rgba(26,34,112,.28)}
+#studentDashboard .hero-card .hero-tag,#teacherDashboard .hero-card .hero-tag{color:#FF9AA5!important}
+#eaBetaBadge{background:#fff!important;color:#C8102E!important}
+#eaBugBtn{background:#C8102E!important}
+#studentDashboard .skill-card{border:1px solid #E7E9F4!important;box-shadow:0 6px 16px rgba(26,34,112,.06);border-radius:18px!important}
+#studentDashboard .skill-card > span:first-child{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+  background:#ECEEFB;color:#283593;font-size:0!important;line-height:0}
+#studentDashboard .skill-card[data-page="reading"] > span:first-child,
+#studentDashboard .skill-card[data-page="speaking"] > span:first-child{background:#FDE8EB;color:#C8102E}
+#studentDashboard .skill-card .ea-band{background:#283593!important;color:#fff!important}
+.section-heading span{color:#C8102E!important}
+
+/* "More" grid: round icons, app style */
+#studentDashboard .tools-list.ea-more .tool-item{background:transparent!important;border:0!important;box-shadow:none!important;min-height:0!important;padding:4px!important}
+#studentDashboard .tools-list.ea-more .tool-item .ea-ic{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;
+  background:#fff;color:#283593;box-shadow:0 6px 16px rgba(26,34,112,.10);font-size:0!important;line-height:0}
+#studentDashboard .tools-list.ea-more .tool-item:nth-child(even) .ea-ic{color:#C8102E}
+#studentDashboard .tools-list.ea-more .tool-item span{color:#10173A}
+
+/* Hero numbers strip (student + teacher) */
+.ux-strip{position:relative;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:16px;overflow:hidden}
+.ux-strip > div{padding:11px 4px 10px;text-align:center;border-left:1px solid rgba(255,255,255,.14);min-width:0}
+.ux-strip > div:first-child{border-left:0}
+.ux-strip b{display:block;font-size:20px;line-height:1.15;color:#fff;white-space:nowrap}
+.ux-strip small{display:block;margin-top:3px;font-size:10px;font-weight:bold;color:#C9CEF0;letter-spacing:.3px}
+.ux-hero-btn{position:relative;z-index:2;margin-top:12px;display:inline-flex;align-items:center;gap:4px;border:0;
+  border-radius:20px;padding:8px 12px 8px 14px;background:#fff;color:#1A2270;font-weight:bold;font-size:12px}
+#studentDashboard .hero-card > p{display:none}
+#studentDashboard .hero-card{min-height:0!important;padding:20px 18px 18px!important}
+#studentDashboard .hero-card h2{font-size:21px!important;margin:8px 0 0!important}
+#studentDashboard .hero-card .hero-score{display:none}
+
+/* Round quick actions */
+.ux-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 20px}
+.ux-q{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:7px;padding:2px;
+  font-size:11.5px;font-weight:bold;color:#10173A;-webkit-tap-highlight-color:transparent}
+.ux-q i{position:relative;width:58px;height:58px;border-radius:50%;background:#fff;color:#283593;display:grid;place-items:center;
+  line-height:0;box-shadow:0 6px 16px rgba(26,34,112,.10);border:1px solid #EEF0F8}
+.ux-q:nth-child(even) i{color:#C8102E}
+.ux-q i em{position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;
+  background:#C8102E;color:#fff;font-style:normal;font-size:11px;line-height:20px;box-sizing:border-box;border:2px solid #F5F6FB}
+.ux-q:active i{transform:scale(.94)}
+
+/* Admin */
+.ea-admin{--navy:#1A2270!important;--navy2:#283593!important;--gold:#FF8A97!important;--gold2:#FFB3BC!important;--ink:#10173A!important}
+.ea-admin .ea-hero{background:radial-gradient(circle at 100% 0,rgba(200,16,46,.5),transparent 45%),linear-gradient(135deg,#1A2270,#283593 65%,#3644B5)!important;
+  box-shadow:0 14px 30px rgba(26,34,112,.28)!important}
+.ea-admin .ea-hero-glow{display:none}
+.ea-admin .ea-stat span{line-height:0!important;color:#FFB3BC}
+.ea-admin .ea-group-head span{color:#C8102E!important}
+.ea-admin .ea-tile-icon{color:var(--accent);font-size:0!important;line-height:0}
+.ea-admin .ea-blue{--accent:#283593!important;--accent-soft:#ECEEFB!important}
+.ea-admin .ea-gold{--accent:#C8102E!important;--accent-soft:#FDE8EB!important}
+.ea-admin .ea-green{--accent:#1E7A55!important;--accent-soft:#E4F5EC!important}
+.ea-admin .ea-purple{--accent:#4B3FB5!important;--accent-soft:#EEEAFE!important}
+.ea-admin .ea-rose{--accent:#C8102E!important;--accent-soft:#FDE8EB!important}
+`;
+
+function injectCss() {
+  if (document.getElementById("eaThemeCss")) return;
+  const s = document.createElement("style");
+  s.id = "eaThemeCss";
+  s.textContent = CSS;
+  document.head.appendChild(s);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", "#1A2270");
+}
+
+// =====================================
+// REPLACE EMOJI WITH LINE ICONS
+// =====================================
+
+const ADMIN_STAT_ICON = {
+  adminTotalStudents: "users", adminPendingStudents: "hourglass", adminActiveStudents: "check",
+  adminTotalTeachers: "teacher", adminTotalBatches: "school", adminActiveUsers: "online"
+};
+const NAV = { dashboard: "home", mock: "award", assignments: "clipboard", profile: "user" };
+
+function decorate() {
+  // bottom bar
+  document.querySelectorAll("#bottomNav button[data-page]").forEach(b => {
+    if (b.dataset.eaIc) return;
+    b.dataset.eaIc = "1";
+    const small = b.querySelector("small");
+    [...b.childNodes].forEach(n => { if (n.nodeType === 3) n.textContent = ""; });
+    const s = document.createElement("span");
+    s.className = "ea-nav-ic";
+    s.innerHTML = icon(NAV[b.dataset.page] || "sparkles", 22);
+    b.insertBefore(s, small || null);
+  });
+
+  // student skill cards
+  document.querySelectorAll("#studentDashboard .skill-card[data-page]").forEach(c => {
+    const sp = c.querySelector(":scope > span:first-child");
+    if (!sp || sp.dataset.eaIc === c.dataset.page) return;
+    sp.dataset.eaIc = c.dataset.page;
+    sp.innerHTML = iconFor(c.dataset.page, 24);
+  });
+
+  // student "More" round icons (made by profile.js)
+  document.querySelectorAll("#studentDashboard .tools-list.ea-more .tool-item[data-page] .ea-ic").forEach(ic => {
+    const page = ic.parentElement.dataset.page;
+    if (ic.dataset.eaIc === page) return;
+    ic.dataset.eaIc = page;
+    ic.innerHTML = iconFor(page, 24);
+  });
+
+  // admin tiles + hero numbers
+  document.querySelectorAll("#adminDashboard .ea-tiles .tool-item[data-page] .ea-tile-icon").forEach(ic => {
+    const page = ic.closest("[data-page]").dataset.page;
+    if (ic.dataset.eaIc === page) return;
+    ic.dataset.eaIc = page;
+    ic.innerHTML = iconFor(page, 22);
+  });
+  Object.entries(ADMIN_STAT_ICON).forEach(([id, name]) => {
+    const n = document.getElementById(id);
+    const sp = n && n.parentElement && n.parentElement.querySelector("span");
+    if (!sp || sp.dataset.eaIc) return;
+    sp.dataset.eaIc = "1";
+    sp.innerHTML = icon(name, 20);
+  });
+  const refresh = document.getElementById("adminRefreshOverview");
+  if (refresh && !refresh.dataset.eaIc) {
+    refresh.dataset.eaIc = "1";
+    refresh.innerHTML = icon("refresh", 20);
+    refresh.style.display = "grid";
+    refresh.style.placeItems = "center";
+  }
+}
+
+function markNav(page) {
+  document.querySelectorAll("#bottomNav button[data-page]").forEach(b =>
+    b.classList.toggle("ea-active", b.dataset.page === page));
+}
+
+injectCss();
+let busy = false;
+const obs = new MutationObserver(() => {
+  if (busy) return;
+  busy = true;
+  requestAnimationFrame(() => { decorate(); busy = false; });
+});
+function start() {
+  decorate();
+  markNav("dashboard");
+  obs.observe(document.body, { childList: true, subtree: true });
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+else start();
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("#bottomNav button[data-page]");
+  if (b) markNav(b.dataset.page);
+  if (e.target.closest("#backBtn")) markNav("dashboard");
+}, true);
