@@ -19,6 +19,7 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
+import "./admin-home.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -1397,8 +1398,15 @@ document.addEventListener("click", event => {
   function closeTopLayer() {
     const sheet = $("eaTeacherSheet");
     if (sheet) { sheet.remove(); return true; }
+    const side = $("adSide");
+    if (side && side.classList.contains("open")) {
+      side.classList.remove("open");
+      const shade = $("adShade");
+      if (shade) shade.classList.remove("open");
+      return true;
+    }
     const layers = [...document.body.children].filter(el => {
-      if (el.id === "eaBugBtn") return false;
+      if (el.id === "eaBugBtn" || el.id === "adSide" || el.id === "adShade" || el.id === "eaSplash") return false;
       const cs = getComputedStyle(el);
       return cs.position === "fixed" && Number(cs.zIndex) >= 9000 && el.offsetWidth > window.innerWidth * 0.8 &&
         el.offsetHeight > window.innerHeight * 0.5;
