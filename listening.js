@@ -1902,18 +1902,19 @@ async function renderTeacherListening() {
 
 function audienceText(item, batches) {
   const ids = Array.isArray(item.batchIds) ? item.batchIds : [];
+    if (item.forMock) return "🎯 Mock Test only (hidden from practice)";
   if (ids.includes("ALL")) return "All batches";
   if (!ids.length) return "Hidden from students";
   return ids.map(id => (batches.find(b => b.id === id) || {}).name || id).join(", ");
 }
 
-function audiencePicker(parent, batches, selected = ["ALL"]) {
+function audiencePicker(parent, batches, selected = ["ALL"], isMock = false) {
   label(parent, "Who can see this?");
 
   const mode = document.createElement("select");
   mode.style.cssText = INPUT;
   [["ALL", "All batches"], ["SOME", "Selected batches only"],
-   ["NONE", "Hidden (draft)"]].forEach(([value, text]) => {
+   ["NONE", "Hidden (draft)"], ["MOCK", "🎯 Mock Test only (not in practice)"]].forEach(([value, text]) => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = text;
@@ -1937,17 +1938,26 @@ function audiencePicker(parent, batches, selected = ["ALL"]) {
     return check;
   });
 
-  mode.value = selected.includes("ALL") ? "ALL" : selected.length ? "SOME" : "NONE";
+  mode.value = isMock ? "MOCK" : selected.includes("ALL") ? "ALL" : selected.length ? "SOME" : "NONE";
+  const mockNote = document.createElement("p");
+  mockNote.textContent = "🎯 Mock Test only: students will NOT see this in practice. " +
+    "You can choose it when you create a Mock day.";
+  mockNote.style.cssText = "margin:-6px 0 12px;padding:8px 10px;border-radius:10px;" +
+    "background:#FFF1EB;color:#B0421F;font-size:12px;font-weight:bold";
+  parent.appendChild(mockNote);
 
-  const sync = () => { boxes.style.display = mode.value === "SOME" ? "block" : "none"; };
+
+  const sync = () => { boxes.style.display = mode.value === "SOME" ? "block" : "none"; mockNote.style.display = mode.value === "MOCK" ? "block" : "none"; };
   mode.addEventListener("change", sync);
   sync();
 
-  return () => {
+  const getter = () => {
     if (mode.value === "ALL") return ["ALL"];
-    if (mode.value === "NONE") return [];
+    if (mode.value === "NONE" || mode.value === "MOCK") return [];
     return checks.filter(c => c.checked).map(c => c.value);
   };
+  getter.isMock = () => mode.value === "MOCK";
+  return getter;
 }
 
 function stepTitle(parent, number, text) {
@@ -2366,7 +2376,7 @@ function testForm(parent, batches, item, onSave) {
     minutesNote.style.display = full ? "block" : "none";
   }
 
-  const getAudience = audiencePicker(parent, batches, item ? (item.batchIds || []) : ["ALL"]);
+  const getAudience = audiencePicker(parent, batches, item ? (item.batchIds || []) : ["ALL"], !!(item && item.forMock));
 
 
 
@@ -2613,6 +2623,7 @@ function testForm(parent, batches, item, onSave) {
           ? FULL_TEST_MINUTES
           : Number(minutes.value) || 20,
         batchIds: getAudience(),
+        forMock: getAudience.isMock(),
         sections: out,
         questionCount: out.reduce((n, s) => n + s.questions.length, 0),
         // Old single-passage fields are cleared so only `sections` is used
@@ -2679,7 +2690,25 @@ async function renderAdminTests(box) {
         return;
       }
 
-      items.forEach(item => list.appendChild(itemCard(item)));
+      {
+        const practice = items.filter(i => !i.forMock);
+        const mocks = items.filter(i => i.forMock);
+        [["📚 Practice tests (" + practice.length + ") – students see these", practice, "#1746A2"],
+         ["🎯 Mock Test questions (" + mocks.length + ") – only used inside a Mock Test", mocks, "#B0421F"]]
+          .forEach(([text, group, colour]) => {
+            const h = document.createElement("h4");
+            h.textContent = text;
+            h.style.cssText = "margin:16px 0 6px;color:" + colour;
+            list.appendChild(h);
+            if (!group.length) {
+              const p = document.createElement("p");
+              p.textContent = "None yet.";
+              p.style.cssText = MUTED;
+              list.appendChild(p);
+            }
+            group.forEach(item => list.appendChild(itemCard(item)));
+          });
+      }
 
     } catch (error) {
       console.error("Admin listening load error:", error);

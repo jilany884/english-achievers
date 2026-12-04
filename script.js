@@ -1,3 +1,4 @@
+import("./profile.js").catch(error => alert("profile.js problem: " + error.message));
 import("./mock.js").catch(error => alert("mock.js problem: " + error.message));
 import("./announcements.js").catch(error => alert("announcements.js problem: " + error.message));
 import("./speaking.js").catch(error => alert("speaking.js problem: " + error.message));
