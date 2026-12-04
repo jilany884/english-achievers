@@ -860,11 +860,16 @@ function teacherStyle() {
   .ea-tcard small{font-size:11px;color:#5D6780;line-height:1.4}
   .ea-tcard .ea-tbadge{position:absolute;top:12px;right:12px;min-width:22px;padding:3px 8px;border-radius:12px;
     background:#C0392B;color:#fff;font-size:11px;font-weight:bold;text-align:center}
-  .ea-tcard:active{transform:scale(.98)}
-  .ea-tsheet{position:fixed;inset:0;z-index:9000;background:rgba(10,15,30,.55);display:flex;align-items:flex-end;justify-content:center}
-  .ea-tsheet .ea-tpanel{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:#F4F6FA;border-radius:20px 20px 0 0;
-    padding:16px 14px 90px;box-sizing:border-box}
-  .ea-tsheet .tool-item{margin:8px 0}
+  .ea-tcard:active{transform:scale(.97)}
+  .ea-tcard,.ea-tsheet .tool-item,#studentDashboard .tool-item,#studentDashboard .skill-card{-webkit-tap-highlight-color:transparent;outline:none}
+  .ea-tsheet{position:fixed;inset:0;z-index:9000;background:rgba(17,26,48,.12);display:flex;align-items:flex-end;
+    justify-content:center;animation:eaFade .18s ease-out}
+  .ea-tsheet .ea-tpanel{width:100%;max-width:560px;max-height:80vh;overflow:auto;background:#fff;border-radius:24px 24px 0 0;
+    padding:10px 16px 96px;box-sizing:border-box;box-shadow:0 -12px 40px rgba(17,26,48,.18);animation:eaUp .22s ease-out}
+  .ea-tsheet .ea-grab{width:42px;height:5px;border-radius:3px;background:#D7DCE6;margin:0 auto 12px}
+  .ea-tsheet .tool-item{margin:8px 0;background:#F6F8FC;border:0}
+  @keyframes eaUp{from{transform:translateY(100%)}to{transform:none}}
+  @keyframes eaFade{from{background:rgba(17,26,48,0)}to{background:rgba(17,26,48,.12)}}
   `;
   document.head.appendChild(s);
 }
@@ -929,9 +934,10 @@ function openGroup(group) {
   sheet.className = "ea-tsheet";
   const panel = add(sheet, "div", "");
   panel.className = "ea-tpanel";
+  add(panel, "div", "").className = "ea-grab";
   const top = add(panel, "div", "", "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px");
   add(top, "h3", group.icon + " " + group.title, "margin:0;color:#111A30");
-  const x = add(top, "button", "✕", "border:0;background:#fff;border-radius:50%;width:36px;height:36px;font-size:16px");
+  const x = add(top, "button", "✕", "border:0;background:#F1F3F8;color:#3A4560;border-radius:50%;width:36px;height:36px;font-size:16px");
   x.type = "button";
   x.addEventListener("click", closeSheet);
   buttons.forEach(b => {
