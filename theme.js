@@ -96,7 +96,7 @@ body{background:#F5F6FB}
 .eyebrow,.dashboard-heading .eyebrow{color:#C8102E!important}
 .dashboard-heading h1 span#userName{color:#283593!important}
 .batch-label{color:#283593!important}
-.avatar{background:#ECEEFB!important;color:#283593!important}
+.avatar{background-color:#ECEEFB!important;color:#283593}
 .back-btn{background:#1A2270!important}
 
 /* Bottom bar */

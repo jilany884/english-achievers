@@ -1,19 +1,54 @@
-import("./profile.js").catch(error => alert("profile.js problem: " + error.message));
-import("./mock.js").catch(error => alert("mock.js problem: " + error.message));
-import("./announcements.js").catch(error => alert("announcements.js problem: " + error.message));
-import("./speaking.js").catch(error => alert("speaking.js problem: " + error.message));
-import("./listening.js").catch(error => alert("listening.js problem: " + error.message));
-import("./reading.js").catch(error => alert("reading.js problem: " + error.message));
-import("./materials.js").catch(error => alert("materials.js problem: " + error.message));
-import("./no-paste.js").catch(error => alert("no-paste.js problem: " + error.message));
-import("./writing.js").catch(error => alert("writing.js problem: " + error.message));
-import("./safe-download.js").catch(error => alert("safe-download.js problem: " + error.message));
-import("./admin-reports.js").catch(error => alert("admin-reports.js problem: " + error.message));
-import("./open-fix.js").catch(error => alert("open-fix.js problem: " + error.message));
-import("./admin-files.js").catch(error => alert("admin-files.js problem: " + error.message));
-import("./admin-monitor.js").catch(error => alert("admin-monitor.js problem: " + error.message));
-import("./submissions.js").catch(error => alert("submissions.js problem: " + error.message));
-import("./teacher-tools.js").catch(error => alert("teacher-tools.js problem: " + error.message));
+// =====================================================
+// Load every part of the app. If the internet is slow and a
+// part fails, try again (up to 3 times) before showing one
+// friendly message with a Reload button.
+// =====================================================
+const APP_PARTS = [
+  "./profile.js",
+  "./mock.js",
+  "./announcements.js",
+  "./speaking.js",
+  "./listening.js",
+  "./reading.js",
+  "./materials.js",
+  "./no-paste.js",
+  "./writing.js",
+  "./safe-download.js",
+  "./admin-reports.js",
+  "./open-fix.js",
+  "./admin-files.js",
+  "./admin-monitor.js",
+  "./submissions.js",
+  "./teacher-tools.js"
+];
+
+function loadPart(path, tries = 0) {
+  // A new address on each retry, because the browser remembers a failed one
+  const url = tries ? path + "?retry=" + tries + "-" + Date.now() : path;
+  return import(url).catch(error => {
+    if (tries < 3) {
+      return new Promise(resolve => setTimeout(resolve, 1200 * (tries + 1)))
+        .then(() => loadPart(path, tries + 1));
+    }
+    console.error("Could not load " + path, error);
+    showLoadProblem();
+  });
+}
+
+function showLoadProblem() {
+  if (document.getElementById("eaLoadProblem")) return;
+  const bar = document.createElement("div");
+  bar.id = "eaLoadProblem";
+  bar.style.cssText = "position:fixed;left:12px;right:12px;top:12px;z-index:30000;padding:12px 14px;border-radius:14px;" +
+    "background:#1A2270;color:#fff;display:flex;gap:10px;align-items:center;font:600 13px Arial,sans-serif;" +
+    "box-shadow:0 10px 30px rgba(0,0,0,.3)";
+  bar.innerHTML = '<span style="flex:1">Some parts of the app did not load. The internet may be slow.</span>' +
+    '<button type="button" style="border:0;border-radius:18px;padding:8px 14px;background:#C8102E;color:#fff;font-weight:bold">Reload</button>';
+  bar.querySelector("button").addEventListener("click", () => location.reload());
+  document.body.appendChild(bar);
+}
+
+APP_PARTS.forEach(path => loadPart(path));
 import { callStorageFunction } from "./supabase.js";
 
 import {
@@ -55,7 +90,18 @@ const sections = [
 // SECTION MANAGEMENT
 // =====================================
 
+function hideSplash() {
+  const splash = $("eaSplash");
+  if (!splash || splash.dataset.closing) return;
+  splash.dataset.closing = "1";
+  splash.style.opacity = "0";
+  setTimeout(() => splash.remove(), 260);
+}
+
 function showSection(id) {
+  // A page is ready (dashboard, or the login form when nobody is logged in)
+  hideSplash();
+
   sections.forEach(section => {
     const element = $(section);
     if (element) element.classList.add("hidden");

@@ -88,6 +88,20 @@
 
 <body>
 
+<!-- START SCREEN: shown at once while the app checks who is logged in
+     (script.js removes it as soon as the right page is ready) -->
+<div id="eaSplash" style="position:fixed;inset:0;z-index:20000;background:#fff;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;transition:opacity .25s">
+  <img src="icons/icon-192.png" alt="" style="width:92px;height:92px;border-radius:24px;box-shadow:0 10px 30px rgba(26,34,112,.18)">
+  <div style="font:700 20px Arial,sans-serif;color:#1A2270">English Achievers</div>
+  <div style="width:34px;height:34px;border-radius:50%;border:3px solid #ECEEFB;border-top-color:#C8102E;animation:eaSpin .8s linear infinite"></div>
+  <style>@keyframes eaSpin{to{transform:rotate(360deg)}}</style>
+</div>
+<script>
+  // Never stay longer than 15 seconds, even if something goes wrong
+  setTimeout(function () { var s = document.getElementById("eaSplash"); if (s) s.remove(); }, 15000);
+</script>
+
 <header class="topbar">
   <div class="brand">
     <div class="brand-icon">EA</div>
