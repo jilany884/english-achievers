@@ -77,6 +77,11 @@ function toMillis(v) {
 }
 
 function round(v) { return Math.round(v * 2) / 2; }
+// Today's date on this phone (YYYY-MM-DD), not the UTC date
+function localToday() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
 function fmt(b) { return b == null ? "–" : Number(b).toFixed(1); }
 
 function bandFrom(correct, total, table) {
@@ -317,7 +322,7 @@ function drawHome() {
   if (!spoken) {
     add(line, "span", "🎯 Target " + (me.targetBand ? fmt(me.targetBand) : "not set")).className = "ea-chip";
     add(line, "span", "📈 Now " + (est.band != null ? fmt(est.band) + (est.complete ? "" : "*") : "–")).className = "ea-chip";
-    const next = progress.mocks.find(m => m.stage !== "done" && m.date && m.date >= new Date().toISOString().slice(0, 10));
+    const next = progress.mocks.find(m => m.stage !== "done" && m.date && m.date >= localToday());
     if (next) add(line, "span", "📝 Mock " + next.date).className = "ea-chip";
   } else {
     const done = Object.values(progress.counts).reduce((s, n) => s + n, 0);
@@ -747,3 +752,368 @@ const back = $("backBtn");
 if (back) back.addEventListener("click", () => {
   if (me && me.role === "student" && me.status === "active") loadProgress(true).then(drawHome).catch(() => {});
 });
+// =====================================================
+// TEACHER HOME
+// - Greeting by time of day
+// - "Today" card: answers to score, today's Mock Speaking,
+//   homework due today – each with a button
+// - 4 small numbers: students, to score, average band,
+//   practice this week
+// - Tools grouped into 4 coloured menus
+// =====================================================
+
+const T_GROUPS = [
+  { id: "students", icon: "👥", title: "My Students", sub: "Batches, students, progress", tint: "#EEF3FF", ink: "#1746A2",
+    pages: ["teacherBatches", "teacherStudents", "teacherProgress"] },
+  { id: "score", icon: "✅", title: "Score & Review", sub: "Writing, Speaking, Mock", tint: "#E9F8F0", ink: "#16865B",
+    pages: ["teacherSubmissions", "teacherWriting", "teacherSpeaking", "teacherMock", "teacherListening", "teacherReading"] },
+  { id: "teach", icon: "📋", title: "Homework & Lessons", sub: "Assignments, vocabulary, grammar", tint: "#FFF4E5", ink: "#B26A00",
+    pages: ["teacherAssignments", "teacherManage", "manageMaterials"] },
+  { id: "notices", icon: "📢", title: "Notices", sub: "Post to my batches", tint: "#F3ECFF", ink: "#6A3DB8",
+    pages: ["teacherNotices"] }
+];
+
+let teacher = null;
+let tData = null;      // numbers for the Today card and stats
+
+function teacherStyle() {
+  if ($("eaTeacherStyle")) return;
+  const s = document.createElement("style");
+  s.id = "eaTeacherStyle";
+  s.textContent = `
+  #teacherDashboard .hero-card{min-height:0;padding:18px 16px 14px;margin-bottom:16px}
+  #teacherDashboard .hero-card > h2,#teacherDashboard .hero-card > p{display:none}
+  #teacherDashboard .tools-list.ea-hidden{display:none}
+  .ea-today-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #FFFFFF1F;position:relative;z-index:2}
+  .ea-today-row:first-of-type{border-top:0}
+  .ea-today-row .ea-ic{width:36px;height:36px;border-radius:10px;background:#FFFFFF1A;display:grid;place-items:center;font-size:18px;flex:none}
+  .ea-today-row .ea-tx{flex:1;min-width:0;font-size:13px;line-height:1.4;color:#fff}
+  .ea-today-row .ea-tx small{display:block;color:#C8D0E4;font-size:11px}
+  .ea-today-row button{border:0;border-radius:16px;padding:7px 12px;background:#C9A45C;color:#111A30;font-weight:bold;font-size:12px;flex:none}
+  .ea-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 6px}
+  .ea-stat{background:#fff;border:1px solid #EBEDF2;border-radius:14px;padding:10px 4px;text-align:center}
+  .ea-stat b{display:block;font-size:19px;color:#111A30}
+  .ea-stat span{font-size:10px;color:#8992A5;font-weight:bold}
+  .ea-tgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ea-tcard{position:relative;text-align:left;border:0;border-radius:18px;padding:16px 14px;display:flex;
+    flex-direction:column;gap:6px;min-height:120px;color:#17233B}
+  .ea-tcard .ea-ti{width:42px;height:42px;border-radius:12px;background:#fff;display:grid;place-items:center;font-size:22px}
+  .ea-tcard strong{font-size:14px}
+  .ea-tcard small{font-size:11px;color:#5D6780;line-height:1.4}
+  .ea-tcard .ea-tbadge{position:absolute;top:12px;right:12px;min-width:22px;padding:3px 8px;border-radius:12px;
+    background:#C0392B;color:#fff;font-size:11px;font-weight:bold;text-align:center}
+  .ea-tcard:active{transform:scale(.98)}
+  .ea-tsheet{position:fixed;inset:0;z-index:9000;background:rgba(10,15,30,.55);display:flex;align-items:flex-end;justify-content:center}
+  .ea-tsheet .ea-tpanel{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:#F4F6FA;border-radius:20px 20px 0 0;
+    padding:16px 14px 90px;box-sizing:border-box}
+  .ea-tsheet .tool-item{margin:8px 0}
+  `;
+  document.head.appendChild(s);
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+// "Hello, Name!" → "Good morning, Name 👋"
+function setGreeting() {
+  const name = $("userName");
+  const h1 = name && name.parentElement;
+  if (!h1 || h1.dataset.eaGreet) return;
+  h1.dataset.eaGreet = "1";
+  const first = h1.firstChild;
+  if (first && first.nodeType === 3) first.textContent = greeting() + ", ";
+  const last = h1.lastChild;
+  if (last && last.nodeType === 3 && last.textContent.trim() === "!") last.textContent = " 👋";
+}
+
+function closeSheet() {
+  const s = $("eaTeacherSheet");
+  if (s) s.remove();
+}
+
+function teacherList() {
+  const dash = $("teacherDashboard");
+  return dash ? dash.querySelector(".tools-list") : null;
+}
+
+function groupButtons(list) {
+  const out = {};
+  list.querySelectorAll(".tool-item[data-page]").forEach(b => {
+    if (b.style.display === "none") return;
+    const g = T_GROUPS.find(x => x.pages.includes(b.dataset.page));
+    const id = g ? g.id : "more";
+    (out[id] = out[id] || []).push(b);
+  });
+  T_GROUPS.forEach(g => {
+    if (out[g.id]) out[g.id].sort((a, b) => g.pages.indexOf(a.dataset.page) - g.pages.indexOf(b.dataset.page));
+  });
+  return out;
+}
+
+function openPage(page) {
+  const list = teacherList();
+  const b = list && list.querySelector('[data-page="' + page + '"]');
+  if (b) b.click();
+}
+
+function openGroup(group) {
+  const dash = $("teacherDashboard");
+  const list = teacherList();
+  if (!list) return;
+  const buttons = groupButtons(list)[group.id] || [];
+  if (buttons.length === 1) { buttons[0].click(); return; }
+
+  closeSheet();
+  const sheet = document.createElement("div");
+  sheet.id = "eaTeacherSheet";
+  sheet.className = "ea-tsheet";
+  const panel = add(sheet, "div", "");
+  panel.className = "ea-tpanel";
+  const top = add(panel, "div", "", "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px");
+  add(top, "h3", group.icon + " " + group.title, "margin:0;color:#111A30");
+  const x = add(top, "button", "✕", "border:0;background:#fff;border-radius:50%;width:36px;height:36px;font-size:16px");
+  x.type = "button";
+  x.addEventListener("click", closeSheet);
+  buttons.forEach(b => {
+    const c = b.cloneNode(true);       // pages open by data-page, so a copy works the same
+    c.style.display = "";
+    panel.appendChild(c);
+  });
+  sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
+  dash.appendChild(sheet);
+}
+
+function drawToday(hero) {
+  let box = hero.querySelector(".ea-today");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "ea-today";
+    box.style.cssText = "position:relative;z-index:2;margin-top:8px";
+    hero.appendChild(box);
+  }
+  box.innerHTML = "";
+  const tag = hero.querySelector(".hero-tag");
+  if (tag) {
+    const d = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    if (tag.textContent !== "TODAY · " + d.toUpperCase()) tag.textContent = "TODAY · " + d.toUpperCase();
+  }
+  if (!tData) {
+    add(box, "p", "Loading today's work...", "margin:6px 0 0;color:#C8D0E4;font-size:12px");
+    return;
+  }
+  const row = (icon, text, sub, btnText, onClick) => {
+    const r = add(box, "div", "");
+    r.className = "ea-today-row";
+    add(r, "div", icon).className = "ea-ic";
+    const t = add(r, "div", text);
+    t.className = "ea-tx";
+    if (sub) add(t, "small", sub);
+    if (btnText) {
+      const b = add(r, "button", btnText);
+      b.type = "button";
+      b.addEventListener("click", onClick);
+    }
+  };
+  let any = false;
+  if (tData.writing || tData.speaking) {
+    any = true;
+    const parts = [];
+    if (tData.writing) parts.push(tData.writing + " Writing");
+    if (tData.speaking) parts.push(tData.speaking + " Speaking");
+    row("✍️", parts.join(" + ") + " to score", "Students are waiting for your feedback", "Score ›",
+      () => openPage(tData.writing ? "teacherWriting" : "teacherSpeaking"));
+  }
+  if (tData.mockWriting) {
+    any = true;
+    row("📝", tData.mockWriting + " Mock Writing to score", "", "Open ›", () => openPage("teacherMock"));
+  }
+  if (tData.speakToday.length) {
+    any = true;
+    const first = tData.speakToday[0];
+    row("🎥", tData.speakToday.length + " Mock Speaking today", "First at " + first.slotTime + " · " + (first.studentName || ""),
+      "Join ›", () => openPage("teacherMock"));
+  }
+  if (tData.dueToday.length) {
+    any = true;
+    row("📋", "Homework due today", tData.dueToday.slice(0, 2).join(", "), "View ›", () => openPage("teacherManage"));
+  }
+  if (!any) row("🎉", "All caught up!", "Nothing waiting for you today.", "", null);
+}
+
+function drawStats(dash, list) {
+  let s = dash.querySelector(".ea-stats");
+  if (!s) {
+    s = document.createElement("div");
+    s.className = "ea-stats";
+    const h = list.previousElementSibling && list.previousElementSibling.classList.contains("ea-tgrid")
+      ? list.previousElementSibling : list;
+    let head = h.previousElementSibling;
+    while (head && !head.classList.contains("section-heading")) head = head.previousElementSibling;
+    (head || h).before(s);
+  }
+  s.innerHTML = "";
+  const v = k => tData ? String(tData[k] ?? "–") : "…";
+  [["👥", v("students"), "Students"], ["✍️", tData ? String((tData.writing || 0) + (tData.speaking || 0) + (tData.mockWriting || 0)) : "…", "To score"],
+   ["📈", tData && tData.avgBand != null ? tData.avgBand.toFixed(1) : (tData ? "–" : "…"), "Avg band"],
+   ["🔥", v("week"), "This week"]].forEach(([ic, val, name]) => {
+    const t = add(s, "div", "");
+    t.className = "ea-stat";
+    add(t, "b", val);
+    add(t, "span", ic + " " + name);
+  });
+}
+
+function drawTeacherHome() {
+  const dash = $("teacherDashboard");
+  if (!dash || !teacher) return;
+  teacherStyle();
+  setGreeting();
+  const list = teacherList();
+  if (!list) return;
+  if (!list.classList.contains("ea-hidden")) list.classList.add("ea-hidden");
+
+  let h = list.previousElementSibling;
+  while (h && !h.classList.contains("section-heading")) h = h.previousElementSibling;
+  if (h) { const t = h.querySelector("h2"); if (t && t.textContent !== "Menu") t.textContent = "Menu"; }
+
+  let grid = dash.querySelector(".ea-tgrid");
+  if (!grid) {
+    grid = document.createElement("div");
+    grid.className = "ea-tgrid";
+    list.before(grid);
+  }
+  const groups = groupButtons(list);
+  const all = T_GROUPS.slice();
+  if (groups.more && groups.more.length) {
+    all.push({ id: "more", icon: "➕", title: "More", sub: "Other tools", tint: "#F1F3F8", ink: "#3A4560" });
+  }
+  const toScore = tData ? (tData.writing || 0) + (tData.speaking || 0) + (tData.mockWriting || 0) : 0;
+  const sig = all.map(g => g.id + ":" + (groups[g.id] || []).length).join(",") + "|" + (tData ? JSON.stringify(tData) : "");
+  if (grid.dataset.sig === sig) return;
+  grid.dataset.sig = sig;
+
+  grid.innerHTML = "";
+  all.forEach(g => {
+    const n = (groups[g.id] || []).length;
+    if (!n) return;
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "ea-tcard";
+    c.style.background = g.tint;
+    const ic = add(c, "span", g.icon);
+    ic.className = "ea-ti";
+    add(c, "strong", g.title).style.color = g.ink;
+    add(c, "small", g.sub);
+    if (g.id === "score" && toScore) add(c, "span", String(toScore)).className = "ea-tbadge";
+    c.addEventListener("click", () => openGroup(g));
+    grid.appendChild(c);
+  });
+
+  const hero = dash.querySelector(".hero-card");
+  if (hero) drawToday(hero);
+  drawStats(dash, list);
+}
+
+function teacherBatchIds() {
+  return (Array.isArray(teacher.assignedBatches) ? teacher.assignedBatches : [])
+    .map(x => typeof x === "string" ? x : x && x.id).filter(Boolean);
+}
+
+async function loadTeacherData() {
+  const ids = teacherBatchIds();
+  const today = localToday();
+  const weekAgo = Date.now() - 7 * 864e5;
+  const monthAgo = Date.now() - 30 * 864e5;
+  const out = { students: 0, writing: 0, speaking: 0, mockWriting: 0, week: 0, avgBand: null, speakToday: [], dueToday: [] };
+  const bands = [];
+
+  await Promise.all(ids.map(async id => {
+    try {
+      const s = await getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)));
+      s.forEach(d => { if (d.data().status === "active") out.students++; });
+    } catch (e) { /* ignore */ }
+    try {
+      const s = await getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)));
+      s.forEach(d => {
+        const a = d.data();
+        const t = toMillis(a.submittedAt);
+        if (t >= weekAgo) out.week++;
+        if (a.status === "submitted" && a.skill === "writing") out.writing++;
+        if (a.status === "submitted" && a.skill === "speaking") out.speaking++;
+        if (t < monthAgo) return;
+        if (a.status === "reviewed" && typeof a.score === "number") bands.push(a.score);
+        else if (a.skill === "listening" || a.skill === "reading") {
+          try {
+            const j = JSON.parse(a.answerText || "{}");
+            const b = bandFrom(Number(j.correct) || 0, Number(j.total) || 0, a.skill === "listening" ? "listening" : "academic");
+            if (b != null) bands.push(b);
+          } catch (e) { /* ignore */ }
+        }
+      });
+    } catch (e) { /* ignore */ }
+    try {
+      const m = await getDocs(query(collection(db, "mockResults"), where("batchId", "==", id)));
+      m.forEach(d => { const r = d.data(); if (r.stage === "done" && r.writing && r.writingBand == null) out.mockWriting++; });
+    } catch (e) { /* ignore */ }
+    try {
+      const a = await getDocs(query(collection(db, "assignments"), where("batchId", "==", id)));
+      a.forEach(d => { const x = d.data(); if (x.dueDate === today) out.dueToday.push(x.title || "Homework"); });
+    } catch (e) { /* ignore */ }
+  }));
+
+  try {
+    const sp = await getDocs(query(collection(db, "mockResults"), where("speakingExaminerId", "==", teacher.uid)));
+    sp.forEach(d => {
+      const r = d.data();
+      if (r.speakingDate === today && r.speakingBand == null) out.speakToday.push({ slotTime: r.slotTime || "", studentName: r.studentName || "" });
+    });
+    out.speakToday.sort((a, b) => a.slotTime.localeCompare(b.slotTime));
+  } catch (e) { /* ignore */ }
+
+  out.avgBand = bands.length ? round(bands.reduce((s, b) => s + b, 0) / bands.length) : null;
+  return out;
+}
+
+const teacherObserver = new MutationObserver(() => {
+  if (teacher) drawTeacherHome();
+});
+
+async function refreshTeacher() {
+  if (!teacher) return;
+  try {
+    tData = await loadTeacherData();
+  } catch (e) {
+    console.error("Teacher data error:", e);
+  }
+  drawTeacherHome();
+}
+
+onAuthStateChanged(auth, async user => {
+  teacher = null;
+  tData = null;
+  closeSheet();
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    const p = snap.exists() ? snap.data() : null;
+    if (!p || p.role !== "teacher" || p.status !== "active") return;
+    teacher = { ...p, uid: user.uid };
+    const dash = $("teacherDashboard");
+    if (dash) teacherObserver.observe(dash, { childList: true, subtree: true });
+    drawTeacherHome();
+    refreshTeacher();
+  } catch (e) {
+    console.error("Teacher home error:", e);
+  }
+});
+
+// Opening a tool from the menu sheet closes the sheet;
+// coming back Home refreshes the numbers.
+document.addEventListener("click", event => {
+  if (event.target.closest("#eaTeacherSheet [data-page]")) setTimeout(closeSheet, 0);
+  if (teacher && (event.target.closest("#backBtn") || event.target.closest('[data-page="dashboard"]'))) {
+    setTimeout(refreshTeacher, 300);
+  }
+}, true);
