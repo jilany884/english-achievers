@@ -146,11 +146,21 @@ async function loadMe() {
 async function loadProgress(force = false) {
   if (!me) await loadMe();
   if (progress && progressFor === me.uid && !force) return progress;
+  progress = await progressOf(me.uid, course, null);
+  progressFor = me.uid;
+  return progress;
+}
 
+// Band data for one student. A teacher must also give the batch
+// (Firestore only lets teachers read their own batches' answers).
+async function progressOf(uid, course, batchId) {
   const out = { listening: [], reading: [], writing: [], speaking: [], mocks: [], counts: {}, week: 0 };
+  const q = name => batchId
+    ? query(collection(db, name), where("studentId", "==", uid), where("batchId", "==", batchId))
+    : query(collection(db, name), where("studentId", "==", uid));
   const [attempts, mocks] = await Promise.all([
-    getDocs(query(collection(db, "practiceAttempts"), where("studentId", "==", me.uid))).catch(() => null),
-    getDocs(query(collection(db, "mockResults"), where("studentId", "==", me.uid))).catch(() => null)
+    getDocs(q("practiceAttempts")).catch(() => null),
+    getDocs(q("mockResults")).catch(() => null)
   ]);
 
   if (attempts) attempts.forEach(d => {
@@ -189,8 +199,6 @@ async function loadProgress(force = false) {
 
   SKILLS.forEach(([k]) => out[k].sort((a, b) => a.t - b.t));
   out.mocks.sort((a, b) => b.t - a.t);
-  progress = out;
-  progressFor = me.uid;
   return out;
 }
 
@@ -830,7 +838,7 @@ if (back) back.addEventListener("click", () => {
 
 const T_GROUPS = [
   { id: "students", icon: "👥", title: "My Students", sub: "Batches, students, progress", tint: "#EEF3FF", ink: "#1746A2",
-    pages: ["teacherBatches", "teacherStudents", "teacherProgress"] },
+    pages: ["teacherBatches", "teacherStudents", "teacherProfiles", "teacherProgress"] },
   { id: "score", icon: "✅", title: "Score & Review", sub: "Writing, Speaking, Mock", tint: "#E9F8F0", ink: "#16865B",
     pages: ["teacherSubmissions", "teacherWriting", "teacherSpeaking", "teacherMock", "teacherListening", "teacherReading"] },
   { id: "teach", icon: "📋", title: "Homework & Lessons", sub: "Assignments, vocabulary, grammar", tint: "#FFF4E5", ink: "#B26A00",
@@ -1467,3 +1475,295 @@ document.addEventListener("click", event => {
   watch();
   onAuthStateChanged(auth, user => { if (user) setTimeout(arm, 300); });
 })();
+
+// =====================================================
+// STUDENT PROFILES FOR TEACHERS AND ADMIN (read only)
+// - Teacher: students of their own batches
+// - Admin: every student
+// Photo, contact (with Call / WhatsApp), class, band
+// progress and Mock Test results.
+// =====================================================
+
+let viewer = null;          // the teacher or admin who is looking
+let batchCache = null;
+
+async function loadViewer() {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please login again.");
+  const snap = await getDoc(doc(db, "users", user.uid));
+  const p = snap.exists() ? snap.data() : null;
+  if (!p || (p.role !== "teacher" && p.role !== "admin")) throw new Error("Only teachers and admin can see this.");
+  viewer = { ...p, uid: user.uid };
+  return viewer;
+}
+
+async function allBatches() {
+  if (batchCache) return batchCache;
+  const out = {};
+  try {
+    const s = await getDocs(collection(db, "batches"));
+    s.forEach(d => { out[d.id] = { id: d.id, ...d.data() }; });
+  } catch (e) { /* ignore */ }
+  batchCache = out;
+  return out;
+}
+
+function courseOf(st, batches) {
+  if (st.ieltsModule === "academic" || st.ieltsModule === "general" || st.ieltsModule === "spoken") return st.ieltsModule;
+  const b = st.batchId && batches[st.batchId];
+  const c = b ? b.ieltsModule : "";
+  return c === "spoken" || c === "general" ? c : "academic";
+}
+
+function bdPhone(phone) {
+  let d = String(phone || "").replace(/[^0-9]/g, "");
+  if (d.startsWith("0")) d = "88" + d;          // 017… → 88017…
+  return d;
+}
+
+async function openStudentList(filterText = "") {
+  showContent();
+  const content = $("pageContent");
+  content.innerHTML = "";
+  const wrap = add(content, "div", "", "padding:5px");
+  add(wrap, "h2", "Student Profiles", "margin:0 0 4px;color:#10173A");
+  const note = add(wrap, "p", "Loading students...", MUTED);
+
+  let students = [];
+  let batches = {};
+  try {
+    await loadViewer();
+    batches = await allBatches();
+    if (viewer.role === "admin") {
+      const s = await getDocs(query(collection(db, "users"), where("role", "==", "student")));
+      s.forEach(d => students.push({ uid: d.id, ...d.data() }));
+    } else {
+      const ids = (Array.isArray(viewer.assignedBatches) ? viewer.assignedBatches : [])
+        .map(x => typeof x === "string" ? x : x && x.id).filter(Boolean);
+      await Promise.all(ids.map(async id => {
+        const s = await getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)));
+        s.forEach(d => students.push({ uid: d.id, ...d.data() }));
+      }));
+    }
+  } catch (e) {
+    note.textContent = "Unable to load: " + e.message;
+    note.style.color = "#C0392B";
+    return;
+  }
+  students.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  note.textContent = viewer.role === "admin"
+    ? "All students. Tap a name to see the profile."
+    : "Students of your batches. Tap a name to see the profile.";
+
+  const bar = add(wrap, "div", "", "display:flex;gap:8px;margin:10px 0");
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "Search name, email or phone";
+  search.value = filterText;
+  search.style.cssText = "flex:1;padding:12px;border:1px solid #DDE1EE;border-radius:12px;font-size:14px;min-width:0";
+  bar.appendChild(search);
+  const pick = document.createElement("select");
+  pick.style.cssText = "max-width:42%;padding:10px;border:1px solid #DDE1EE;border-radius:12px";
+  const optAll = document.createElement("option");
+  optAll.value = ""; optAll.textContent = "All batches";
+  pick.appendChild(optAll);
+  [...new Set(students.map(s => s.batchId).filter(Boolean))].forEach(id => {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = (batches[id] && batches[id].name) || "Batch";
+    pick.appendChild(o);
+  });
+  bar.appendChild(pick);
+
+  const count = add(wrap, "p", "", MUTED + ";margin:0 0 6px");
+  const list = add(wrap, "div", "", "background:#fff;border:1px solid #E7E9F4;border-radius:16px;padding:4px 12px");
+
+  const STATUS = { active: ["Active", "#1E7A55"], pending: ["Pending", "#B26A00"], rejected: ["Rejected", "#C8102E"], blocked: ["Blocked", "#C8102E"] };
+  function draw() {
+    const t = search.value.trim().toLowerCase();
+    const shown = students.filter(s => (!pick.value || s.batchId === pick.value) &&
+      (!t || [s.name, s.email, s.phone].some(v => String(v || "").toLowerCase().includes(t))));
+    count.textContent = shown.length + " student" + (shown.length === 1 ? "" : "s");
+    list.innerHTML = "";
+    if (!shown.length) { add(list, "p", "No students found.", MUTED + ";padding:12px 0"); return; }
+    shown.forEach(st => {
+      const r = add(list, "button", "", "display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;border:0;" +
+        "border-top:1px solid #F0F2F7;background:none;text-align:left;color:#10173A;-webkit-tap-highlight-color:transparent");
+      const av = add(r, "div", st.photo ? "" : (st.name || "S").charAt(0).toUpperCase(),
+        "width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:bold;" +
+        "background-size:cover;background-position:center");
+      if (st.photo) av.style.backgroundImage = "url(" + st.photo + ")";
+      else av.style.background = ["#283593", "#C8102E", "#1A2270", "#3644B5"][(st.name || "S").charCodeAt(0) % 4];
+      const tx = add(r, "div", "", "flex:1;min-width:0");
+      add(tx, "div", st.name || "Student", "font-weight:bold;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
+      add(tx, "div", ((batches[st.batchId] && batches[st.batchId].name) || st.batchName || "No batch") + " · " +
+        (COURSE_TEXT[courseOf(st, batches)] || ""), "font-size:12px;color:#8992A5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
+      const stt = STATUS[st.status] || [st.status || "", "#8992A5"];
+      add(r, "span", stt[0], "font-size:11px;font-weight:bold;color:" + stt[1]);
+      const arrow = add(r, "span", "", "color:#B6BCD3;line-height:0");
+      arrow.innerHTML = icon("arrow", 18);
+      r.addEventListener("click", () => openStudentView(st, batches, search.value));
+    });
+    if (list.firstElementChild) list.firstElementChild.style.borderTop = "0";
+  }
+  search.addEventListener("input", draw);
+  pick.addEventListener("change", draw);
+  draw();
+}
+
+async function openStudentView(st, batches, backFilter) {
+  showContent();
+  const content = $("pageContent");
+  content.innerHTML = "";
+  window.scrollTo(0, 0);
+  const wrap = add(content, "div", "", "padding:5px");
+  const back = add(wrap, "button", "", "display:inline-flex;align-items:center;gap:4px;border:0;background:#ECEEFB;color:#283593;" +
+    "padding:9px 14px 9px 10px;border-radius:20px;font-weight:bold;font-size:13px;margin-bottom:12px");
+  back.type = "button";
+  back.innerHTML = '<span style="display:inline-block;transform:rotate(180deg);line-height:0">' + icon("arrow", 16, 2.5) + "</span> All students";
+  back.addEventListener("click", () => openStudentList(backFilter || ""));
+
+  const crs = courseOf(st, batches);
+  const spoken = crs === "spoken";
+
+  // ---------- header
+  const head = add(wrap, "div", "",
+    "padding:20px 16px;border-radius:20px;color:#fff;display:flex;gap:14px;align-items:center;" +
+    "background:radial-gradient(circle at 100% 0,rgba(200,16,46,.5),transparent 45%),linear-gradient(135deg,#1A2270,#283593 65%,#3644B5)");
+  const pic = add(head, "div", st.photo ? "" : (st.name || "S").charAt(0).toUpperCase(),
+    "width:78px;height:78px;border-radius:50%;flex:none;background:#ECEEFB;color:#283593;display:grid;place-items:center;" +
+    "font-size:30px;font-weight:bold;background-size:cover;background-position:center;border:3px solid #fff");
+  if (st.photo) pic.style.backgroundImage = "url(" + st.photo + ")";
+  const info = add(head, "div", "", "min-width:0");
+  add(info, "h2", st.name || "Student", "margin:0 0 4px;font-size:20px;color:#fff");
+  add(info, "p", st.email || "", "margin:0 0 4px;font-size:12px;color:#C9CEF0;word-break:break-all");
+  add(info, "span", st.status === "active" ? "Active student" : (st.status || "pending"),
+    "display:inline-block;margin-top:4px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.16);font-size:11px;font-weight:bold");
+
+  // ---------- contact
+  const ct = add(wrap, "div", "", CARD);
+  add(ct, "h3", "Contact", "margin:0 0 6px");
+  const row = (ic, k, v) => {
+    const r = add(ct, "div", "", "display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #EEF1F6;font-size:14px");
+    const i = add(r, "span", "", "color:#283593;line-height:0;flex:none");
+    i.innerHTML = icon(ic, 18);
+    const c = add(r, "div", "", "min-width:0");
+    add(c, "div", k, "font-size:11px;color:#65718A");
+    add(c, "div", v || "Not added yet", "font-weight:bold;word-break:break-word;color:" + (v ? "#10173A" : "#A0A8BA"));
+  };
+  row("phone", "Phone", st.phone);
+  row("pin", "Address", st.address);
+  if (st.phone) {
+    const btns = add(ct, "div", "", "display:flex;gap:8px;margin-top:8px");
+    const call = add(btns, "a", "📞 Call", "flex:1;text-align:center;padding:11px;border-radius:12px;background:#283593;color:#fff;font-weight:bold;text-decoration:none");
+    call.href = "tel:" + st.phone.replace(/\s/g, "");
+    const wa = add(btns, "a", "💬 WhatsApp", "flex:1;text-align:center;padding:11px;border-radius:12px;background:#1E9E57;color:#fff;font-weight:bold;text-decoration:none");
+    wa.href = "https://wa.me/" + bdPhone(st.phone);
+    wa.target = "_blank";
+    wa.rel = "noopener";
+  }
+
+  // ---------- class
+  const cls = add(wrap, "div", "", CARD);
+  add(cls, "h3", "Class", "margin:0 0 6px");
+  const line = (k, v) => {
+    const r = add(cls, "div", "", "display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #EEF1F6;font-size:14px");
+    add(r, "span", k, "color:#65718A");
+    add(r, "strong", v, "text-align:right");
+  };
+  line("Course", COURSE_TEXT[crs] || "–");
+  const b = st.batchId && batches[st.batchId];
+  line("Batch", (b && b.name) || st.batchName || "Not assigned");
+  const tn = b && b.teacherNames ? Object.values(b.teacherNames).filter(Boolean) : [];
+  line("Teacher", tn.length ? tn.join(", ") : "–");
+  const joined = toMillis(st.createdAt);
+  if (joined) line("Joined", new Date(joined).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
+  if (st.targetBand) line("Target band", fmt(st.targetBand));
+
+  // ---------- progress
+  const pc = add(wrap, "div", "", CARD);
+  add(pc, "h3", spoken ? "Practice" : "Band progress", "margin:0 0 6px");
+  const wait = add(pc, "p", "Loading...", MUTED);
+  let prog;
+  try {
+    prog = await progressOf(st.uid, crs, viewer && viewer.role === "teacher" ? st.batchId : null);
+  } catch (e) {
+    wait.textContent = "Unable to load: " + e.message;
+    return;
+  }
+  wait.remove();
+
+  if (spoken) {
+    add(pc, "p", "Communication practice done: " + (prog.counts.speaking || 0), "margin:4px 0;font-size:14px");
+    add(pc, "p", "Practice this week: " + (prog.week || 0), "margin:4px 0;font-size:14px");
+    if (prog.speaking.length) add(pc, "p", "Latest teacher score: " + fmt(latest(prog.speaking)), "margin:4px 0;font-size:14px");
+    return;
+  }
+
+  const est = estimate(prog);
+  const top = add(pc, "div", "", "display:flex;gap:10px;margin-bottom:12px");
+  [[fmt(est.band) + (est.band != null && !est.complete ? "*" : ""), "Estimated now", "#ECEEFB"],
+   [st.targetBand ? fmt(st.targetBand) : "–", "Target", "#FDE8EB"],
+   [String(prog.week || 0), "This week", "#F1F3F8"]].forEach(([v, k, bg]) => {
+    const x = add(top, "div", "", "flex:1;padding:12px 6px;border-radius:14px;text-align:center;background:" + bg);
+    add(x, "div", v, "font-size:24px;font-weight:bold;color:#10173A");
+    add(x, "div", k, "font-size:11px;font-weight:bold;color:#3A4560");
+  });
+
+  const grid = add(pc, "div", "", "display:grid;grid-template-columns:1fr 1fr;gap:10px");
+  SKILLS.forEach(([k, , name]) => {
+    const list = prog[k];
+    const tile = add(grid, "div", "", "padding:12px;border:1px solid #E7E9F4;border-radius:14px");
+    const r = add(tile, "div", "", "display:flex;justify-content:space-between;align-items:center");
+    const nm = add(r, "span", "", "display:flex;align-items:center;gap:6px;font-size:13px;font-weight:bold;color:#283593");
+    nm.innerHTML = iconFor(k, 16);
+    add(nm, "span", name, "color:#10173A");
+    add(r, "strong", fmt(latest(list)), "font-size:20px;color:#283593");
+    sparkline(tile, list);
+    add(tile, "div", (list.length ? "Best " + fmt(best(list)) + " · " : "") + (prog.counts[k] || 0) + " practice",
+      "font-size:11px;color:#65718A;margin-top:4px");
+  });
+
+  const mc = add(wrap, "div", "", CARD);
+  add(mc, "h3", "Mock Tests", "margin:0 0 6px");
+  if (!prog.mocks.length) add(mc, "p", "No Mock Test yet.", MUTED);
+  prog.mocks.forEach(m => {
+    const r = add(mc, "div", "", "padding:10px 0;border-top:1px solid #EEF1F6");
+    const t2 = add(r, "div", "", "display:flex;justify-content:space-between;gap:8px");
+    add(t2, "strong", m.title, "font-size:14px");
+    add(t2, "span", m.overall != null ? "Overall " + fmt(m.overall) : (m.stage === "done" ? "Waiting for scores" : "Registered"),
+      "font-size:12px;font-weight:bold;color:" + (m.overall != null ? "#1E7A55" : "#B26A00"));
+    add(r, "div", (m.date ? m.date + " · " : "") + "L " + fmt(m.L) + " · R " + fmt(m.R) + " · W " + fmt(m.W) + " · S " + fmt(m.S),
+      MUTED + ";font-size:12px;margin-top:4px");
+  });
+}
+
+// Buttons: Teacher → "My Students" menu, Admin → "People" tiles
+function addProfileButtons() {
+  const tList = document.querySelector("#teacherDashboard .tools-list");
+  if (tList && !tList.querySelector('[data-page="teacherProfiles"]')) {
+    const b = document.createElement("button");
+    b.className = "tool-item";
+    b.dataset.page = "teacherProfiles";
+    b.innerHTML = "🪪 <span>Student Profiles</span> ›";
+    tList.appendChild(b);
+  }
+  const people = document.getElementById("eaPeopleTiles");
+  if (people && !document.querySelector('[data-page="adminProfiles"]')) {
+    const b = document.createElement("button");
+    b.className = "tool-item";
+    b.dataset.page = "adminProfiles";
+    b.innerHTML = "🪪 <span>Student Profiles</span> ›";
+    const students = people.querySelector('[data-page="adminStudents"]');
+    if (students) students.after(b); else people.appendChild(b);
+  }
+}
+addProfileButtons();
+onAuthStateChanged(auth, user => { batchCache = null; viewer = null; if (user) addProfileButtons(); });
+
+document.addEventListener("click", event => {
+  const b = event.target.closest('[data-page="teacherProfiles"],[data-page="adminProfiles"]');
+  if (!b) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  openStudentList();
+}, true);

@@ -50,6 +50,8 @@ const P = {
   online: '<circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
   hourglass: '<path d="M5 22h14M5 2h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/>',
   arrow: '<path d="m9 18 6-6-6-6"/>',
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>'
 };
 
@@ -67,7 +69,7 @@ const PAGE_ICON = {
   teacherBatches: "school", teacherStudents: "users", teacherProgress: "chart", teacherSubmissions: "file",
   teacherWriting: "pen", teacherSpeaking: "mic", teacherMock: "award", teacherListening: "headphones",
   teacherReading: "book", teacherAssignments: "clipboard", teacherManage: "folder", manageMaterials: "library",
-  teacherNotices: "megaphone",
+  teacherNotices: "megaphone", teacherProfiles: "user", adminProfiles: "user",
   // admin
   adminStudents: "users", adminTeachers: "teacher", adminBatches: "school", adminNotices: "megaphone",
   adminMock: "award", adminListening: "headphones", adminReading: "book", adminWriting: "pen", adminSpeaking: "mic",
