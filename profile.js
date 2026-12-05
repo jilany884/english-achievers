@@ -257,7 +257,7 @@ function injectStyle() {
   s.id = "eaHomeStyle";
   s.textContent = `
   #studentDashboard .tools-list.ea-more{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-  #studentDashboard .tools-list.ea-more .tool-item{flex-direction:column;justify-content:center;align-items:center;
+  #studentDashboard .tools-list.ea-more .tool-item{flex-direction:column;justify-content:flex-start;align-items:center;
     gap:6px;padding:14px 6px;text-align:center;border-radius:14px;min-height:86px}
   #studentDashboard .tools-list.ea-more .tool-item .ea-ic{font-size:24px;line-height:1}
   #studentDashboard .tools-list.ea-more .tool-item span{flex:none;font-size:12px;line-height:1.3}
@@ -285,12 +285,19 @@ function tidyMore() {
     if (t) t.textContent = "More";
   }
 
-  if (!list.querySelector('[data-page="profile"]')) {
-    const b = document.createElement("button");
-    b.className = "tool-item";
-    b.dataset.page = "profile";
-    b.innerHTML = "👤 <span>Profile</span>";
-    list.appendChild(b);
+  // Already in the bottom bar, or shown as a tab inside another page → not in the grid
+  ["mock", "assignments", "profile", "grammar", "myFeedback"].forEach(p => {
+    list.querySelectorAll('[data-page="' + p + '"]').forEach(b => { if (b.style.display !== "none") b.style.display = "none"; });
+  });
+  const shown = [...list.querySelectorAll(".tool-item")].filter(b => b.style.display !== "none").length;
+  const cols = shown === 4 ? "repeat(4,1fr)" : "";
+  if (list.style.gridTemplateColumns !== cols) list.style.gridTemplateColumns = cols;
+  const nav = $("bottomNav");
+  if (nav) {
+    [["mock", "Mock Tests"], ["assignments", "Homework"]].forEach(([p, t]) => {
+      const sm = nav.querySelector('[data-page="' + p + '"] small');
+      if (sm && sm.textContent !== t) sm.textContent = t;
+    });
   }
 
   list.querySelectorAll(".tool-item").forEach(btn => {
@@ -303,7 +310,8 @@ function tidyMore() {
     }
     if (icon === "›") icon = "";
     const span = btn.querySelector("span");
-    const text = SHORT[page] ? SHORT[page][1] : (span ? span.textContent.trim() : page);
+    let text = SHORT[page] ? SHORT[page][1] : (span ? span.textContent.trim() : page);
+    if (page === "vocabulary") text = "Vocab & Grammar";
     const ic = SHORT[page] ? SHORT[page][0] : (icon || "•");
     btn.textContent = "";
     add(btn, "b", ic).className = "ea-ic";
@@ -908,10 +916,6 @@ function teacherStyle() {
     padding:10px 16px 96px;box-sizing:border-box;box-shadow:0 -12px 40px rgba(17,26,48,.18);animation:eaUp .22s ease-out}
   .ea-tsheet .ea-grab{width:42px;height:5px;border-radius:3px;background:#D7DCE6;margin:0 auto 12px}
   .ea-tsheet .tool-item{margin:8px 0;background:#F6F8FC;border:0}
-  .tp-tabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:4px;background:#ECEEFB;border-radius:14px;scrollbar-width:none}
-  .tp-tabs::-webkit-scrollbar{display:none}
-  .tp-tabs button{flex:none;border:0;background:none;color:#283593;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
-  .tp-tabs button.on{background:#283593;color:#fff;box-shadow:0 4px 12px rgba(26,34,112,.2)}
   @keyframes eaUp{from{transform:translateY(100%)}to{transform:none}}
   @keyframes eaFade{from{background:rgba(17,26,48,0)}to{background:rgba(17,26,48,.12)}}
   `;
@@ -1091,33 +1095,63 @@ function drawQuick(dash, before, groups, all) {
   });
 }
 
-// Tabs on top of the Results and Homework pages
+// Tabs on top of pages that belong together
+// Teacher: Results, Homework · Student: Results + Feedback, Vocabulary + Grammar
+const S_TABS = [
+  [["results", "Results"], ["myFeedback", "Teacher feedback"]],
+  [["vocabulary", "Vocabulary"], ["grammar", "Grammar"]]
+];
+const isStudent = () => !!(me && me.role === "student");
+function tabSets() { return teacher ? T_TABS : isStudent() ? S_TABS : null; }
+function hasPage(p) {
+  if (teacher) return !!firstPage([p]);
+  const d = $("studentDashboard");
+  return !!(d && d.querySelector('[data-page="' + p + '"]'));
+}
 function tpTabs(page) {
+  if (!$("tpTabsCss")) {
+    const st = document.createElement("style");
+    st.id = "tpTabsCss";
+    st.textContent = `
+.tp-tabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:4px;background:#ECEEFB;border-radius:14px;scrollbar-width:none}
+.tp-tabs::-webkit-scrollbar{display:none}
+.tp-tabs button{flex:none;border:0;background:none;color:#283593;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.tp-tabs button.on{background:#283593;color:#fff;box-shadow:0 4px 12px rgba(26,34,112,.2)}`;
+    document.head.appendChild(st);
+  }
   const pc = $("pageContent");
   let bar = $("tpTabs");
-  const set = teacher && page ? T_TABS.find(t => t.some(([p]) => p === page)) : null;
-  const list = set ? set.filter(([p]) => firstPage([p])) : [];
+  const sets = tabSets();
+  const set = sets && page ? sets.find(t => t.some(([p]) => p === page)) : null;
+  const list = set ? set.filter(([p]) => hasPage(p)) : [];
   if (list.length < 2 || !pc) { if (bar) bar.style.display = "none"; return; }
   if (!bar) { bar = document.createElement("div"); bar.id = "tpTabs"; bar.className = "tp-tabs"; }
   if (bar.nextElementSibling !== pc) pc.before(bar);
   bar.style.display = "";
-  bar.innerHTML = "";
-  list.forEach(([p, label]) => {
-    const b = add(bar, "button", label);
-    b.type = "button";
-    b.dataset.page = p;
-    if (p === page) b.className = "on";
-  });
+  const key = list.map(x => x[0]).join(",");
+  if (bar.dataset.key !== key) {         // build once; a rebuild mid-tap would lose the click
+    bar.dataset.key = key;
+    bar.innerHTML = "";
+    list.forEach(([p, label]) => {
+      const b = add(bar, "button", label);
+      b.type = "button";
+      b.dataset.page = p;
+    });
+  }
+  bar.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.page === page));
   const on = bar.querySelector(".on");
   if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
 }
 // Leaving a page: any tap on the dashboard, the bottom bar or Back hides the tabs
 window.addEventListener("pointerdown", e => {
-  if (!teacher) return;
-  if (e.target.closest("#teacherDashboard, #bottomNav, #backBtn")) tpTabs(null);
+  if (!tabSets()) return;
+  if (e.target.closest("#teacherDashboard, #studentDashboard, #bottomNav, #backBtn")) tpTabs(null);
+  // some pages stop their click, so set the tabs on finger-down too
+  const b = e.target.closest("[data-page]");
+  if (b && tabSets().some(t => t.some(([p]) => p === b.dataset.page))) tpTabs(b.dataset.page);
 }, true);
 window.addEventListener("click", e => {
-  if (!teacher) return;
+  if (!tabSets()) return;
   const b = e.target.closest("[data-page]");
   if (b) { const page = b.dataset.page; setTimeout(() => tpTabs(page), 0); }
   else if (e.target.closest("#backBtn")) tpTabs(null);
