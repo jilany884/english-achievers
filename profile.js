@@ -23,6 +23,7 @@ import "./admin-home.js";
 import "./teacher-app.js";
 import "./student-feedback.js";
 import "./classes.js";
+import "./tests-admin.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";

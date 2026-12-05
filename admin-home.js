@@ -208,7 +208,7 @@ function style() {
 // =====================================
 
 const MENU = [
-  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminMock", "adminListening",
+  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminTests", "adminMock", "adminListening",
     "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "adminNotices"]],
   ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminActivities", "adminStudentActivities", "adminEnrollmentHistory",
     "adminAccountHistory", "adminAuditLogs", "adminBugs"]],
@@ -283,7 +283,7 @@ function buildSide() {
     const b = add(nav, "button");
     b.type = "button";
     b.dataset.page = page;             // opens through its own module
-    b.innerHTML = page === "adminTeacherProfiles" ? icon("teacher", 20) : page === "adminClasses" ? icon("calendar", 20) : iconFor(page, 20);
+    b.innerHTML = page === "adminTeacherProfiles" ? icon("teacher", 20) : page === "adminClasses" ? icon("calendar", 20) : page === "adminTests" ? icon("library", 20) : iconFor(page, 20);
     add(b, "span", pages[page]);
   };
   MENU.forEach(([title, list]) => {
@@ -459,7 +459,7 @@ function draw() {
   kpi(k1, "school", "#FFF3DD", "#9A6200", "Batches", String(activeBatches.length),
     Object.entries(mix).map(([c, n]) => c + " " + n).join(" · ") || "No batches yet", "#9A6200", "adminBatches");
   kpi(k1, "book", "#FDE8EB", "#C8102E", "IELTS & Mock Tests", String(tests.length),
-    "Practice " + tests.filter(i => !i.forMock).length + " · Mock " + tests.filter(i => i.forMock).length, "#C8102E", "adminMock");
+    "Practice " + tests.filter(i => !i.forMock).length + " · Mock " + tests.filter(i => i.forMock).length, "#C8102E", "adminTests");
 
   const m2 = add(m, "div", null, "ad-two");
   const ap = card(m2, "Students waiting for approval", "Open Students", "adminStudents");
