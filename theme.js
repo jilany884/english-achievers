@@ -317,3 +317,163 @@ document.addEventListener("click", e => {
   });
   setTimeout(hide, 15000);   // never stay forever
 })();
+
+// =====================================================
+// COLOUR SYSTEM – one red & blue palette for the whole app
+// Primary  : Achievers Blue  #283593 (dark #1A2270, ink #141C5E)
+// Accent   : Achievers Red   #C8102E (dark #A30D25)
+// Text     : #10173A · muted #5A6482 · lines #E5E8F2 · page #F5F6FB
+// Status   : success green #17724B, warning amber #9A6200 (only for states)
+// Older pages used other blues, navy, gold and reds. The code below
+// maps those old colours to this palette everywhere – in style.css
+// and in the colours that older pages set inside their HTML.
+// =====================================================
+export const PALETTE = {
+  blue: "#283593", blueDark: "#1A2270", ink: "#141C5E", blueMid: "#3949AB", blueSoft: "#ECEEFB",
+  red: "#C8102E", redDark: "#A30D25", redSoft: "#FDE8EB", redOnDark: "#FF9AA5",
+  text: "#10173A", muted: "#5A6482", line: "#E5E8F2", page: "#F5F6FB", white: "#FFFFFF",
+  green: "#17724B", greenSoft: "#E5F4EC", amber: "#9A6200", amberSoft: "#FFF3DD"
+};
+
+(function colourSystem() {
+  const C = PALETTE;
+  // old colour → new colour ("GOLD" = decide by the background behind it)
+  const MAP = {
+    "#1746A2": C.blue, "#344A9A": C.blue, "#526BEE": C.blue, "#8059DF": C.blueMid, "#2C4378": C.blue, "#30466E": C.blue,
+    "#111A30": C.ink, "#0E1630": C.ink, "#17233B": C.blueDark, "#1B2B52": C.blueDark, "#202D49": C.blueDark, "#202941": C.text,
+    "#E8EDFF": C.blueSoft, "#E6EEFF": C.blueSoft,
+    "#C9A45C": "GOLD", "#B18A42": "GOLD", "#E8C77E": "GOLD", "#FFD27A": "GOLD", "#7A5A12": C.redDark,
+    "#FFF6E3": C.redSoft,
+    "#C0392B": C.red, "#D34A4A": C.red, "#B0421F": C.red, "#E74C3C": C.red,
+    "#FDECEC": C.redSoft, "#FDE8E8": C.redSoft, "#FFF1EB": C.redSoft,
+    "#16865B": C.green, "#E7F8EF": C.greenSoft, "#E3F7EC": C.greenSoft,
+    "#9A6A00": C.amber, "#FFF3DC": C.amberSoft,
+    "#65718A": C.muted, "#8992A5": C.muted, "#45506A": C.muted,
+    "#E1E6EF": C.line, "#E6EAF2": C.line, "#E6EAF3": C.line, "#D5DCE8": C.line, "#D0D7E7": C.line, "#E3E7EF": C.line,
+    "#F5F7FB": C.page, "#EEF1F7": C.page, "#F0F2F6": C.page, "#F4F6FA": C.page,
+    "#C8D0E4": "#C9CEF0", "#AEB8D0": "#C9CEF0"
+  };
+  const hex2rgb = h => "rgb(" + [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(", ") + ")";
+  const RGB = {};
+  Object.entries(MAP).forEach(([k, v]) => { RGB[hex2rgb(k)] = v; });
+  const isDark = rgb => {
+    const m = String(rgb).match(/\d+/g);
+    if (!m) return false;
+    const [r, g, b] = m.map(Number);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 120;
+  };
+  function bgBehind(el) {
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      const bg = cs.backgroundColor;
+      const alpha = /rgba/.test(bg) ? parseFloat(bg.split(",")[3]) : 1;
+      if (bg && bg !== "transparent" && alpha >= 0.5) return bg;     // see-through boxes: look further back
+      const img = cs.backgroundImage;                       // gradient backgrounds
+      if (img && img !== "none") { const m = img.match(/rgba?\([^)]*\)/); if (m) return m[0]; }
+    }
+    return "rgb(245, 246, 251)";
+  }
+  const pick = (v, el, prop) => {
+    if (v !== "GOLD") return v;
+    if (prop === "color") return isDark(bgBehind(el.parentElement || el)) ? C.redOnDark : C.red;
+    return C.red;                      // gold backgrounds / borders become red
+  };
+  function swap(text, el, prop) {
+    let out = String(text);
+    out = out.replace(/rgb\(\s*\d+,\s*\d+,\s*\d+\s*\)/g, m => RGB[m.replace(/\s+/g, " ").replace(/\(\s*/, "(")] ? pick(RGB[m.replace(/\s+/g, " ").replace(/\(\s*/, "(")], el, prop) : m);
+    out = out.replace(/#[0-9a-fA-F]{6}\b/g, m => MAP[m.toUpperCase()] ? pick(MAP[m.toUpperCase()], el, prop) : m);
+    return out;
+  }
+  const PROPS = ["color", "background-color", "background-image", "background", "border-color", "border-top-color",
+    "border-bottom-color", "border-left-color", "border-right-color", "outline-color", "fill", "stroke", "box-shadow", "text-decoration-color"];
+
+  // 1. the main stylesheet (style.css)
+  function fixSheets() {
+    [...document.styleSheets].forEach(sheet => {
+      let rules;
+      try { rules = sheet.cssRules; } catch (e) { return; }      // other websites' sheets
+      if (!rules || sheet.ownerNode && sheet.ownerNode.dataset && sheet.ownerNode.dataset.eaFixed) return;
+      const walk = list => [...list].forEach(r => {
+        if (r.cssRules) walk(r.cssRules);
+        if (!r.style) return;
+        for (let i = 0; i < r.style.length; i++) {
+          const p = r.style[i];
+          const v = r.style.getPropertyValue(p);
+          if (!v || !/#|rgb/.test(v)) continue;
+          const nv = swap(v, document.body, p === "color" ? "color" : "bg");
+          if (nv !== v) r.style.setProperty(p, nv, r.style.getPropertyPriority(p));
+        }
+      });
+      walk(rules);
+      if (sheet.ownerNode && sheet.ownerNode.dataset) sheet.ownerNode.dataset.eaFixed = "1";
+    });
+    const root = document.documentElement.style;
+    [["--navy", C.ink], ["--navy-light", C.blue], ["--gold", C.red], ["--blue", C.blue], ["--purple", C.blueMid],
+     ["--text", C.text], ["--muted", C.muted], ["--bg", C.page], ["--ea-blue", C.blue], ["--ea-red", C.red], ["--ea-ink", C.ink]]
+      .forEach(([k, v]) => root.setProperty(k, v));
+  }
+
+  // 2. colours written inside the HTML of older pages
+  function fixEl(el) {
+    if (!el.getAttribute) return;
+    const st = el.getAttribute("style");
+    if (st && /#[0-9a-fA-F]{6}|rgb\(/.test(st)) {
+      PROPS.forEach(p => {
+        const v = el.style.getPropertyValue(p);
+        if (!v) return;
+        const nv = swap(v, el, p === "color" ? "color" : "bg");
+        if (nv !== v) el.style.setProperty(p, nv, el.style.getPropertyPriority(p));
+      });
+      // dark text on a (former gold, now red) button → white text
+      const bg = el.style.backgroundColor;
+      if (bg && hex2rgb(C.red) === bg.replace(/\s+/g, " ") && el.style.color && isDark(el.style.color)) el.style.color = "#fff";
+    }
+    ["fill", "stroke"].forEach(a => {
+      const v = el.getAttribute(a);
+      if (v && MAP[v.toUpperCase()]) el.setAttribute(a, pick(MAP[v.toUpperCase()], el, "bg"));
+    });
+  }
+  // red text that ended up on a dark (blue) background → light red, so it can be read
+  const RED_RGB = hex2rgb(C.red);
+  function fixContrast(root) {
+    const els = [root, ...root.querySelectorAll("*")].slice(0, 2000);
+    const cache = new Map();
+    els.forEach(el => {
+      if (!el.firstChild || el.firstChild.nodeType !== 3 && !el.childNodes.length) return;
+      const cs = getComputedStyle(el);
+      if (cs.color.replace(/\s+/g, " ") !== RED_RGB) return;
+      const parent = el.parentElement || el;
+      let dark = cache.get(parent);
+      if (dark === undefined) { dark = isDark(bgBehind(el)); cache.set(parent, dark); }
+      if (dark) el.style.setProperty("color", C.redOnDark, "important");
+    });
+  }
+  function fixTree(root) {
+    if (!root || root.nodeType !== 1) return;
+    fixEl(root);
+    root.querySelectorAll("[style],[fill],[stroke]").forEach(fixEl);
+    fixContrast(root);
+  }
+
+  let pending = new Set(), queued = false;
+  const flush = () => {
+    queued = false;
+    const list = [...pending];
+    pending.clear();
+    list.forEach(fixTree);
+  };
+  function start() {
+    fixSheets();
+    fixTree(document.body);
+    new MutationObserver(muts => {
+      muts.forEach(m => {
+        if (m.type === "attributes") pending.add(m.target);
+        else m.addedNodes.forEach(n => { if (n.nodeType === 1) pending.add(n); });
+      });
+      if (!queued) { queued = true; requestAnimationFrame(flush); }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    // style sheets added later (other modules)
+    new MutationObserver(() => fixSheets()).observe(document.head, { childList: true });
+  }
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+})();

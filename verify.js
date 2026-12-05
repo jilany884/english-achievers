@@ -517,3 +517,204 @@ onAuthStateChanged(auth, async user => {
   }
   build();
 })();
+
+// =====================================================
+// LOGIN PAGE DESIGN – blue page, white card, icons in the
+// fields, "Remember me" + "Forgot password?" on one row
+// =====================================================
+(function loginDesign() {
+  const SVG = {
+    mail: '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+    book: '<path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'
+  };
+  const ic = (n, sz = 20) => '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SVG[n] + '</svg>';
+  const uri = (n, c) => "url(\"data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + SVG[n] + '</svg>') + "\")";
+  const LOGIN_IC = '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>';
+  const PEN_IC = '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>';
+  const svgUri = (body, c) => "url(\"data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>') + "\")";
+  const SKYLINE = "url(\"data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice"><g fill="#ffffff" opacity=".07"><rect x="20" y="20" width="22" height="100"/><path d="M18 20 31 2 44 20z"/><circle cx="31" cy="34" r="6" fill="#141C5E"/><rect x="60" y="60" width="60" height="60"/><rect x="70" y="45" width="10" height="15"/><rect x="100" y="40" width="10" height="20"/><path d="M130 120V70q30-30 60 0v50z"/><rect x="200" y="50" width="16" height="70"/><rect x="225" y="75" width="70" height="45"/><circle cx="330" cy="70" r="38" fill="none" stroke="#fff" stroke-width="4"/><rect x="326" y="70" width="8" height="50"/><rect x="360" y="85" width="40" height="35"/></g></svg>') + "\")";
+
+  function style() {
+    if ($("eaLoginCss")) return;
+    const f = document.createElement("link");
+    f.rel = "stylesheet";
+    f.href = "https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap";
+    document.head.appendChild(f);
+    const s = document.createElement("style");
+    s.id = "eaLoginCss";
+    s.textContent = `
+    html,body{overflow-x:hidden}
+    html.ea-auth-on,body.ea-auth-on{background:#1A2270!important}
+    body.ea-auth-on{background:
+      ${SKYLINE} bottom center/auto 170px repeat-x,
+      radial-gradient(90% 60% at 100% 0%,#3949AB 0%,rgba(57,73,171,0) 60%),
+      linear-gradient(165deg,#141C5E 0%,#1A2270 45%,#283593 100%)!important;min-height:100vh}
+    body.ea-auth-on main,body.ea-auth-on .container{background:transparent!important}
+    body.ea-auth-on > header, body.ea-auth-on .app-header, body.ea-auth-on #bottomNav{display:none!important}
+    body.ea-auth-on footer{display:none!important}
+    #authSection{max-width:440px;margin:0 auto;padding:22px 2px 30px;box-sizing:border-box;overflow-x:hidden}
+    #authSection .welcome{display:none!important}
+    .ea-motto{text-align:center;margin:6px 0 18px;overflow:hidden;padding:6px 4px}
+    .ea-motto b{display:inline-block;font-family:'Dancing Script',cursive;font-size:clamp(24px,7vw,34px);white-space:normal;max-width:100%;color:#fff;transform:rotate(-4deg);font-weight:700;line-height:1.1}
+    .ea-motto i{display:block;width:210px;height:10px;margin:2px auto 0;border-radius:50%;
+      border-top:3px solid #E0314B;transform:rotate(-4deg)}
+    #authSection .auth-card{border-radius:26px;padding:26px 22px 22px;box-shadow:0 24px 60px rgba(8,12,50,.45);position:relative}
+    .ea-cap{display:flex;justify-content:center;margin:-2px 0 6px}
+    .ea-hello{text-align:center;margin:0 0 18px}
+    .ea-hello h2{margin:0;font-size:28px;font-weight:800;color:#141C5E!important;letter-spacing:-.3px}
+    .ea-hello p{margin:4px 0 0;font-size:14px;color:#3A4560}
+    #authSection .auth-tabs{background:#EEF0FA;border-radius:14px;padding:5px;margin-bottom:18px}
+    #authSection .tab{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;border-radius:11px;color:#141C5E}
+    #authSection .tab::before{content:"";width:20px;height:20px;background:${svgUri(SVG.user, "#141C5E")} center/contain no-repeat}
+    #registerTab::before{background-image:${svgUri(PEN_IC, "#141C5E")}!important}
+    #authSection .tab.active{background:linear-gradient(135deg,#1A2270,#283593);color:#fff;box-shadow:0 6px 14px rgba(26,34,112,.3)}
+    #loginTab.active::before{background-image:${svgUri(SVG.user, "#ffffff")}!important}
+    #registerTab.active::before{background-image:${svgUri(PEN_IC, "#ffffff")}!important}
+    #authSection label[for]{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+    .ea-field{position:relative;margin:0 0 14px}
+    .ea-field > svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:#141C5E;pointer-events:none}
+    #authSection .ea-field input,#authSection .ea-field select{width:100%;margin:0!important;padding:15px 46px 15px 50px!important;border-radius:14px!important;
+      border:1.5px solid #E1E5F2!important;background:#fff!important;font-size:15px;box-sizing:border-box;color:#10173A}
+    #authSection .ea-field input:focus,#authSection .ea-field select:focus{border-color:#283593!important;box-shadow:0 0 0 4px rgba(40,53,147,.12);outline:none}
+    .ea-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:0;background:none;color:#141C5E;padding:6px;cursor:pointer;line-height:0}
+    .ea-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 16px}
+    .ea-row label{display:flex!important;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#10173A;cursor:pointer;margin:0;position:static!important;width:auto!important;height:auto!important;clip:auto!important}
+    .ea-row input{width:20px;height:20px;margin:0;accent-color:#283593}
+    .ea-row button{border:0;background:none;color:#283593;font-weight:700;font-size:14px;cursor:pointer;padding:0;font-family:inherit}
+    #eaForgot,#eaRemember{display:none!important}
+    #authSection #authSubmit{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;border-radius:14px;font-size:18px;font-weight:800;
+      background:linear-gradient(135deg,#1A2270 0%,#283593 55%,#3949AB 100%);box-shadow:0 12px 24px rgba(26,34,112,.35);border:0;color:#fff}
+    #authSection #authSubmit::before{content:"";width:22px;height:22px;background:${svgUri(LOGIN_IC, "#ffffff")} center/contain no-repeat}
+    #eaGoogle button{border-radius:14px!important;border:1.5px solid #E1E5F2!important;padding:13px!important}
+    #eaGoogle > p{display:none}
+    .ea-safe{display:flex;align-items:center;gap:12px;margin:16px 0 0;padding:12px 14px;border-radius:14px;background:#EEF0FA}
+    .ea-safe b{display:block;font-size:14px;color:#141C5E}
+    .ea-safe small{display:block;font-size:12.5px;color:#3A4560}
+    #authSection .secure-text{font-size:11.5px;color:#5A6482;margin:12px 0 0;text-align:center}
+    .ea-auth-foot{text-align:center;color:#C9CEF0;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
+    `;
+    document.head.appendChild(s);
+  }
+
+  function wrap(input, icon, eye) {
+    if (!input || input.parentElement.classList.contains("ea-field")) return;
+    const w = document.createElement("div");
+    w.className = "ea-field";
+    input.before(w);
+    w.innerHTML = ic(icon);
+    w.appendChild(input);
+    if (eye) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ea-eye";
+      b.setAttribute("aria-label", "Show password");
+      b.innerHTML = ic("eyeOff");
+      b.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        b.innerHTML = ic(show ? "eye" : "eyeOff");
+        b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      });
+      w.appendChild(b);
+    }
+  }
+
+  function build() {
+    const sec = $("authSection"), card = sec && sec.querySelector(".auth-card"), tabs = card && card.querySelector(".auth-tabs");
+    const email = $("emailInput"), pass = $("passwordInput"), submit = $("authSubmit");
+    if (!sec || !card || !tabs || !email || !pass || !submit || !$("eaForgot") || !$("eaRemember")) { setTimeout(build, 300); return; }
+    if (card.dataset.eaDesign) return;
+    card.dataset.eaDesign = "1";
+    style();
+
+    // page on/off
+    const sync = () => {
+      const on = !sec.classList.contains("hidden");
+      document.body.classList.toggle("ea-auth-on", on);
+      document.documentElement.classList.toggle("ea-auth-on", on);
+    };
+    new MutationObserver(sync).observe(sec, { attributes: true, attributeFilter: ["class"] });
+    sync();
+
+    // motto above the card
+    const motto = document.createElement("div");
+    motto.className = "ea-motto";
+    motto.innerHTML = "<b>Dream Big – It Will Come True</b><i></i>";
+    card.before(motto);
+
+    // cap + greeting
+    const cap = document.createElement("div");
+    cap.className = "ea-cap";
+    cap.innerHTML = '<svg width="96" height="62" viewBox="0 0 96 62" aria-hidden="true"><path d="M48 2 94 20 48 38 2 20z" fill="#1A2270"/><path d="M22 28v14c0 6 12 12 26 12s26-6 26-12V28L48 38z" fill="#283593"/><path d="M80 23v22" stroke="#C8102E" stroke-width="3" stroke-linecap="round"/><path d="M76 45h8l-2 12h-4z" fill="#C8102E"/></svg>';
+    const hello = document.createElement("div");
+    hello.className = "ea-hello";
+    const h2 = document.createElement("h2");
+    const hp = document.createElement("p");
+    hello.append(h2, hp);
+    tabs.before(cap, hello);
+
+    // fields with icons
+    wrap($("nameInput"), "user");
+    const course = $("courseInput");
+    if (course) wrap(course, "book");
+    else {
+      new MutationObserver(() => { const c = $("courseInput"); if (c) wrap(c, "book"); }).observe($("registerFields"), { childList: true });
+    }
+    wrap(email, "mail");
+    wrap(pass, "lock", true);
+    email.placeholder = "Email Address";
+    pass.placeholder = "Password";
+
+    // "Remember me" + "Forgot password?" on one row
+    const row = document.createElement("div");
+    row.className = "ea-row";
+    const lab = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    const oldBoxes = $("eaRemember").querySelectorAll("input[type=checkbox]");
+    cb.checked = oldBoxes[0] ? oldBoxes[0].checked : true;
+    lab.append(cb, document.createTextNode("Remember me"));
+    cb.addEventListener("change", () => {
+      oldBoxes.forEach(b => { if (b.checked !== cb.checked) { b.checked = cb.checked; b.dispatchEvent(new Event("change")); } });
+    });
+    const fg = document.createElement("button");
+    fg.type = "button";
+    fg.textContent = "Forgot Password?";
+    fg.addEventListener("click", () => { const l = $("eaForgot").querySelector("button"); if (l) l.click(); });
+    row.append(lab, fg);
+    submit.before(row);
+    const panel = $("eaForgotPanel");
+    if (panel) row.after(panel);
+
+    // trust badge + footer
+    const safe = document.createElement("div");
+    safe.className = "ea-safe";
+    safe.innerHTML = '<svg width="34" height="38" viewBox="0 0 24 26" aria-hidden="true"><path d="M12 1 22 5v7c0 6.5-4.3 11.3-10 13C6.3 23.3 2 18.5 2 12V5z" fill="#283593"/><path d="m7.5 13 3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const st = document.createElement("div");
+    st.innerHTML = "<b>Secure &amp; Trusted Platform</b><small>Your data is safe with us</small>";
+    safe.appendChild(st);
+    const note = card.querySelector(".secure-text");
+    (note || card.lastElementChild).before(safe);
+    const foot = document.createElement("div");
+    foot.className = "ea-auth-foot";
+    foot.textContent = "English Achievers  |  IELTS Platform";
+    card.after(foot);
+
+    // greeting follows Login / Register
+    const reg = $("registerFields");
+    const greet = () => {
+      const isReg = reg && !reg.classList.contains("hidden");
+      h2.textContent = isReg ? "Create Account" : "Welcome Back!";
+      hp.textContent = isReg ? "Start your IELTS journey with us" : "Sign in to continue your IELTS journey";
+      row.style.display = isReg ? "none" : "flex";
+      if (isReg && panel) panel.style.display = "none";
+    };
+    if (reg) new MutationObserver(greet).observe(reg, { attributes: true, attributeFilter: ["class"] });
+    greet();
+  }
+  build();
+})();
