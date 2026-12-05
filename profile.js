@@ -27,6 +27,7 @@ import "./tests-admin.js";
 import "./videos.js";
 import "./verify.js";
 import "./partner.js";
+import "./page-skin.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";

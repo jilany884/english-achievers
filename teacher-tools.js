@@ -420,7 +420,7 @@ async function renderManageAssignments() {
       <h2>Manage My Assignments</h2>
       <p style="${MUTED}">
         Edit, close or delete the assignments you created.
-        To create a new one, use "Create &amp; Manage Assignments".
+        To give a new one, open the "Create" tab.
       </p>
       <button id="tmRefresh" class="tool-item" type="button">
         ↻ Refresh Assignments

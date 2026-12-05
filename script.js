@@ -2919,9 +2919,9 @@ async function renderTeacherAssignments() {
   content.innerHTML = `
     <div style="padding:5px">
 
-      <h2>Create &amp; Manage Assignments</h2>
+      <h2>Create Assignment</h2>
       <p style="color:#888">
-        Create and manage assignments for your assigned batches only.
+        Give homework to your batches. To edit, close or delete one, open the "My assignments" tab.
       </p>
 
       <div id="taAssignedInfo"
@@ -2984,6 +2984,8 @@ async function renderTeacherAssignments() {
         </form>
       </div>
 
+      <!-- The list lives in the "My assignments" tab now -->
+      <div style="display:none">
       <h3>Assignments Created by Me</h3>
 
       <button id="taRefresh" class="tool-item">
@@ -2992,6 +2994,7 @@ async function renderTeacherAssignments() {
 
       <div id="taAssignmentList">
         Loading assignments...
+      </div>
       </div>
 
     </div>
