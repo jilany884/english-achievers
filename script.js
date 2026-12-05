@@ -309,21 +309,27 @@ $("authForm").addEventListener("submit", async event => {
           auth, email, password
         );
 
-        await setDoc(doc(db, "users", result.user.uid), {
+        // The account is finished only after the email is verified
+        // (verify.js). Until then the details wait in pendingSignups.
+        await setDoc(doc(db, "pendingSignups", result.user.uid), {
           name,
           email,
-          role: "student",
-          status: "pending",
-          batchId: null,
-          batchName: null,
           ieltsModule: course,
           createdAt: serverTimestamp()
         });
 
+        try {
+          const authLib = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
+          await authLib.sendEmailVerification(result.user, { url: location.origin + location.pathname });
+          try { localStorage.setItem("eaVerifySent_" + result.user.uid, String(Date.now())); } catch (e) { /* ignore */ }
+        } catch (mailError) {
+          console.warn("Verification email:", mailError);
+        }
+
         isCreatingAccount = false;
 
         message(
-          "Registration successful. Your account is awaiting admin approval.",
+          "Almost done! We sent a link to " + email + ". Open it to verify your email.",
           false
         );
 
@@ -587,6 +593,14 @@ async function loadDashboard(user) {
     const profile = await getDoc(doc(db, "users", user.uid));
 
     if (!profile.exists()) {
+      // Signed up but the email is not verified yet (see verify.js)
+      let signup = null;
+      try { signup = await getDoc(doc(db, "pendingSignups", user.uid)); } catch (e) { /* ignore */ }
+      if ((signup && signup.exists()) || !user.emailVerified) {
+        showSection("pendingSection");
+        if (window.eaShowVerify) window.eaShowVerify(user);
+        return;
+      }
       $("restrictedMessage").textContent =
         "User profile not found in Firestore.";
       showSection("restrictedSection");
