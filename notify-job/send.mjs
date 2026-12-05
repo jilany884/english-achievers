@@ -354,7 +354,7 @@ await step("push", async () => {
       const r = await admin.messaging().sendEachForMulticast({
         tokens: list_.map(t => t.token),
         data: { title: String(n.title || "English Achievers"), body: String(n.body || ""), page: String(n.page || "dashboard"), tag: n.id.slice(0, 60) },
-        webpush: { headers: { Urgency: n.kind === "class" ? "high" : "normal", TTL: n.kind === "class" ? "1800" : "86400" },
+        webpush: { headers: { Urgency: "high", TTL: n.kind === "class" ? "1800" : "86400" },   // "high" so sleeping Android phones show it at once
           fcmOptions: { link: SITE + "?go=" + encodeURIComponent(n.page || "dashboard") } }
       });
       r.responses.forEach((x, i) => {
