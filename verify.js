@@ -548,11 +548,11 @@ onAuthStateChanged(auth, async user => {
     s.id = "eaLoginCss";
     s.textContent = `
     html,body{overflow-x:hidden}
-    html.ea-auth-on,body.ea-auth-on{background:#1A2270!important}
+    html.ea-auth-on,body.ea-auth-on{background:#A30D25!important}
     body.ea-auth-on{background:
       ${SKYLINE} bottom center/auto 170px repeat-x,
-      radial-gradient(90% 60% at 100% 0%,#3949AB 0%,rgba(57,73,171,0) 60%),
-      linear-gradient(165deg,#141C5E 0%,#1A2270 45%,#283593 100%)!important;min-height:100vh}
+      radial-gradient(90% 60% at 100% 0%,#E0314B 0%,rgba(224,49,75,0) 60%),
+      linear-gradient(165deg,#7E0A1D 0%,#A30D25 40%,#C8102E 100%)!important;min-height:100vh}
     body.ea-auth-on main,body.ea-auth-on .container{background:transparent!important}
     body.ea-auth-on > header, body.ea-auth-on .app-header, body.ea-auth-on #bottomNav{display:none!important}
     body.ea-auth-on footer{display:none!important}
@@ -561,8 +561,11 @@ onAuthStateChanged(auth, async user => {
     .ea-motto{text-align:center;margin:6px 0 18px;overflow:hidden;padding:6px 4px}
     .ea-motto b{display:inline-block;font-family:'Dancing Script',cursive;font-size:clamp(24px,7vw,34px);white-space:normal;max-width:100%;color:#fff;transform:rotate(-4deg);font-weight:700;line-height:1.1}
     .ea-motto i{display:block;width:210px;height:10px;margin:2px auto 0;border-radius:50%;
-      border-top:3px solid #E0314B;transform:rotate(-4deg)}
-    #authSection .auth-card{border-radius:26px;padding:26px 22px 22px;box-shadow:0 24px 60px rgba(8,12,50,.45);position:relative}
+      border-top:3px solid rgba(255,255,255,.85);transform:rotate(-4deg)}
+    #authSection .auth-card{border-radius:26px;padding:26px 22px 22px;box-shadow:0 24px 60px rgba(60,4,14,.45);position:relative}
+    .ea-logo{background:#fff;border:1.5px solid #E5E8F2;border-radius:16px;padding:12px 16px;margin:0 0 10px;
+      box-shadow:0 8px 22px rgba(26,34,112,.10);width:100%;max-width:300px;box-sizing:border-box}
+    .ea-logo img{display:block;width:100%;height:auto}
     .ea-cap{display:flex;justify-content:center;margin:-2px 0 6px}
     .ea-hello{text-align:center;margin:0 0 18px}
     .ea-hello h2{margin:0;font-size:28px;font-weight:800;color:#141C5E!important;letter-spacing:-.3px}
@@ -595,7 +598,7 @@ onAuthStateChanged(auth, async user => {
     .ea-safe b{display:block;font-size:14px;color:#141C5E}
     .ea-safe small{display:block;font-size:12.5px;color:#3A4560}
     #authSection .secure-text{font-size:11.5px;color:#5A6482;margin:12px 0 0;text-align:center}
-    .ea-auth-foot{text-align:center;color:#C9CEF0;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
+    .ea-auth-foot{text-align:center;color:#FFD5DB;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
     `;
     document.head.appendChild(s);
   }
@@ -649,7 +652,7 @@ onAuthStateChanged(auth, async user => {
     // cap + greeting
     const cap = document.createElement("div");
     cap.className = "ea-cap";
-    cap.innerHTML = '<svg width="96" height="62" viewBox="0 0 96 62" aria-hidden="true"><path d="M48 2 94 20 48 38 2 20z" fill="#1A2270"/><path d="M22 28v14c0 6 12 12 26 12s26-6 26-12V28L48 38z" fill="#283593"/><path d="M80 23v22" stroke="#C8102E" stroke-width="3" stroke-linecap="round"/><path d="M76 45h8l-2 12h-4z" fill="#C8102E"/></svg>';
+    cap.innerHTML = '<div class="ea-logo"><img src="icons/logo-full.png" alt="English Achievers – An IELTS Coaching Centre"></div>';
     const hello = document.createElement("div");
     hello.className = "ea-hello";
     const h2 = document.createElement("h2");

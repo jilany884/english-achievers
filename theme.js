@@ -477,3 +477,41 @@ export const PALETTE = {
   }
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();
+
+// =====================================================
+// HEADER LOGO – the full "English Achievers – An IELTS
+// Coaching Centre" logo on every home page (student,
+// teacher, admin). The A✓ mark stays only as the app icon.
+// =====================================================
+(function headerLogo() {
+  function build() {
+    const brand = document.querySelector(".topbar .brand");
+    if (!brand) { setTimeout(build, 300); return; }
+    if (brand.dataset.eaLogo) return;
+    brand.dataset.eaLogo = "1";
+    if (!document.getElementById("eaHeadLogoCss")) {
+      const s = document.createElement("style");
+      s.id = "eaHeadLogoCss";
+      s.textContent = `
+      .topbar .brand{display:flex;align-items:center;gap:10px;min-width:0}
+      .topbar .brand-icon{display:none!important}
+      .ea-head-logo{background:#fff;border-radius:12px;padding:5px 10px;height:52px;display:flex;align-items:center;flex:none;
+        box-shadow:0 4px 12px rgba(0,0,0,.18)}
+      .ea-head-logo img{height:42px;width:auto;display:block}
+      .topbar .brand h2{font-size:0!important;line-height:0;margin:0}
+      .topbar .brand small{display:none!important}
+      #eaBetaBadge{margin-left:0!important;background:#C8102E!important;color:#fff!important;font-size:11px!important;line-height:1.6}
+      @media (max-width:380px){.ea-head-logo{height:46px;padding:4px 8px}.ea-head-logo img{height:37px}}
+      `;
+      document.head.appendChild(s);
+    }
+    const box = document.createElement("div");
+    box.className = "ea-head-logo";
+    const img = document.createElement("img");
+    img.src = "icons/logo-full.png";
+    img.alt = "English Achievers – An IELTS Coaching Centre";
+    box.appendChild(img);
+    brand.prepend(box);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
+})();
