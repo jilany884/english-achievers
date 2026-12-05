@@ -470,12 +470,16 @@ function draw() {
     const tx = add(r, "div", null, "ad-rt");
     add(tx, "b", u.name || u.email || "Student");
     add(tx, "small", ({ academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" }[u.ieltsModule] || "Course not chosen") + " · " + ago(ms(u.createdAt)));
+    const ev = add(tx, "small", u.emailVerified ? "✓ Email verified" : "✗ Email not verified yet");
+    ev.style.cssText = "font-weight:700;color:" + (u.emailVerified ? "#17724B" : "#C8102E");
     const ok = add(r, "button", "Approve", "ad-btn");
     ok.type = "button"; ok.style.background = "#E5F4EC"; ok.style.color = "#17724B";
     const no = add(r, "button", "Reject", "ad-btn");
     no.type = "button"; no.style.background = "#FDE8EB"; no.style.color = "#C8102E";
     const set = async (status, btn) => {
       if (status === "rejected" && !confirm("Reject " + (u.name || "this student") + "?")) return;
+      if (status === "active" && !u.emailVerified &&
+        !confirm((u.name || "This student") + " has not verified the email yet (" + (u.email || "") + ").\nApprove anyway?")) return;
       btn.disabled = true;
       btn.textContent = "…";
       try {

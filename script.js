@@ -620,7 +620,8 @@ async function loadDashboard(user) {
       // Signed up but the email is not verified yet (see verify.js)
       let signup = null;
       try { signup = await getDoc(doc(db, "pendingSignups", user.uid)); } catch (e) { /* ignore */ }
-      if ((signup && signup.exists()) || !user.emailVerified) {
+      if ((signup && signup.exists()) || !user.emailVerified ||
+          (user.providerData || []).some(p => p && p.providerId === "google.com")) {
         showSection("pendingSection");
         if (window.eaShowVerify) window.eaShowVerify(user);
         return;

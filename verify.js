@@ -95,9 +95,44 @@ async function showVerify(user) {
     sec.prepend(card);
   }
   card.style.cssText = "background:#FFF3DD;border:1px solid #E8B64C;border-radius:16px;padding:16px;margin:0 0 18px;text-align:left;color:#10173A";
+
+  // Email already verified (e.g. "Continue with Google") – only name & course are needed
+  if (user.emailVerified && !info) {
+    hidePendingText(sec, true);
+    card.style.background = "#ECEEFB";
+    card.style.borderColor = "#D4D9F5";
+    card.innerHTML = "";
+    add(card, "div", "👋 Welcome! One last step", "font-weight:800;font-size:17px;margin-bottom:6px");
+    add(card, "p", "Your email " + (user.email || "") + " is confirmed. Tell us your name and course.", TXT);
+    const nm = add(card, "input", null, "width:100%;padding:11px;border:1px solid #D9DDEA;border-radius:10px;font-size:15px;margin:6px 0 8px;box-sizing:border-box");
+    nm.placeholder = "Full name";
+    nm.value = user.displayName || "";
+    const cs = add(card, "select", null, "width:100%;padding:11px;border:1px solid #D9DDEA;border-radius:10px;font-size:15px;box-sizing:border-box;background:#fff");
+    add(cs, "option", "Select your course").value = "";
+    Object.entries(COURSES).forEach(([k, t]) => { add(cs, "option", t).value = k; });
+    const m = add(card, "p", "", "margin:8px 0 0;font-size:13px;font-weight:700;text-align:left");
+    const go = add(card, "button", "Finish registration", BTN + "background:#283593;color:#fff");
+    go.type = "button";
+    go.addEventListener("click", async () => {
+      m.style.color = "#C8102E";
+      if (nm.value.trim().length < 2) { m.textContent = "Please type your full name."; return; }
+      if (!COURSES[cs.value]) { m.textContent = "Please select your course."; return; }
+      go.disabled = true;
+      go.textContent = "Saving…";
+      try {
+        await finish(user, { name: nm.value.trim().slice(0, 60), ieltsModule: cs.value, email: user.email });
+        location.reload();
+      } catch (e) { m.textContent = "Could not save: " + e.message; go.disabled = false; go.textContent = "Finish registration"; }
+    });
+    const out = add(card, "button", "Use another account", BTN + "background:none;color:#5A6482;text-decoration:underline;font-weight:600;font-size:13px");
+    out.type = "button";
+    out.addEventListener("click", () => { const l = $("logoutBtn"); if (l) l.click(); });
+    return;
+  }
   hidePendingText(sec, true);
   card.innerHTML = "";
   add(card, "div", "📧 Verify your email to finish registration", "font-weight:800;font-size:17px;margin-bottom:8px");
+  add(card, "p", "This page continues by itself when you come back after tapping the link.", "margin:0 0 6px;font-size:12.5px;color:#17724B;font-weight:700;text-align:left");
   const p = add(card, "p", "", TXT);
   p.append("We sent a link to ");
   add(p, "b", user.email || "your email");
@@ -163,6 +198,47 @@ async function showVerify(user) {
     }
   });
 
+  // a quick button to the student's email website
+  const MAIL = [
+    [/@(gmail|googlemail)\.com$/i, "Gmail", "https://mail.google.com/mail/u/0/#search/firebaseapp"],
+    [/@(outlook|hotmail|live|msn)\.[a-z.]+$/i, "Outlook", "https://outlook.live.com/mail/"],
+    [/@(yahoo|ymail)\.[a-z.]+$/i, "Yahoo Mail", "https://mail.yahoo.com/"],
+    [/@(icloud|me|mac)\.com$/i, "iCloud Mail", "https://www.icloud.com/mail"],
+    [/@(proton|protonmail)\.[a-z.]+$/i, "Proton Mail", "https://mail.proton.me/"]
+  ].find(([re]) => re.test(user.email || ""));
+  if (MAIL) {
+    const gm = add(card, "a", "📬 Open " + MAIL[1], BTN + "display:block;text-align:center;text-decoration:none;background:#E5F4EC;color:#17724B;box-sizing:border-box");
+    gm.href = MAIL[2];
+    gm.target = "_blank";
+    gm.rel = "noopener";
+  } else {
+    add(card, "p", "Open the email app or website you use for " + (user.email || "this email") + ".",
+      "margin:8px 0 0;font-size:12.5px;color:#5A6482;text-align:left");
+  }
+
+  // check by itself when the student comes back from the email
+  let finishing = false;
+  async function autoCheck() {
+    if (finishing || !card.isConnected) return;
+    try {
+      await user.reload();
+      const u = auth.currentUser;
+      if (!u || !u.emailVerified) return;
+      finishing = true;
+      const details = info || (nameIn && nameIn.value.trim().length >= 2 && COURSES[courseIn.value]
+        ? { name: nameIn.value.trim(), ieltsModule: courseIn.value, email: u.email } : null);
+      if (!details) { finishing = false; msg.style.color = "#17724B"; msg.textContent = "✓ Email verified! Fill in your name and course, then press “I have verified”."; return; }
+      msg.style.color = "#17724B";
+      msg.textContent = "✓ Email verified! Creating your account…";
+      await finish(u, details);
+      setTimeout(() => location.reload(), 800);
+    } catch (e) { finishing = false; }
+  }
+  const onBack = () => { if (document.visibilityState === "visible") autoCheck(); };
+  document.addEventListener("visibilitychange", onBack);
+  window.addEventListener("focus", autoCheck);
+  const timer = setInterval(() => { if (!card.isConnected) { clearInterval(timer); return; } autoCheck(); }, 6000);
+
   const again = add(card, "button", "Send the email again", BTN + "background:#fff;color:#283593;border:1px solid #D4D9F5");
   again.type = "button";
   again.addEventListener("click", async () => {
@@ -209,7 +285,7 @@ onAuthStateChanged(auth, async user => {
     if (!snap.exists()) {
       // signed up, not verified yet → the verification screen
       const ps = await getDoc(doc(db, "pendingSignups", user.uid)).catch(() => null);
-      if ((ps && ps.exists()) || !user.emailVerified) {
+      if ((ps && ps.exists()) || !user.emailVerified || (user.providerData || []).some(x => x && x.providerId === "google.com")) {
         ["authSection", "restrictedSection", "dashboardSection", "contentSection"].forEach(id => { const el = $(id); if (el) el.classList.add("hidden"); });
         if (sec) sec.classList.remove("hidden");
         showVerify(user);
@@ -378,6 +454,66 @@ onAuthStateChanged(auth, async user => {
     const sync = () => { box.style.display = reg && !reg.classList.contains("hidden") ? "none" : "flex"; };
     if (reg) new MutationObserver(sync).observe(reg, { attributes: true, attributeFilter: ["class"] });
     sync();
+  }
+  build();
+})();
+
+
+// =====================================================
+// CONTINUE WITH GOOGLE – one tap, no password, no email check
+// (Firebase Console → Authentication → Sign-in method → Google: Enable)
+// =====================================================
+(function googleButton() {
+  const G_ICON = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+  function build() {
+    const form = $("authForm"), msgEl = $("authMessage");
+    if (!form || !msgEl) { setTimeout(build, 500); return; }
+    if ($("eaGoogle")) return;
+    const wrap = document.createElement("div");
+    wrap.id = "eaGoogle";
+    wrap.style.cssText = "margin:4px 0 6px";
+    const or = add(wrap, "div", null, "display:flex;align-items:center;gap:10px;margin:6px 0 12px;color:#8A92AD;font-size:12px;font-weight:700");
+    add(or, "span", null, "flex:1;height:1px;background:#E5E8F2");
+    add(or, "span", "OR");
+    add(or, "span", null, "flex:1;height:1px;background:#E5E8F2");
+    const b = add(wrap, "button", null,
+      "width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:13px;border:1px solid #D9DDEA;border-radius:12px;background:#fff;color:#10173A;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit");
+    b.type = "button";
+    b.innerHTML = G_ICON;
+    add(b, "span", "Continue with Google");
+    add(wrap, "p", "Have a Gmail / Google account? One tap – no password, no email check. Other emails: use the form above.", "margin:6px 0 0;font-size:11.5px;color:#5A6482;text-align:center");
+    msgEl.before(wrap);
+
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      msgEl.textContent = "Opening Google…";
+      try {
+        const L = await authLib();
+        const provider = new L.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        try {
+          await L.signInWithPopup(auth, provider);
+        } catch (e) {
+          const code = (e && e.code) || "";
+          if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(code)) {
+            await L.signInWithRedirect(auth, provider);
+            return;
+          }
+          throw e;
+        }
+        msgEl.textContent = "✓ Signed in with Google. Opening…";
+        // the app continues by itself: existing users → dashboard,
+        // new users → "One last step" (name + course)
+      } catch (e) {
+        const code = (e && e.code) || "";
+        msgEl.textContent = /popup-closed|cancelled-popup/.test(code) ? ""
+          : /operation-not-allowed/.test(code) ? "Google sign-in is not switched on yet. Please use email and password."
+          : /account-exists-with-different-credential/.test(code) ? "This email already has an account. Please log in with email and password."
+          : /unauthorized-domain/.test(code) ? "This website is not allowed for Google sign-in yet (Admin: add it in Firebase Authorized domains)."
+          : "Google sign-in failed: " + (e.message || code);
+      }
+      b.disabled = false;
+    });
   }
   build();
 })();

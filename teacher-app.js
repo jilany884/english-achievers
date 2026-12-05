@@ -1153,9 +1153,11 @@ async function openBatch(id, msg) {
     const tx = add(r, "div", null, "tp-rt");
     add(tx, "b", s.name || "Student");
     add(tx, "small", (s.email || "") + (COURSE[s.ieltsModule] ? " · " + COURSE[s.ieltsModule] : ""));
-    if (s.status === "pending") {
-      const p = add(r, "span", "Pending", "tp-pill");
-      p.style.background = "#FFF3DD"; p.style.color = "#9A6200";
+    if (s.status !== "active") {
+      // only the Admin can approve; a teacher adds a student after approval
+      const p = add(r, "span", "Waiting for Admin approval", "tp-pill");
+      p.style.background = "#FFF3DD"; p.style.color = "#9A6200"; p.style.whiteSpace = "normal"; p.style.maxWidth = "110px"; p.style.textAlign = "center";
+      return;
     }
     const go = add(r, "button", "Add", "tp-btn");
     go.type = "button";
