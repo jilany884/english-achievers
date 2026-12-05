@@ -908,6 +908,10 @@ function teacherStyle() {
     padding:10px 16px 96px;box-sizing:border-box;box-shadow:0 -12px 40px rgba(17,26,48,.18);animation:eaUp .22s ease-out}
   .ea-tsheet .ea-grab{width:42px;height:5px;border-radius:3px;background:#D7DCE6;margin:0 auto 12px}
   .ea-tsheet .tool-item{margin:8px 0;background:#F6F8FC;border:0}
+  .tp-tabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:4px;background:#ECEEFB;border-radius:14px;scrollbar-width:none}
+  .tp-tabs::-webkit-scrollbar{display:none}
+  .tp-tabs button{flex:none;border:0;background:none;color:#283593;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
+  .tp-tabs button.on{background:#283593;color:#fff;box-shadow:0 4px 12px rgba(26,34,112,.2)}
   @keyframes eaUp{from{transform:translateY(100%)}to{transform:none}}
   @keyframes eaFade{from{background:rgba(17,26,48,0)}to{background:rgba(17,26,48,.12)}}
   `;
@@ -1045,24 +1049,79 @@ function drawTeacherHero(dash) {
   });
 }
 
-// The round icons ARE the menu: each one opens its group of tools
+// The round icons ARE the menu. Batches and the score queue live in the bottom bar,
+// so the round icons go straight to the pages that are not there.
+const T_TABS = [
+  [["teacherSubmissions", "All submissions"], ["teacherWriting", "Writing"], ["teacherSpeaking", "Speaking"],
+   ["teacherMock", "Mock tests"], ["teacherListening", "Listening"], ["teacherReading", "Reading"]],
+  [["teacherAssignments", "Create"], ["teacherManage", "My assignments"], ["manageMaterials", "Vocabulary & Grammar"]]
+];
+function firstPage(ids) {
+  const list = teacherList();
+  return ids.find(p => list && list.querySelector('[data-page="' + p + '"]')) || null;
+}
 function drawQuick(dash, before, groups, all) {
   const box = section(dash, "ux-quick", before);
-  box.style.gridTemplateColumns = "repeat(" + Math.min(5, all.length) + ",1fr)";
+  const items = [];
+  const go = (label, ic, page, badge) => { if (page) items.push({ label, ic, run: () => openPage(page), badge }); };
   const toScore = tData ? tData.writing + tData.speaking + tData.mockWriting : 0;
-  const LABEL = { students: "Students", score: "Score", teach: "Homework", notices: "Notice", more: "More" };
-  all.forEach(g => {
-    if (!(groups[g.id] || []).length) return;
+  go("Progress", "chart", firstPage(["teacherProgress"]));
+  go("Results", "bars", firstPage(T_TABS[0].map(x => x[0])), toScore);
+  go("Homework", "clipboard", firstPage(T_TABS[1].map(x => x[0])));
+  go("Notice", "megaphone", firstPage(["teacherNotices"]));
+  const more = groups.more || [];
+  if (more.length === 1) {
+    const pg = more[0].dataset.page;
+    go(pg === "videoLessons" ? "Videos" : (more[0].textContent.replace(/[›]/g, "").trim().split(" ").slice(-1)[0] || "More"),
+      pg === "videoLessons" ? "video" : "plus", pg);
+  } else if (more.length > 1) {
+    const g = all.find(x => x.id === "more");
+    items.push({ label: "More", ic: "plus", run: () => openGroup(g) });
+  }
+  box.style.gridTemplateColumns = "repeat(" + Math.min(5, items.length) + ",1fr)";
+  items.forEach(it => {
     const b = add(box, "button", "");
     b.type = "button";
     b.className = "ux-q";
     const i = add(b, "i", "");
-    i.innerHTML = icon(G_ICON[g.id] || "plus", 24);
-    if (g.id === "score" && toScore) add(i, "em", String(toScore));
-    add(b, "span", LABEL[g.id] || g.title);
-    b.addEventListener("click", () => openGroup(g));
+    i.innerHTML = icon(it.ic, 24);
+    if (it.badge) add(i, "em", String(it.badge));
+    add(b, "span", it.label);
+    b.addEventListener("click", it.run);
   });
 }
+
+// Tabs on top of the Results and Homework pages
+function tpTabs(page) {
+  const pc = $("pageContent");
+  let bar = $("tpTabs");
+  const set = teacher && page ? T_TABS.find(t => t.some(([p]) => p === page)) : null;
+  const list = set ? set.filter(([p]) => firstPage([p])) : [];
+  if (list.length < 2 || !pc) { if (bar) bar.style.display = "none"; return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "tpTabs"; bar.className = "tp-tabs"; }
+  if (bar.nextElementSibling !== pc) pc.before(bar);
+  bar.style.display = "";
+  bar.innerHTML = "";
+  list.forEach(([p, label]) => {
+    const b = add(bar, "button", label);
+    b.type = "button";
+    b.dataset.page = p;
+    if (p === page) b.className = "on";
+  });
+  const on = bar.querySelector(".on");
+  if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+}
+// Leaving a page: any tap on the dashboard, the bottom bar or Back hides the tabs
+window.addEventListener("pointerdown", e => {
+  if (!teacher) return;
+  if (e.target.closest("#teacherDashboard, #bottomNav, #backBtn")) tpTabs(null);
+}, true);
+window.addEventListener("click", e => {
+  if (!teacher) return;
+  const b = e.target.closest("[data-page]");
+  if (b) { const page = b.dataset.page; setTimeout(() => tpTabs(page), 0); }
+  else if (e.target.closest("#backBtn")) tpTabs(null);
+}, true);
 
 function drawActivity(two) {
   const box = add(two, "div", "");
