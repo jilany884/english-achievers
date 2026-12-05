@@ -1,0 +1,9 @@
+{
+  "name": "english-achievers-notify",
+  "private": true,
+  "type": "module",
+  "description": "Sends English Achievers notifications (run by GitHub Actions)",
+  "dependencies": {
+    "firebase-admin": "12.7.0"
+  }
+}
