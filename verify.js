@@ -31,9 +31,17 @@ function add(parent, tag, text, css) {
 const BTN = "border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;width:100%;margin-top:8px;";
 const TXT = "margin:0 0 6px;font-size:14px;line-height:1.55;color:#10173A;text-align:left";
 
+// If the website is not in Firebase "Authorized domains", sending with a
+// return link fails – then send a plain link instead.
+const LINK_ERR = /unauthorized-continue-uri|invalid-continue-uri|missing-continue-uri|unauthorized-domain/;
 async function sendLink(user) {
   const L = await authLib();
-  await L.sendEmailVerification(user, { url: location.origin + location.pathname });
+  try {
+    await L.sendEmailVerification(user, { url: location.origin + location.pathname });
+  } catch (e) {
+    if (!LINK_ERR.test((e && e.code) || "")) throw e;
+    await L.sendEmailVerification(user);
+  }
   try { localStorage.setItem("eaVerifySent_" + user.uid, String(Date.now())); } catch (e) { /* ignore */ }
 }
 function sentAgo(uid) {
@@ -109,6 +117,18 @@ async function showVerify(user) {
   }
 
   const msg = add(card, "p", "", "margin:8px 0 0;font-size:13px;font-weight:700;text-align:left");
+  // make sure a link was really sent (and show the reason if not)
+  if (sentAgo(user.uid) > 10 * 60000) {
+    msg.style.color = "#5A6482";
+    msg.textContent = "Sending the email…";
+    sendLink(user).then(() => {
+      msg.style.color = "#17724B";
+      msg.textContent = "✓ Email sent to " + user.email + ".";
+    }).catch(e => {
+      msg.style.color = "#C8102E";
+      msg.textContent = "Email not sent: " + ((e && e.code) || e.message) + ". Tap “Send the email again” in a minute.";
+    });
+  }
   const done = add(card, "button", "✓ I have verified", BTN + "background:#283593;color:#fff");
   done.type = "button";
   done.addEventListener("click", async () => {
@@ -249,7 +269,12 @@ onAuthStateChanged(auth, async user => {
       send.textContent = "Sending…";
       try {
         const L = await authLib();
-        await L.sendPasswordResetEmail(auth, email, { url: location.origin + location.pathname });
+        try {
+          await L.sendPasswordResetEmail(auth, email, { url: location.origin + location.pathname });
+        } catch (e) {
+          if (!LINK_ERR.test((e && e.code) || "")) throw e;
+          await L.sendPasswordResetEmail(auth, email);
+        }
         try { sessionStorage.setItem("eaResetAt", String(Date.now())); } catch (e) { /* ignore */ }
         msg.style.color = "#17724B";
         msg.textContent = "✓ If an account uses " + email + ", a reset link is on its way. Check your inbox and Spam. " +

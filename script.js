@@ -339,7 +339,12 @@ $("authForm").addEventListener("submit", async event => {
 
         try {
           const authLib = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
-          await authLib.sendEmailVerification(result.user, { url: location.origin + location.pathname });
+          try {
+            await authLib.sendEmailVerification(result.user, { url: location.origin + location.pathname });
+          } catch (linkError) {
+            // website not in Firebase "Authorized domains" → send a plain link
+            await authLib.sendEmailVerification(result.user);
+          }
           try { localStorage.setItem("eaVerifySent_" + result.user.uid, String(Date.now())); } catch (e) { /* ignore */ }
         } catch (mailError) {
           console.warn("Verification email:", mailError);
