@@ -1201,7 +1201,7 @@ $("restrictedLogout").addEventListener("click", logout);
 
 async function setStatus(uid, status) {
   try {
-    await updateDoc(doc(db, "users", uid), { status });
+    await updateDoc(doc(db, "users", uid), { status, statusChangedAt: serverTimestamp() });   // the notification sender uses the time
     await renderAdminStudents();
   } catch (error) {
     alert("Error: " + error.message);

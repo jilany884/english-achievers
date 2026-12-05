@@ -27,3 +27,34 @@ self.addEventListener("fetch", event => {
     }))
   );
 });
+
+// ===== Phone notifications (sent by the GitHub job through Firebase) =====
+self.addEventListener("push", event => {
+  let p = {};
+  try { p = event.data ? event.data.json() : {}; } catch (e) { p = { data: { title: "English Achievers", body: event.data ? event.data.text() : "" } }; }
+  const d = p.data || p.notification || p;
+  const title = d.title || "English Achievers";
+  event.waitUntil(self.registration.showNotification(title, {
+    body: d.body || "",
+    icon: "icons/icon-192.png",
+    badge: "icons/icon-192.png",
+    tag: d.tag || undefined,
+    data: { page: d.page || "dashboard" }
+  }));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const page = (event.notification.data && event.notification.data.page) || "dashboard";
+  const url = new URL("./?go=" + encodeURIComponent(page), self.registration.scope).href;
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of all) {
+      if (c.url.startsWith(self.registration.scope)) {
+        c.postMessage({ eaGo: page });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});

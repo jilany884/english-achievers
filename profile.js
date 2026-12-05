@@ -28,6 +28,8 @@ import "./videos.js";
 import "./verify.js";
 import "./partner.js";
 import "./page-skin.js";
+import "./report-card.js";
+import "./notify.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -210,6 +212,8 @@ async function progressOf(uid, course, batchId) {
   out.mocks.sort((a, b) => b.t - a.t);
   return out;
 }
+
+window.eaProgressOf = (uid, crs, batchId) => progressOf(uid, crs, batchId);   // for report-card.js
 
 function latest(list) { return list && list.length ? list[list.length - 1].band : null; }
 function best(list) { return list && list.length ? Math.max(...list.map(x => x.band)) : null; }
@@ -496,6 +500,10 @@ function drawProfile(wrap) {
     removeBtn.type = "button";
   }
   const photoMsg = add(wrap, "p", "", "font-size:12px;margin:6px 0 0");
+  const rep = add(wrap, "button", "📄 My report card", "display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:10px 0 0;padding:13px;border:0;border-radius:14px;" +
+    "background:linear-gradient(135deg,#C8102E,#A30D25);color:#fff;font-weight:800;font-size:15px;box-shadow:0 8px 18px rgba(200,16,46,.25)");
+  rep.type = "button";
+  rep.addEventListener("click", () => window.eaOpenReport && window.eaOpenReport(me, { role: "student" }));
   pic.addEventListener("click", () => file.click());
   change.addEventListener("click", () => file.click());
   file.addEventListener("change", async () => {
@@ -1731,6 +1739,11 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
   add(info, "p", st.email || "", "margin:0 0 4px;font-size:12px;color:#C9CEF0;word-break:break-all");
   add(info, "span", st.status === "active" ? "Active student" : (st.status || "pending"),
     "display:inline-block;margin-top:4px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.16);font-size:11px;font-weight:bold");
+
+  const rep = add(wrap, "button", "📄 Report card", "display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:10px 0 0;padding:13px;border:0;border-radius:14px;" +
+    "background:linear-gradient(135deg,#C8102E,#A30D25);color:#fff;font-weight:800;font-size:15px;box-shadow:0 8px 18px rgba(200,16,46,.25);margin:12px 0 0");
+  rep.type = "button";
+  rep.addEventListener("click", () => window.eaOpenReport && window.eaOpenReport(st, { role: viewer && viewer.role === "teacher" ? "teacher" : "admin" }));
 
   // ---------- contact
   const ct = add(wrap, "div", "", CARD);
