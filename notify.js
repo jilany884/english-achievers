@@ -56,6 +56,12 @@ const KIND_IC = { homework: "📋", due: "⏰", class: "🎥", cancel: "❌", fe
 const CSS = `
 .nt-bell{position:relative;flex:none;margin-left:auto;margin-right:8px;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
   background:rgba(255,255,255,.1);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+@media (max-width:440px){
+  .nt-bell{width:40px;height:40px;margin-right:6px}
+  .topbar #logoutBtn.nt-small{font-size:0!important;width:40px;height:40px;min-width:0!important;padding:0!important;margin:0!important;display:flex!important;align-items:center;justify-content:center;align-self:center;line-height:0!important}
+  .topbar #logoutBtn.nt-small .nt-out{display:block}
+}
+.topbar #logoutBtn .nt-out{display:none;line-height:0}
 .nt-bell em{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#C8102E;color:#fff;
   font-size:11px;font-style:normal;font-weight:800;line-height:20px;text-align:center;box-sizing:border-box;border:2px solid #1A2270}
 .nt-shade{position:fixed;inset:0;z-index:9400;background:rgba(16,23,58,.35);display:flex;justify-content:flex-end}
@@ -113,6 +119,16 @@ function bell() {
     b.innerHTML = BELL;
     out.before(b);
     b.addEventListener("click", openPanel);
+    // small phones: Logout becomes an icon, so the logo, BETA, bell and Logout fit in one row
+    if (!out.querySelector(".nt-out")) {
+      const ic = document.createElement("span");
+      ic.className = "nt-out";
+      ic.setAttribute("aria-hidden", "true");
+      ic.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>';
+      out.appendChild(ic);
+      out.classList.add("nt-small");
+      out.setAttribute("aria-label", "Logout");
+    }
   }
   return b;
 }

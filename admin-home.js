@@ -532,12 +532,7 @@ function draw() {
   add(tt, "h1", "Admin Dashboard");
   add(tt, "p", "Management · Monitoring · Analytics");
   const me = add(top, "div", null, "ad-me");
-  const bell = add(me, "button", null, "ad-bell");
-  bell.type = "button";
-  bell.setAttribute("aria-label", "Students waiting for approval");
-  bell.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
-  if (pending.length) add(bell, "em", String(pending.length));
-  bell.addEventListener("click", () => open("adminStudents"));
+  // (the bell is now in the header for everyone – notify.js; waiting students show on the Students button)
   const av = add(me, "div", admin.photo ? "" : (admin.name || "A").split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase(), "ad-me-av");
   if (admin.photo) av.style.backgroundImage = "url(" + admin.photo + ")";
 
