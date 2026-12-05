@@ -208,7 +208,7 @@ function style() {
 // =====================================
 
 const MENU = [
-  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminBatches", "adminMock", "adminListening",
+  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminMock", "adminListening",
     "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "adminNotices"]],
   ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminActivities", "adminStudentActivities", "adminEnrollmentHistory",
     "adminAccountHistory", "adminAuditLogs", "adminBugs"]],
@@ -283,7 +283,7 @@ function buildSide() {
     const b = add(nav, "button");
     b.type = "button";
     b.dataset.page = page;             // opens through its own module
-    b.innerHTML = iconFor(page, 20);
+    b.innerHTML = page === "adminTeacherProfiles" ? icon("teacher", 20) : iconFor(page, 20);
     add(b, "span", pages[page]);
   };
   MENU.forEach(([title, list]) => {
@@ -614,7 +614,7 @@ function draw() {
     activeTeachers.forEach(x => {
       const ids = batchIds(x);
       const scored = [...D.attempts, ...D.subs].filter(a => a.reviewedBy === x.id && ms(a.reviewedAt || a.submittedAt) >= from);
-      const mockScored = D.mocks.filter(r => (r.writingBy === x.id || r.speakingBy === x.id) && ms(r.scoredAt || r.updatedAt) >= from).length;
+      const mockScored = D.mocks.filter(r => ([x.id, x.name].includes(r.writingBy) || [x.id, x.name].includes(r.speakingBy)) && ms(r.scoredAt || r.updatedAt) >= from).length;
       const times = scored.map(a => (ms(a.reviewedAt) - ms(a.submittedAt)) / DAY).filter(d => d >= 0 && isFinite(d) && d < 365);
       const fb = avg(times);
       const hw = D.assigns.filter(a => a.teacherId === x.id && ms(a.createdAt) >= from).length;

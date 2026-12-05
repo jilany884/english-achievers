@@ -21,6 +21,7 @@ import {
 import { icon, iconFor } from "./theme.js";
 import "./admin-home.js";
 import "./teacher-app.js";
+import "./student-feedback.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -1597,7 +1598,13 @@ async function openStudentList(filterText = "") {
   draw();
 }
 
-async function openStudentView(st, batches, backFilter) {
+// Also used by My Batches (teacher-app.js) with its own Back button
+window.eaOpenStudentView = async (st, batches, onBack, backText) => {
+  if (!viewer) await loadViewer();
+  return openStudentView(st, batches, "", onBack, backText);
+};
+
+async function openStudentView(st, batches, backFilter, onBack, backText) {
   showContent();
   const content = $("pageContent");
   content.innerHTML = "";
@@ -1606,8 +1613,8 @@ async function openStudentView(st, batches, backFilter) {
   const back = add(wrap, "button", "", "display:inline-flex;align-items:center;gap:4px;border:0;background:#ECEEFB;color:#283593;" +
     "padding:9px 14px 9px 10px;border-radius:20px;font-weight:bold;font-size:13px;margin-bottom:12px");
   back.type = "button";
-  back.innerHTML = '<span style="display:inline-block;transform:rotate(180deg);line-height:0">' + icon("arrow", 16, 2.5) + "</span> All students";
-  back.addEventListener("click", () => openStudentList(backFilter || ""));
+  back.innerHTML = '<span style="display:inline-block;transform:rotate(180deg);line-height:0">' + icon("arrow", 16, 2.5) + "</span> " + (backText || "All students");
+  back.addEventListener("click", () => onBack ? onBack() : openStudentList(backFilter || ""));
 
   const crs = courseOf(st, batches);
   const spoken = crs === "spoken";
