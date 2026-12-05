@@ -185,6 +185,13 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-foot{padding:12px;border-top:1px solid rgba(255,255,255,.1)}
 .ad-foot div{border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px;text-align:center;font-weight:700;color:#FFB3BC;font-size:13px;margin-bottom:6px}
 .ad-foot button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;color:#FF9AA5;padding:9px 12px;border-radius:12px;font-size:14px;cursor:pointer}
+.ad-tabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:4px;background:#ECEEFB;border-radius:14px;scrollbar-width:none}
+.ad-tabs::-webkit-scrollbar{display:none}
+.ad-tabs button{flex:none;border:0;background:none;color:#283593;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.ad-tabs button.on{background:#283593;color:#fff;box-shadow:0 4px 12px rgba(26,34,112,.2)}
+body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not(.ad-nb){display:none!important}
+#bottomNav .ad-nb{position:relative}
+#bottomNav .ad-nb em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#C8102E;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:18px;padding:0 5px;box-sizing:border-box}
 @media (min-width:1100px){
   body.ea-admin-on{padding-left:250px}
   body.ea-admin-on .container{max-width:1280px}
@@ -206,6 +213,15 @@ function style() {
 // =====================================
 // SIDE MENU – grouped by the three jobs
 // =====================================
+
+// Pages that belong together show as ONE menu item; inside, tabs switch between them.
+const GROUPS = [
+  { name: "Students", ic: "users", pages: [["adminStudents", "Manage & approve"], ["adminProfiles", "Profiles"]] },
+  { name: "Teachers", ic: "teacher", pages: [["adminTeachers", "Manage"], ["adminTeacherProfiles", "Profiles"]] },
+  { name: "IELTS Tests & Practice", ic: "library", pages: [["adminTests", "All tests"], ["adminMock", "Mock tests"], ["adminListening", "Listening"],
+    ["adminReading", "Reading"], ["adminWriting", "Writing"], ["adminSpeaking", "Speaking"]] }
+];
+const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 
 const MENU = [
   ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminTests", "adminMock", "adminListening",
@@ -277,7 +293,19 @@ function buildSide() {
 
   const used = new Set();
   const item = page => {
-    if (!pages[page]) return;
+    if (!pages[page] || used.has(page)) return;
+    const g = groupOf(page);
+    if (g) {
+      // one entry for the whole group: opens its first page, the rest are tabs
+      const first = g.pages.map(([p]) => p).find(p => pages[p]);
+      g.pages.forEach(([p]) => used.add(p));
+      const b = add(nav, "button");
+      b.type = "button";
+      b.dataset.page = first;
+      b.innerHTML = icon(g.ic, 20);
+      add(b, "span", g.name);
+      return;
+    }
     used.add(page);
     const b = add(nav, "button");
     b.type = "button";
@@ -379,12 +407,101 @@ function sectionHead(parent, id, n, title, sub) {
   return s;
 }
 
+// =====================================
+// TABS inside a grouped page (Students / Teachers / IELTS Tests)
+// =====================================
+function showTabs(page) {
+  const sec = $("contentSection"), pc = $("pageContent");
+  if (!sec || !pc) return;
+  let bar = $("adTabs");
+  const g = admin ? groupOf(page) : null;
+  if (!g) { if (bar) bar.style.display = "none"; return; }
+  const pages = tiles();
+  const list = g.pages.filter(([p]) => pages[p]);
+  if (list.length < 2) { if (bar) bar.style.display = "none"; return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "adTabs"; bar.className = "ad-tabs"; }
+  if (bar.nextElementSibling !== pc) pc.before(bar);
+  bar.style.display = "";
+  bar.innerHTML = "";
+  list.forEach(([p, label]) => {
+    const b = add(bar, "button", label, p === page ? "on" : "");
+    b.type = "button";
+    b.dataset.page = p;                // opens through its own module
+  });
+  const on = bar.querySelector(".on");
+  if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+}
+window.addEventListener("click", e => {
+  if (!admin) return;
+  if (e.target.closest("#backBtn") || e.target.closest('#bottomNav [data-page="dashboard"]')) { showTabs(null); return; }
+  const b = e.target.closest("[data-page]");
+  if (!b || b.dataset.page === "adMenu") return;
+  const page = b.dataset.page;
+  setTimeout(() => showTabs(page), 0);
+}, true);
+
+// =====================================
+// BOTTOM BAR (phone) – Home · Students · Classes · Menu
+// =====================================
+const MENU_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+function adminNav() {
+  const nav = $("bottomNav");
+  if (!nav) return;
+  if (!admin) { nav.querySelectorAll(".ad-nb").forEach(b => b.remove()); return; }
+  if (nav.querySelector(".ad-nb")) { navBadge(); return; }
+  const home = nav.querySelector('[data-page="dashboard"]');
+  if (!home) return;
+  let after = home;
+  [["adminStudents", "Students", icon("users", 22)],
+   ["adminClasses", "Classes", icon("calendar", 22)],
+   ["adMenu", "Menu", MENU_SVG]].forEach(([page, label, svg]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.page = page;
+    b.dataset.eaIc = "1";
+    b.className = "ad-nb";
+    const sp = add(b, "span", null, "ea-nav-ic");
+    sp.innerHTML = svg;
+    add(b, "small", label);
+    after.after(b);
+    after = b;
+  });
+  navBadge();
+}
+function navBadge() {
+  const b = document.querySelector('#bottomNav [data-page="adminStudents"]');
+  if (!b) return;
+  const n = data ? data.users.filter(u => u.role === "student" && u.status === "pending").length : 0;
+  let em = b.querySelector("em");
+  if (!n) { if (em) em.remove(); return; }
+  if (!em) em = add(b, "em");
+  em.textContent = n > 99 ? "99+" : String(n);
+}
+(function watchNav() {
+  const nav = $("bottomNav");
+  if (nav) new MutationObserver(() => { if (admin && !nav.querySelector(".ad-nb")) adminNav(); }).observe(nav, { childList: true });
+  else setTimeout(watchNav, 500);
+})();
+window.addEventListener("click", e => {
+  if (!admin) return;
+  const b = e.target.closest("#bottomNav .ad-nb");
+  if (!b) return;
+  if (b.dataset.page === "adMenu") {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    openSide();
+    return;
+  }
+  closeSide();                         // Students / Classes open through their own modules, like the side menu
+}, true);
+
 function draw() {
   const dash = $("adminDashboard");
   if (!dash || !admin) return;
   style();
   document.body.classList.add("ea-admin-on");
   buildSide();
+  adminNav();
 
   let root = $("adRoot");
   if (!root) {
@@ -431,15 +548,6 @@ function draw() {
   add(bl, "div", "IELTS LEARNING MANAGEMENT SYSTEM", "ad-eye");
   add(bl, "h2", "Welcome back, " + (admin.name || "Admin").split(" ")[0]);
   add(bl, "p", "Run the institute, watch the learning, and measure the results.");
-  const pil = add(ban, "div", null, "ad-pillars");
-  [["01", "Management", "Students, teachers, batches and tests", "adSecM"],
-   ["02", "Monitoring", "Assignments, submissions, feedback, live users", "adSecMo"],
-   ["03", "Analytics", "Teacher activity and batch comparison", "adSecA"]].forEach(([n, ti, sub, id]) => {
-    const b = add(pil, "button");
-    b.type = "button";
-    add(b, "small", n); add(b, "b", ti); add(b, "span", sub);
-    b.addEventListener("click", () => { const s = $(id); if (s) s.scrollIntoView({ behavior: "smooth" }); });
-  });
 
   if (!D) { add(root, "p", "Loading the dashboard…", "ad-empty"); return; }
 
@@ -725,6 +833,8 @@ onAuthStateChanged(auth, async user => {
   admin = null;
   data = null;
   document.body.classList.remove("ea-admin-on");
+  adminNav();
+  showTabs(null);
   closeSide();
   if (typeof presenceStop === "function") { try { presenceStop(); } catch (e) { /* ignore */ } }
   presenceStop = null;
