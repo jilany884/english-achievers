@@ -305,9 +305,28 @@ $("authForm").addEventListener("submit", async event => {
       isCreatingAccount = true;
 
       try {
-        const result = await createUserWithEmailAndPassword(
-          auth, email, password
-        );
+        let result;
+        try {
+          result = await createUserWithEmailAndPassword(auth, email, password);
+        } catch (createError) {
+          // Started registering before but never verified? Continue with the same email.
+          if (createError && createError.code === "auth/email-already-in-use") {
+            try {
+              result = await signInWithEmailAndPassword(auth, email, password);
+            } catch (e) {
+              throw new Error("This email already has an account. Please log in, or use “Forgot password?”.");
+            }
+            const existing = await getDoc(doc(db, "users", result.user.uid));
+            if (existing.exists()) {
+              isCreatingAccount = false;
+              message("This email already has an account – logging you in.", false);
+              await loadDashboard(result.user);
+              return;
+            }
+          } else {
+            throw createError;
+          }
+        }
 
         // The account is finished only after the email is verified
         // (verify.js). Until then the details wait in pendingSignups.
