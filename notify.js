@@ -312,6 +312,7 @@ async function enablePush(ask) {
     if (perm === "default" && ask) perm = await Notification.requestPermission();
     if (perm !== "granted") return "Notifications were not allowed.";
     const reg = await navigator.serviceWorker.register("sw.js");
+    try { await reg.update(); } catch (e) { /* offline */ }   // make sure the version that shows notifications is running
     await navigator.serviceWorker.ready;
     const m = await import(MSG_CDN);
     if (!(await m.isSupported())) return "This browser cannot get push messages.";
