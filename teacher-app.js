@@ -1276,7 +1276,7 @@ async function computeToday(t) {
       const over = now > c.endMs;
       items.unshift({ key: "cl" + batch.id + c.time, done: started, warn: over && !started,
         title: (live && !started ? "▶ Start class: " : "Take class: ") + (batch.name || "Batch") + " · " + when,
-        detail: "Class " + c.n + " of " + total + (started ? " · started from the app" : over ? " · not started from the app" : live ? " · on now" : ""),
+        detail: "Class " + c.n + " of " + total + (c.topic ? " · " + c.topic : "") + (started ? " · started from the app" : over ? " · not started from the app" : live ? " · on now" : ""),
         page: "class", batchId: batch.id, date: c.date });
     }
   } catch (e) { /* ignore */ }

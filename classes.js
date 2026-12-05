@@ -142,6 +142,44 @@ export function buildSchedule(batch, changes) {
     last: out.filter(c => !c.cancelled).slice(-1)[0] || null };
 }
 
+// =====================================
+// SYLLABUS – one topic per class, per course
+// syllabus/{course} = { lessons: ["Topic of class 1", ...] }
+// Each line may have extra details after " | "
+// =====================================
+
+const SYL_COURSES = { academic: "IELTS Academic", general: "IELTS General Training", mixed: "IELTS (AC + GT)", spoken: "Spoken English" };
+const sylCache = {};
+async function loadSyllabus(course) {
+  const key = SYL_COURSES[course] ? course : "academic";
+  if (sylCache[key]) return sylCache[key];
+  let lessons = [];
+  try {
+    const s = await getDoc(doc(db, "syllabus", key));
+    if (s.exists() && Array.isArray(s.data().lessons)) lessons = s.data().lessons;
+  } catch (e) { /* ignore */ }
+  sylCache[key] = lessons;
+  return lessons;
+}
+function splitLesson(line) {
+  const [topic, ...rest] = String(line || "").split("|");
+  return { topic: topic.trim(), details: rest.join("|").trim() };
+}
+// schedule + topics
+async function schedFor(b, changes) {
+  const s = buildSchedule(b, changes || await loadChanges(b.id));
+  if (!s) return null;
+  const lessons = await loadSyllabus(b.ieltsModule);
+  s.classes.forEach(c => {
+    if (!c.n) return;
+    const l = splitLesson(lessons[c.n - 1]);
+    c.topic = l.topic;
+    c.details = l.details;
+    if (!c.topic && lessons.length && c.n > lessons.length) c.topic = "Revision & practice";
+  });
+  return s;
+}
+
 function stateOf(c) {
   const now = Date.now();
   if (c.cancelled) return "cancelled";
@@ -172,7 +210,7 @@ export async function todaysClasses(batchIdList) {
   await Promise.all((batchIdList || []).map(async id => {
     const b = await loadBatch(id);
     if (!b || !b.routine) return;
-    const s = buildSchedule(b, await loadChanges(id));
+    const s = await schedFor(b);
     if (!s) return;
     s.classes.filter(c => c.date === t).forEach(c => out.push({ batch: b, c, total: s.total }));
   }));
@@ -248,7 +286,7 @@ async function loadStudent() {
   if (!me.batchId) return null;
   const b = await loadBatch(me.batchId);
   if (!b || !b.routine) return null;
-  const sched = buildSchedule(b, await loadChanges(b.id));
+  const sched = await schedFor(b);
   if (!sched) return null;
   const attended = new Set();
   try {
@@ -286,7 +324,7 @@ function drawStudentHome() {
   const next = sched.classes.find(c => !c.cancelled && c.endMs >= now);
   const cancelledToday = sched.classes.find(c => c.cancelled && c.date === todayStr());
   const live = next && stateOf(next) === "live";
-  const sig = [next && next.date + next.time, live, cancelledToday && 1, attended.size, sched.done].join("|");
+  const sig = [next && next.date + next.time + (next.topic || ""), live, cancelledToday && 1, attended.size, sched.done].join("|");
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.className = "cl-home" + (live ? " live" : "");
@@ -299,6 +337,7 @@ function drawStudentHome() {
   } else {
     add(box, "div", live ? "● CLASS IS ON NOW" : "NEXT ONLINE CLASS", "cl-eye");
     add(box, "h3", "Class " + next.n + " of " + sched.total + " · " + niceDate(next.date));
+    if (next.topic) { const tp = add(box, "p", "📘 " + next.topic); tp.style.cssText = "font-weight:700;margin:2px 0 4px;font-size:14px;color:inherit"; }
     add(box, "p", t12(next.time) + " – " + t12(addMin(next.time, next.minutes)) + (next.moved ? " (time changed)" : "") + (next.extra ? " · extra class" : ""));
     if (cancelledToday) {
       const c = add(box, "p", "❌ Today's class is cancelled" + (cancelledToday.reason ? ": " + cancelledToday.reason : "") + ".");
@@ -347,6 +386,7 @@ async function openStudentClasses() {
     const tx = add(r, "div", null, "cl-rt");
     add(tx, "b", c.cancelled ? "Cancelled · " + niceDate(c.date) : "Class " + c.n + " · " + niceDate(c.date));
     add(tx, "small", t12(c.time) + (c.reason ? " · " + c.reason : "") + (c.extra ? " · extra class" : ""));
+    if (c.topic) { const tp = add(tx, "small", "📘 " + c.topic); tp.style.cssText = "color:#283593;font-weight:600;white-space:normal"; }
     const st = stateOf(c);
     const [txt, bg, ink] = c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
       : st === "upcoming" ? ["Upcoming", "#ECEEFB", "#283593"] : attended.has(c.date) ? ["✓ Present", "#E5F4EC", "#17724B"] : ["Absent", "#F1F3F8", "#5A6482"];
@@ -394,7 +434,7 @@ export async function openClass(batchId, date, back) {
   const wrap = add(content, "div", null, "cl");
   const b = await loadBatch(batchId);
   const changes = await loadChanges(batchId);
-  const sched = b ? buildSchedule(b, changes) : null;
+  const sched = b ? await schedFor(b, changes) : null;
   const c = sched && sched.classes.find(x => x.date === date && !x.extra) || sched && sched.classes.find(x => x.date === date);
   if (back) {
     const bk = add(wrap, "button", "← Back", "cl-grey");
@@ -406,6 +446,12 @@ export async function openClass(batchId, date, back) {
   add(wrap, "h2", (c.cancelled ? "Cancelled class" : "Class " + c.n + " of " + sched.total), "cl-title");
   add(wrap, "p", (b.name || "") + " · " + niceDate(c.date) + " · " + t12(c.time) + " – " + t12(addMin(c.time, c.minutes)) +
     (c.moved ? " (moved)" : "") + (c.extra ? " · extra class" : ""), "cl-sub");
+  if (c.topic) {
+    const tp = add(wrap, "div", null, "cl-card");
+    tp.style.cssText = "background:#ECEEFB;border-color:#D4D9F5";
+    add(tp, "b", "📘 Today's topic: " + c.topic).style.cssText = "display:block;font-size:15px";
+    if (c.details) add(tp, "p", c.details, "cl-sub").style.cssText = "margin:6px 0 0;white-space:pre-wrap";
+  }
 
   if (!c.cancelled && st !== "done") {
     const go = add(wrap, "button", st === "live" ? "▶ Start / join class" : "Class link (opens " + JOIN_EARLY + " min before)", "cl-btn" + (st === "live" ? " cl-red" : ""));
@@ -565,7 +611,7 @@ export async function drawBatchRoutine(box, batchId, back) {
     requestButton(box, b || { id: batchId });
     return;
   }
-  const sched = buildSchedule(b, await loadChanges(batchId));
+  const sched = await schedFor(b);
   add(box, "p", routineText(b.routine) + " · " + sched.total + " classes", "cl-sub").style.margin = "0";
   const bar = add(box, "div", null, "cl-bar");
   add(bar, "i").style.width = Math.round(sched.done / sched.total * 100) + "%";
@@ -579,6 +625,7 @@ export async function drawBatchRoutine(box, batchId, back) {
     const tx = add(r, "div", null, "cl-rt");
     add(tx, "b", (c.cancelled ? "Cancelled" : "Class " + c.n) + " · " + niceDate(c.date));
     add(tx, "small", t12(c.time) + (c.moved ? " (moved)" : "") + (c.extra ? " · extra" : "") + (c.reason ? " · " + c.reason : ""));
+    if (c.topic) { const tp = add(tx, "small", "📘 " + c.topic); tp.style.cssText = "color:#283593;font-weight:600"; }
     const st = stateOf(c);
     const [txt, bg, ink] = c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
       : st === "done" ? ["Done", "#E5F4EC", "#17724B"] : ["Upcoming", "#ECEEFB", "#283593"];
@@ -714,6 +761,29 @@ async function openAdminRoutine() {
     r.addEventListener("click", () => openClass(b.id, c.date, openAdminRoutine));
   });
 
+  // syllabus
+  const sy = add(wrap, "div", null, "cl-card");
+  add(sy, "h3", "📚 Syllabus (topic of every class)");
+  add(sy, "p", "Write it once per course. Every batch of that course shows the topic for each class number.", "cl-sub").style.margin = "0 0 6px";
+  for (const [key, label] of Object.entries(SYL_COURSES)) {
+    const lessons = await loadSyllabus(key);
+    const r = add(sy, "div", null, "cl-row");
+    r.style.flexWrap = "wrap";
+    const tx = add(r, "div", null, "cl-rt");
+    add(tx, "b", label);
+    const n = add(tx, "small", lessons.length ? lessons.length + " classes written" : "Not written yet");
+    if (!lessons.length) n.style.color = "#C8102E";
+    const e = add(r, "button", lessons.length ? "Edit" : "Write", lessons.length ? "cl-grey" : "cl-btn");
+    e.type = "button";
+    if (!lessons.length) e.style.padding = "9px 12px";
+    const f = add(r, "div");
+    f.style.cssText = "flex-basis:100%;display:none";
+    e.addEventListener("click", () => {
+      f.style.display = f.style.display === "none" ? "block" : "none";
+      if (f.style.display === "block" && !f.firstChild) syllabusForm(f, key, lessons, () => openAdminRoutine());
+    });
+  }
+
   // week timetable
   const wk = add(wrap, "div", null, "cl-card");
   add(wk, "h3", "🗓️ Weekly timetable");
@@ -759,6 +829,41 @@ async function openAdminRoutine() {
       form.style.display = form.style.display === "none" ? "block" : "none";
       if (form.style.display === "block" && !form.firstChild) routineForm(form, b, batches, teacherOf);
     });
+  });
+}
+
+function syllabusForm(box, key, lessons, done) {
+  box.style.cssText += ";background:#F7F8FC;border-radius:14px;padding:14px;margin-top:10px";
+  add(box, "p", "One line = one class, in order. Add details after a | sign if you want.", "cl-sub").style.margin = "0 0 6px";
+  const ex = add(box, "p", "Example:\nListening – introduction & Part 1 | Form completion, spelling numbers\nReading – skimming & scanning\nWriting Task 1 – line graphs", "cl-sub");
+  ex.style.cssText = "white-space:pre-line;font-size:12px;background:#fff;border-radius:10px;padding:8px 10px;margin:0 0 8px";
+  const ta = document.createElement("textarea");
+  ta.rows = 14;
+  ta.value = lessons.join("\n");
+  ta.placeholder = "Class 1 topic\nClass 2 topic\n…";
+  box.appendChild(ta);
+  const count = add(box, "p", "", "cl-sub");
+  const upd = () => { count.textContent = ta.value.split("\n").filter(l => l.trim()).length + " classes"; };
+  ta.addEventListener("input", upd);
+  upd();
+  const sv = add(box, "button", "Save syllabus", "cl-btn");
+  sv.type = "button";
+  sv.style.width = "100%";
+  const m = add(box, "p", "", "cl-msg");
+  sv.addEventListener("click", async () => {
+    const lines = ta.value.split("\n").map(l => l.trim()).filter(Boolean).map(l => l.replace(/^(class\s*)?\d+\s*[:.)-]\s*/i, "").slice(0, 400));
+    if (lines.length > 200) { m.style.color = "#C8102E"; m.textContent = "Too many lines (max 200)."; return; }
+    sv.disabled = true;
+    try {
+      await setDoc(doc(db, "syllabus", key), { course: key, lessons: lines, updatedBy: me.uid, updatedAt: serverTimestamp() });
+      sylCache[key] = lines;
+      toast("✓ Syllabus saved");
+      done();
+    } catch (e) {
+      m.style.color = "#C8102E";
+      m.textContent = "Could not save: " + (e.code === "permission-denied" ? "the database rules need updating." : e.message);
+      sv.disabled = false;
+    }
   });
 }
 
