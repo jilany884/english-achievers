@@ -11,6 +11,7 @@ import {
   serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { icon } from "./theme.js";
+import { todaysClasses, openClass, drawBatchRoutine } from "./classes.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -267,6 +268,7 @@ async function refreshQueue() {
   if (!teacher) return;
   try { queueCache = await loadQueue(); } catch (e) { console.error("Score list:", e); }
   badge();
+  refreshToday();
 }
 
 async function openScore() {
@@ -828,6 +830,13 @@ async function openTeacherView(x, batches, students, backFilter) {
   const ex = add(extra, "div");
   add(ex, "p", "Loading…", "tp-sub");
 
+  // today's work
+  const tw = add(wrap, "div", null, "tp-card");
+  add(tw, "p", "Loading today's work…", "tp-sub");
+  computeToday({ uid: x.uid, name: x.name, assignedBatches: x.assignedBatches })
+    .then(t => drawToday(tw, t, false))
+    .catch(() => { tw.innerHTML = ""; add(tw, "p", "Could not load today's work.", "tp-sub"); });
+
   // batches
   const bc = add(wrap, "div", null, "tp-card");
   add(bc, "h3", "🏫 Batches");
@@ -1095,6 +1104,10 @@ async function openBatch(id, msg) {
   });
   if (msg) { const m = add(wrap, "p", msg, "tp-msg"); m.style.cssText = "color:#17724B;font-weight:700;margin:0 0 10px"; }
 
+  // class routine (classes.js)
+  const rc = add(wrap, "div", null, "tp-card");
+  drawBatchRoutine(rc, id, () => openBatch(id)).catch(() => { rc.textContent = "Could not load the routine."; });
+
   // students
   const card = add(wrap, "div", null, "tp-card");
   const h = add(card, "div");
@@ -1167,3 +1180,196 @@ async function openBatch(id, msg) {
     });
   });
 }
+
+
+// =====================================================
+// 6. TODAY'S WORK – what the teacher finished today and
+// what is still left. Worked out from the app's data, so
+// nobody has to tick anything by hand.
+// Shown on the teacher home and in the Admin's Teacher Profile.
+// =====================================================
+
+let todayCache = null;
+
+async function computeToday(t) {
+  const today = localToday();
+  const isToday = v => { const m = ms(v); if (!m) return false; const d = new Date(m);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") === today; };
+  const me = [t.uid, t.name].filter(Boolean);
+  const ids = (Array.isArray(t.assignedBatches) ? t.assignedBatches : []).map(x => typeof x === "string" ? x : x && x.id).filter(Boolean);
+  const safe = p => p.catch(() => null);
+  const list = s => { const a = []; if (s) s.forEach(d => a.push({ id: d.id, ...d.data() })); return a; };
+
+  const per = await Promise.all(ids.map(id => Promise.all([
+    safe(getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)))),
+    safe(getDocs(query(collection(db, "submissions"), where("batchId", "==", id)))),
+    safe(getDocs(query(collection(db, "mockResults"), where("batchId", "==", id)))),
+    safe(getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)))),
+    safe(getDoc(doc(db, "batches", id)))
+  ])));
+  const [asgS, spkS, freeS] = await Promise.all([
+    safe(getDocs(query(collection(db, "assignments"), where("teacherId", "==", t.uid)))),
+    safe(getDocs(query(collection(db, "mockResults"), where("speakingExaminerId", "==", t.uid)))),
+    safe(getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", null))))
+  ]);
+  const att = [], subs = [], mocks = [], studentsBy = {}, names = {};
+  per.forEach(([a, s, m, st, b], i) => {
+    att.push(...list(a)); subs.push(...list(s)); mocks.push(...list(m));
+    studentsBy[ids[i]] = list(st).filter(x => x.status === "active").length;
+    names[ids[i]] = b && b.exists() ? (b.data().name || "Batch") : "Batch";
+  });
+  const asg = list(asgS), spk = list(spkS), free = list(freeS).filter(x => x.status !== "rejected");
+  const items = [];
+
+  // 1. Marks
+  const waitA = att.filter(a => a.status === "submitted" && (a.skill === "writing" || a.skill === "speaking"));
+  const waitH = subs.filter(x => x.status === "submitted");
+  const waitM = mocks.filter(r => r.stage === "done" && r.writing && typeof r.writingBand !== "number");
+  const waiting = waitA.length + waitH.length + waitM.length;
+  const old = [...waitA, ...waitH].filter(x => ms(x.submittedAt) && Date.now() - ms(x.submittedAt) > 2 * 864e5).length;
+  const marked = [...att, ...subs].filter(x => me.includes(x.reviewedBy) && isToday(x.reviewedAt)).length +
+    [...new Map(mocks.concat(spk).map(r => [r.id, r])).values()].filter(r => isToday(r.scoredAt) && (me.includes(r.writingBy) || me.includes(r.speakingBy))).length;
+  items.push({ key: "score", done: waiting === 0, title: waiting ? "Give marks to " + waiting + " waiting answer" + (waiting === 1 ? "" : "s") : "All answers marked",
+    detail: (marked ? marked + " marked today" : "None marked today yet") + (old ? " · " + old + " waiting over 2 days" : ""), warn: old > 0, page: "teacherScore" });
+
+  // 2. Mock speaking today
+  const slots = spk.filter(r => r.speakingDate === today);
+  if (slots.length) {
+    const doneS = slots.filter(r => typeof r.speakingBand === "number").length;
+    items.push({ key: "mock", done: doneS === slots.length, title: "Mock Speaking tests today", detail: doneS + " of " + slots.length + " done",
+      page: "teacherMock" });
+  }
+
+  // 3. Homework due today
+  asg.filter(a => a.dueDate === today && ids.includes(a.batchId)).forEach(a => {
+    const got = subs.filter(x => x.assignmentId === a.id);
+    const toMark = got.filter(x => x.status === "submitted").length;
+    const of = studentsBy[a.batchId] || 0;
+    items.push({ key: "hw" + a.id, done: got.length > 0 && toMark === 0 && got.length >= of,
+      title: "Homework due today: " + (a.title || "Homework"), detail: names[a.batchId] + " · " + got.length + " of " + of + " handed in" +
+        (toMark ? " · " + toMark + " to mark" : ""), page: toMark ? "teacherSubmissions" : "teacherAssignments" });
+  });
+
+  // 4. Homework this week for every batch
+  if (ids.length) {
+    const week = Date.now() - 7 * 864e5;
+    const withHw = ids.filter(id => asg.some(a => a.batchId === id && ms(a.createdAt) >= week));
+    const missing = ids.filter(id => !withHw.includes(id)).map(id => names[id]);
+    items.push({ key: "week", done: !missing.length, title: "Homework set this week", detail: withHw.length + " of " + ids.length + " batches" +
+      (missing.length ? " · still needed: " + missing.slice(0, 3).join(", ") + (missing.length > 3 ? "…" : "") : ""), page: "teacherAssignments" });
+  }
+
+  // 0. Today's online classes (classes.js)
+  try {
+    const cls = await todaysClasses(ids);
+    for (const { batch, c, total } of cls) {
+      const when = (() => { const [h, m] = c.time.split(":").map(Number); return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); })();
+      if (c.cancelled) {
+        items.push({ key: "cl" + batch.id, done: true, title: "Class cancelled: " + (batch.name || "Batch") + " · " + when,
+          detail: c.reason || "Not counted", page: "class", batchId: batch.id, date: c.date });
+        continue;
+      }
+      let started = false;
+      try { started = (await getDoc(doc(db, "classAttendance", batch.id + "_" + c.date + "_" + t.uid))).exists(); } catch (e) { /* ignore */ }
+      const now = Date.now();
+      const live = now >= c.startMs - 10 * 60000 && now <= c.endMs;
+      const over = now > c.endMs;
+      items.unshift({ key: "cl" + batch.id + c.time, done: started, warn: over && !started,
+        title: (live && !started ? "▶ Start class: " : "Take class: ") + (batch.name || "Batch") + " · " + when,
+        detail: "Class " + c.n + " of " + total + (started ? " · started from the app" : over ? " · not started from the app" : live ? " · on now" : ""),
+        page: "class", batchId: batch.id, date: c.date });
+    }
+  } catch (e) { /* ignore */ }
+
+  // 5. New students without a batch
+  if (free.length && ids.length) {
+    items.push({ key: "free", done: false, title: "Add " + free.length + " new student" + (free.length === 1 ? "" : "s") + " to a batch",
+      detail: "Open a batch and tap “Add students”", page: "teacherBatches" });
+  }
+
+  return { items, done: items.filter(i => i.done).length, marked, date: today };
+}
+
+function drawToday(box, t, clickable) {
+  box.innerHTML = "";
+  const head = add(box, "div");
+  head.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;gap:8px";
+  add(head, "h3", "🗓️ Today's work").style.margin = "0";
+  add(head, "span", new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })).style.cssText = "font-size:12px;color:#5A6482";
+  const total = t.items.length;
+  const pct = total ? Math.round(t.done / total * 100) : 100;
+  const pr = add(box, "div");
+  pr.style.cssText = "display:flex;align-items:center;gap:10px;margin:10px 0 4px";
+  const bar = add(pr, "div");
+  bar.style.cssText = "flex:1;height:10px;border-radius:6px;background:#ECEEFB;overflow:hidden";
+  const fill = add(bar, "div");
+  fill.style.cssText = "height:100%;border-radius:6px;width:" + pct + "%;background:" + (pct === 100 ? "#17724B" : "#283593");
+  add(pr, "b", t.done + " of " + total + " done").style.cssText = "font-size:13px;white-space:nowrap";
+
+  const ordered = t.items.slice().sort((a, b) => Number(a.done) - Number(b.done));
+  ordered.forEach(it => {
+    const r = add(box, clickable ? "button" : "div", null, "tp-row");
+    if (clickable) r.type = "button";
+    const c = add(r, "span");
+    c.style.cssText = "width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:15px;" +
+      (it.done ? "background:#17724B;color:#fff" : "border:2px solid " + (it.warn ? "#C8102E" : "#B6BCD3") + ";color:transparent");
+    c.textContent = it.done ? "✓" : "";
+    const tx = add(r, "div", null, "tp-rt");
+    const b = add(tx, "b", it.title);
+    b.style.whiteSpace = "normal";
+    if (it.done) { b.style.color = "#5A6482"; b.style.textDecoration = "line-through"; }
+    const sm = add(tx, "small", it.detail);
+    sm.style.whiteSpace = "normal";
+    if (it.warn && !it.done) sm.style.color = "#C8102E";
+    if (clickable) {
+      const ar = add(r, "span");
+      ar.style.cssText = "color:#B6BCD3;line-height:0;flex:none";
+      ar.innerHTML = icon("arrow", 18);
+      r.addEventListener("click", () => {
+        if (it.page === "class") { openClass(it.batchId, it.date); }
+        else if (it.page === "teacherScore") { openScore(); markNav("teacherScore"); }
+        else if (it.page === "teacherBatches") { openBatches(); markNav("teacherBatches"); }
+        else openTool(it.page);
+      });
+    }
+  });
+  if (total && t.done === total) add(box, "p", "🎉 Everything for today is done. Great work!", "tp-sub").style.cssText = "margin:10px 0 0;color:#17724B;font-weight:700;font-size:13px";
+}
+
+function placeToday() {
+  const dash = $("teacherDashboard");
+  if (!dash || !teacher || !todayCache) return;
+  style();
+  let box = $("tpToday");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "tpToday";
+    box.className = "tp tp-card";
+    box.style.marginTop = "16px";
+  }
+  const anchor = dash.querySelector(".ux-quick") || dash.querySelector(".hero-card");
+  if (!anchor) return;
+  if (anchor.nextElementSibling !== box) anchor.after(box);
+  const sig = JSON.stringify(todayCache.items) + todayCache.done;
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  drawToday(box, todayCache, true);
+}
+
+async function refreshToday() {
+  if (!teacher) return;
+  try { todayCache = await computeToday(teacher); } catch (e) { console.error("Today:", e); return; }
+  placeToday();
+}
+
+(function watchHome() {
+  const d = $("teacherDashboard");
+  if (!d) { setTimeout(watchHome, 500); return; }
+  let busy = false;
+  new MutationObserver(() => {
+    if (!teacher || !todayCache || busy) return;
+    busy = true;
+    requestAnimationFrame(() => { placeToday(); busy = false; });
+  }).observe(d, { childList: true });
+})();
+onAuthStateChanged(auth, user => { todayCache = null; const b = $("tpToday"); if (b) b.remove(); });

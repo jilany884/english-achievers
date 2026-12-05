@@ -208,7 +208,7 @@ function style() {
 // =====================================
 
 const MENU = [
-  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminMock", "adminListening",
+  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminMock", "adminListening",
     "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "adminNotices"]],
   ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminActivities", "adminStudentActivities", "adminEnrollmentHistory",
     "adminAccountHistory", "adminAuditLogs", "adminBugs"]],
@@ -283,7 +283,7 @@ function buildSide() {
     const b = add(nav, "button");
     b.type = "button";
     b.dataset.page = page;             // opens through its own module
-    b.innerHTML = page === "adminTeacherProfiles" ? icon("teacher", 20) : iconFor(page, 20);
+    b.innerHTML = page === "adminTeacherProfiles" ? icon("teacher", 20) : page === "adminClasses" ? icon("calendar", 20) : iconFor(page, 20);
     add(b, "span", pages[page]);
   };
   MENU.forEach(([title, list]) => {
