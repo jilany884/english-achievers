@@ -74,6 +74,18 @@ function update() {
   const test = on && TEST_PAGES.includes(page) && contentShown() && !printable;
   document.body.classList.toggle("ea-guard", on);
   document.body.classList.toggle("ea-test", test);
+  secure(on);
+}
+
+// Android app: screenshots and screen recording blocked for students
+// (SecurePlugin in the app). Teachers and Admin can still take screenshots.
+let secureNow = null;
+function secure(want) {
+  const cap = window.Capacitor;
+  const plug = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Secure;
+  if (!plug || secureNow === want) return;
+  secureNow = want;
+  plug.set({ on: want }).catch(() => { secureNow = null; });
 }
 
 onAuthStateChanged(auth, async user => {
