@@ -108,11 +108,12 @@ await step("practice score", async () => {
   }
 });
 
-// 4. Mock test result → the student
+// 4. Mock test certificate published → the student
 await step("mock", async () => {
-  for (const r of await newer("mockResults", "scoredAt")) {
-    await note("mck_" + r.id + "_" + ms(r.scoredAt), r.studentId, "mock", "📝 Mock test result: " + short(r.sessionTitle || "Mock Test", 50),
-      r.overall != null ? "Overall band " + r.overall : "A new band score has been added.", "mock");
+  for (const r of await newer("mockResults", "publishedAt")) {
+    if (!r.published) continue;
+    await note("crt_" + r.id + "_" + ms(r.publishedAt), r.studentId, "mock", "🎓 Your mock test certificate is ready",
+      short(r.sessionTitle || "Mock Test", 50) + (r.overall != null ? " · Overall band " + r.overall : "") + " · Tap to see it", "myCertificates");
   }
 });
 
@@ -344,22 +345,34 @@ await step("push", async () => {
   const tokens = {};                       // uid → [{id, token}]
   for (let i = 0; i < uids.length; i += 30) {
     const s = await db.collection("pushTokens").where("uid", "in", uids.slice(i, i + 30)).get();
-    s.docs.forEach(d => { const x = d.data(); (tokens[x.uid] = tokens[x.uid] || []).push({ id: d.id, token: x.token }); });
+    s.docs.forEach(d => { const x = d.data(); (tokens[x.uid] = tokens[x.uid] || []).push({ id: d.id, token: x.token, app: x.platform === "android" }); });
   }
   const dead = new Set();
   for (const n of todo) {
     const list_ = (tokens[n.uid] || []).filter(t => !dead.has(t.id));
     const old = now - ms(n.createdAt) > 6 * 3600 * 1000;     // too old to bother the phone
     if (list_.length && !old) {
-      const r = await admin.messaging().sendEachForMulticast({
-        tokens: list_.map(t => t.token),
-        data: { title: String(n.title || "English Achievers"), body: String(n.body || ""), page: String(n.page || "dashboard"), tag: n.id.slice(0, 60) },
-        webpush: { headers: { Urgency: "high", TTL: n.kind === "class" ? "1800" : "86400" },   // "high" so sleeping Android phones show it at once
+      const data = { title: String(n.title || "English Achievers"), body: String(n.body || ""), page: String(n.page || "dashboard"), tag: n.id.slice(0, 60) };
+      const ttl = n.kind === "class" ? 1800 : 86400;
+      const send = async (group, msg) => {
+        if (!group.length) return;
+        const r = await admin.messaging().sendEachForMulticast({ tokens: group.map(t => t.token), ...msg });
+        r.responses.forEach((x, i) => {
+          if (x.success) sent++;
+          else if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"].includes(x.error && x.error.code)) dead.add(group[i].id);
+        });
+      };
+      // website / installed web app: our service worker shows it
+      await send(list_.filter(t => !t.app), {
+        data,
+        webpush: { headers: { Urgency: "high", TTL: String(ttl) },   // "high" so sleeping Android phones show it at once
           fcmOptions: { link: SITE + "?go=" + encodeURIComponent(n.page || "dashboard") } }
       });
-      r.responses.forEach((x, i) => {
-        if (x.success) sent++;
-        else if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"].includes(x.error && x.error.code)) dead.add(list_[i].id);
+      // Android app: the phone itself shows it
+      await send(list_.filter(t => t.app), {
+        data,
+        notification: { title: data.title, body: data.body },
+        android: { priority: "high", ttl: ttl * 1000, notification: { tag: data.tag, color: "#1A2270", sound: "default" } }
       });
     }
     await db.collection("notifications").doc(n.id).update({ pushed: true });
