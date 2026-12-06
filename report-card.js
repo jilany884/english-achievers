@@ -319,7 +319,18 @@ function render(D, back) {
   document.body.appendChild(w);
   document.documentElement.style.overflow = "hidden";
   w.querySelector(".rc-back").addEventListener("click", () => { close(); if (back) back(); });
-  w.querySelector(".rc-pdf").addEventListener("click", () => {
+  w.querySelector(".rc-pdf").addEventListener("click", async e => {
+    if (window.eaNative && window.eaNative.isNative) {          // Android app: make the PDF and open the share sheet
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const old = btn.textContent;
+      btn.textContent = "Making PDF…";
+      try { await window.eaNative.savePdf(w.querySelector(".rc-page"), "Report card - " + (st.name || "Student")); }
+      catch (err) { alert("Could not make the PDF: " + (err.message || err)); }
+      btn.disabled = false;
+      btn.textContent = old;
+      return;
+    }
     document.body.classList.add("rc-printing");
     const old = document.title;
     document.title = "Report card - " + (st.name || "Student");

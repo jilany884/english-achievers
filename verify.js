@@ -19,6 +19,9 @@ const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const COURSES = { academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" };
 const $ = id => document.getElementById(id);
 let A = null;
+// the page an e-mail link opens (the website, also from inside the Android app)
+function linkHome() { return window.eaNative && window.eaNative.isNative ? window.eaNative.homeUrl : location.origin + location.pathname; }
+
 async function authLib() { if (!A) A = await import(AUTH_CDN); return A; }
 
 function add(parent, tag, text, css) {
@@ -37,7 +40,7 @@ const LINK_ERR = /unauthorized-continue-uri|invalid-continue-uri|missing-continu
 async function sendLink(user) {
   const L = await authLib();
   try {
-    await L.sendEmailVerification(user, { url: location.origin + location.pathname });
+    await L.sendEmailVerification(user, { url: linkHome() });
   } catch (e) {
     if (!LINK_ERR.test((e && e.code) || "")) throw e;
     await L.sendEmailVerification(user);
@@ -346,7 +349,7 @@ onAuthStateChanged(auth, async user => {
       try {
         const L = await authLib();
         try {
-          await L.sendPasswordResetEmail(auth, email, { url: location.origin + location.pathname });
+          await L.sendPasswordResetEmail(auth, email, { url: linkHome() });
         } catch (e) {
           if (!LINK_ERR.test((e && e.code) || "")) throw e;
           await L.sendPasswordResetEmail(auth, email);
@@ -492,7 +495,8 @@ onAuthStateChanged(auth, async user => {
         const provider = new L.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: "select_account" });
         try {
-          await L.signInWithPopup(auth, provider);
+          if (window.eaNative && window.eaNative.isNative) await window.eaNative.googleSignIn();   // Android app: phone's Google account
+          else await L.signInWithPopup(auth, provider);
         } catch (e) {
           const code = (e && e.code) || "";
           if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(code)) {
