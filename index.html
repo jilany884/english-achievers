@@ -614,10 +614,12 @@
 
 <!-- FIREBASE APPLICATION -->
 
+<script type="module" src="native.js"></script>
 <script type="module" src="script.js"></script>
 <script type="module" src="beta.js"></script>
 <script>
-  if ("serviceWorker" in navigator) {
+  // not inside the Android app: its files are already on the phone
+  if ("serviceWorker" in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").catch(function (e) { console.warn("SW:", e); });
     });
