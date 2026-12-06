@@ -1528,6 +1528,40 @@ document.addEventListener("click", event => {
     return false;
   }
 
+  // Pages opened one after another (tabs like All tests → Mock tests →
+  // Listening): Back goes to the one before, not straight to the dashboard.
+  let curPage = "";
+  let trail = [];
+  let replaying = false;
+  window.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-page]");
+    if (!b) return;
+    const pg = b.dataset.page;
+    if (pg === "adMenu") return;                       // opens the side menu, not a page
+    if (!pg || pg === "dashboard") { trail = []; curPage = ""; return; }
+    if (replaying) { curPage = pg; return; }
+    if (onPage() && curPage && curPage !== pg) {
+      trail.push(curPage);
+      if (trail.length > 30) trail.shift();
+    } else if (!onPage()) trail = [];
+    curPage = pg;
+  }, true);
+  window.addEventListener("click", e => {
+    if (e.target.closest && e.target.closest("#backBtn")) { trail = []; curPage = ""; }
+  }, true);
+  function pageBack() {
+    while (trail.length) {
+      const pg = trail.pop();
+      const all = [...document.querySelectorAll('[data-page="' + pg + '"]')];
+      const btn = all.find(b => b.offsetParent !== null) || all[0];
+      if (!btn) continue;
+      replaying = true;
+      try { btn.click(); } finally { replaying = false; }
+      return true;
+    }
+    return false;
+  }
+
   // visible "← Back…" / "← All videos" style button inside the open page
   function innerBack() {
     const page = $("pageContent");
@@ -1562,6 +1596,7 @@ document.addEventListener("click", event => {
       // (test → test list); only then the whole page closes
       const inner = innerBack();
       if (inner) { inner.click(); push("page"); return; }
+      if (pageBack()) { push("page"); return; }
       const back = $("backBtn");
       if (back) back.click();
       return;
