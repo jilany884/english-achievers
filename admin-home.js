@@ -122,7 +122,8 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-kpi .ad-ki{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
 .ad-kpi .ad-kl{font-size:12px;color:#5A6482;font-weight:600}
 .ad-kpi .ad-kn{font-size:26px;font-weight:800;line-height:1.15}
-.ad-kpi .ad-ks{font-size:11.5px;font-weight:700}
+.ad-kpi .ad-ks{font-size:11.5px;font-weight:700;line-height:1.4}
+.ad-kpi > div:last-child{min-width:0;flex:1}
 .ad-two{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
 .ad-card{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:18px;min-width:0}
 .ad-ch{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
@@ -154,8 +155,11 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-seg button.on{background:#141C5E;color:#fff;border-color:#141C5E;font-weight:700}
 .ad-bar{height:10px;background:#ECEEFB;border-radius:6px;margin-top:4px}
 .ad-bar i{display:block;height:10px;background:#283593;border-radius:6px}
+@media (min-width:641px){
+  /* as many cards per row as fit (4 on a wide screen, 2 on a narrow window) */
+  .ad-kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+}
 @media (min-width:760px){
-  .ad-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ad-live{grid-template-columns:1fr 1fr}
 }
 @media (min-width:1000px){
@@ -570,7 +574,8 @@ function draw() {
   const k1 = add(m, "div", null, "ad-kpis");
   const activeBatches = D.batches.filter(b => b.status !== "inactive" && b.status !== "archived");
   const mix = {};
-  activeBatches.forEach(b => { const c = COURSE[b.ieltsModule] || "Other"; mix[c] = (mix[c] || 0) + 1; });
+  const COURSE_FULL = { academic: "Academic", general: "General Training", spoken: "Spoken English", mixed: "Mixed" };
+  activeBatches.forEach(b => { const c = COURSE_FULL[b.ieltsModule] || "Other"; mix[c] = (mix[c] || 0) + 1; });
   const tests = D.items.filter(i => ["listening", "reading", "writing", "speaking"].includes(i.skill));
   kpi(k1, "users", "#ECEEFB", "#283593", "Students", String(students.filter(u => u.status !== "rejected").length),
     pending.length ? pending.length + " waiting for approval" : "All approved", pending.length ? "#C8102E" : "#17724B", "adminStudents");
