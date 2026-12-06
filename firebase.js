@@ -24,7 +24,9 @@ import {
   where,
   orderBy,
   limit,
-  onSnapshot
+  onSnapshot,
+  writeBatch,
+  deleteField
 } from
   "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
@@ -307,6 +309,7 @@ export {
 
   doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp,
   collection, getDocs, query, where, orderBy, limit, onSnapshot,
+  writeBatch, deleteField,
 
   logActivity,
 

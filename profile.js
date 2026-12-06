@@ -31,6 +31,8 @@ import "./page-skin.js";
 import "./report-card.js";
 import "./notify.js";
 import "./certificate.js";
+import "./account-tools.js";
+import "./copy-guard.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -186,7 +188,7 @@ async function progressOf(uid, course, batchId) {
     if (skill === "listening" || skill === "reading") {
       try {
         const j = JSON.parse(a.answerText || "{}");
-        band = bandFrom(Number(j.correct) || 0, Number(j.total) || 0,
+        band = j.correct === null ? null : bandFrom(Number(j.correct) || 0, Number(j.total) || 0,
           skill === "listening" ? "listening" : (course === "general" ? "general" : "academic"));
       } catch (e) { band = null; }
     } else if (a.status === "reviewed" && typeof a.score === "number") {
@@ -1315,7 +1317,7 @@ async function loadTeacherData() {
         if (a.skill === "listening" || a.skill === "reading") {
           try {
             const j = JSON.parse(a.answerText || "{}");
-            band = bandFrom(Number(j.correct) || 0, Number(j.total) || 0, a.skill === "listening" ? "listening" : "academic");
+            band = j.correct === null ? null : bandFrom(Number(j.correct) || 0, Number(j.total) || 0, a.skill === "listening" ? "listening" : "academic");
           } catch (e) { band = null; }
         }
         attempts.push({ t, band, skill: a.skill, status: a.status, score: a.score, studentId: a.studentId,
@@ -1745,6 +1747,7 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
     "background:linear-gradient(135deg,#C8102E,#A30D25);color:#fff;font-weight:800;font-size:15px;box-shadow:0 8px 18px rgba(200,16,46,.25);margin:12px 0 0");
   rep.type = "button";
   rep.addEventListener("click", () => window.eaOpenReport && window.eaOpenReport(st, { role: viewer && viewer.role === "teacher" ? "teacher" : "admin" }));
+  if (viewer && viewer.role === "admin" && window.eaAccountTools) window.eaAccountTools(wrap, st);   // Block / Delete
 
   // ---------- contact
   const ct = add(wrap, "div", "", CARD);

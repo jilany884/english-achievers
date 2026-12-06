@@ -357,7 +357,7 @@ async function load() {
 
 function attemptBand(a) {
   if (a.skill === "listening" || a.skill === "reading") {
-    try { const j = JSON.parse(a.answerText || "{}"); return band(Number(j.correct) || 0, Number(j.total) || 0, a.skill); } catch (e) { return null; }
+    try { const j = JSON.parse(a.answerText || "{}"); if (j.correct === null) return null; return band(Number(j.correct) || 0, Number(j.total) || 0, a.skill); } catch (e) { return null; }
   }
   return a.status === "reviewed" && typeof a.score === "number" ? a.score : null;
 }

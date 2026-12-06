@@ -14,6 +14,12 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper } from "./task-image.js";
+import {
+  withStaffKeys, createMock, openPaper, mockKey, markWithKey, withPapers, dropMock
+} from "./answer-keys.js";
+import {
+  roomFields, ensureAdmit, photoPicker, speakingModeOf, speakingRoomOf, admitStage, openAdmit, studentGate, openRoom, invigilatorSection, ms as roomMs
+} from "./mock-room.js";
 
 const $ = id => document.getElementById(id);
 
@@ -222,6 +228,7 @@ async function renderStudentMock() {
   const hero = add(page, "div", "",
     "position:relative;overflow:hidden;border-radius:20px;padding:20px 18px;color:white;" +
     "background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%);box-shadow:0 10px 28px rgba(17,26,48,.25)");
+  hero.className = "mk-hero";
   add(hero, "div", "", "position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;" +
     "background:radial-gradient(circle,#C9A45C55,transparent 70%)");
   add(hero, "p", "IELTS · FULL MOCK TEST",
@@ -244,6 +251,8 @@ async function renderStudentMock() {
       fetchList(collection(db, "mockSessions")),
       fetchList(query(collection(db, "mockResults"), where("studentId", "==", me.uid)))
     ]);
+
+    await finishMockMarks(mine, sessions);
 
     body.innerHTML = "";
     const myIds = new Set(mine.map(r => r.sessionId));
@@ -311,11 +320,29 @@ function registerCard(session, me, course) {
     });
     slotBox.appendChild(select);
 
+    // Speaking face-to-face or video (when the mock day allows both)
+    let modeSel = null;
+    if (session.speakingMode === "both") {
+      label(slotBox, "How will you take Speaking?");
+      modeSel = document.createElement("select");
+      modeSel.style.cssText = INPUT;
+      [["room", "👤 Face-to-face in the test room (like the real test)"], ["video", "🎥 Video call"]].forEach(([v, t]) => {
+        const o = document.createElement("option"); o.value = v; o.textContent = t; modeSel.appendChild(o);
+      });
+      slotBox.appendChild(modeSel);
+      add(slotBox, "p", "You can switch to a video call later if you cannot come.", "margin:-6px 0 8px;font-size:12px;color:#65718A");
+    }
+
+    // like the real test: photo + ID document at registration
+    const picker = photoPicker(slotBox, { photo: me.photo || null });
+
     const btn = add(slotBox, "button", "✓ Register & book this time", "width:100%;padding:13px;font-size:15px;" + GOLD_BTN);
     btn.type = "button";
     btn.addEventListener("click", async () => {
       const slot = free.find(sl => sl.id === select.value);
       if (!slot) return;
+      const missing = picker.check();
+      if (missing) { message.style.color = "#C0392B"; message.textContent = missing; return; }
       if (!confirm("Register for " + (session.title || "this mock") + "?\nSpeaking time: " + slot.time)) return;
       btn.disabled = true;
       btn.textContent = "Booking...";
@@ -325,7 +352,7 @@ function registerCard(session, me, course) {
         await withTimeout(setDoc(doc(db, "mockSlots", session.id + "_" + slot.id), {
           sessionId: session.id, slotId: slot.id, studentId: me.uid, createdAt: serverTimestamp()
         }));
-        await withTimeout(setDoc(doc(db, "mockResults", session.id + "_" + me.uid), {
+        const reg = {
           sessionId: session.id,
           sessionTitle: session.title || "Mock Test",
           examDate: session.examDate,
@@ -341,9 +368,13 @@ function registerCard(session, me, course) {
           slotTime: slot.time,
           speakingExaminerId: slot.examinerId || "",
           speakingExaminerName: slot.examinerName || "",
+          ...(modeSel ? { speakingMode: modeSel.value } : {}),
           stage: "registered",
           createdAt: serverTimestamp()
-        }));
+        };
+        await withTimeout(setDoc(doc(db, "mockResults", session.id + "_" + me.uid), reg));
+        // admit card with the photo and ID (can't be changed later)
+        await ensureAdmit(reg, session, me, picker.value());
         renderStudentMock();
       } catch (error) {
         console.error("Mock register error:", error);
@@ -371,29 +402,58 @@ function myCard(r, session, me, course) {
   add(card, "h3", r.sessionTitle || "Mock Test", "margin:6px 0 10px;font-size:19px;color:white");
 
   const start = at(r.examDate, r.startTime);
-  const late = ((session && session.lateMinutes) || 30) * 60000;
+  // "No late entry" (0): only a few minutes to tap Start after it begins
+  const noLate = !!session && Number(session.lateMinutes) === 0;
+  const late = noLate ? 5 * 60000 : ((session && session.lateMinutes) || 30) * 60000;
   const speakAt = at(r.speakingDate || r.examDate, r.slotTime);
   const stage = r.stage || "registered";
 
   const rows = add(card, "div", "", "padding:10px 12px;border-radius:12px;background:#FFFFFF0D;border:1px solid #FFFFFF14");
+  rows.className = "mk-rows";   // keep the page restyler from turning it white
   const line = (icon, text, done) => add(rows, "div", icon + "  " + text + (done ? "  ✓" : ""),
     "padding:5px 0;font-size:14px;color:" + (done ? "#7CE0A8" : "#E6EAF3"));
   line("🎧📖✍️", "Listening, Reading, Writing – " + niceDate(r.examDate, r.startTime),
     stage === "done");
-  line("🎙️", "Speaking (video) – " + niceDate(r.speakingDate || r.examDate, r.slotTime) +
+  const spMode = speakingModeOf(r, session);
+  line(spMode === "room" ? "👤" : "🎙️", "Speaking (" + (spMode === "room" ? "face-to-face" : "video call") + ") – " +
+    niceDate(r.speakingDate || r.examDate, r.slotTime) +
     (r.speakingExaminerName ? " · " + r.speakingExaminerName : ""), typeof r.speakingBand === "number");
 
   const action = add(card, "div", "", "margin-top:14px");
   const now = Date.now();
+  const room = session && (session.needStart || session.checkIn);
+  // with a Start button, late entry counts from the moment it was pressed
+  const startedMs = session && session.needStart ? roomMs(session.startedAt) : 0;
+  const lateFrom = session && session.needStart ? (startedMs || Infinity) : start;
+  const opensFrom = session && session.needStart ? start - 30 * 60000 : start;
+
+  // Admit card (made from the profile; invigilators see the same photo)
+  let admit = null;
+  const admitReady = session && stage !== "done"
+    ? ensureAdmit(r, session, me).then(a => { admit = a; return a; }).catch(() => null)
+    : Promise.resolve(null);
+  if (session && stage !== "done") {
+    const ac = add(card, "button", "🪪 My admit card",
+      "width:100%;margin-top:12px;padding:11px;border-radius:12px;font-weight:bold;font-size:14px;" +
+      "background:#FFFFFF14;color:#fff;border:1px solid #FFFFFF33");
+    ac.type = "button";
+    admitReady.then(a => { if (a && !a.photo) ac.textContent = "🪪 My admit card  ·  ⚠️ add your photo"; });
+    ac.addEventListener("click", async () => {
+      ac.disabled = true;
+      const a = admit || await admitReady;
+      ac.disabled = false;
+      openAdmit({ ...(a || {}), speakingMode: spMode }, session, a2 => { admit = a2; ac.textContent = "🪪 My admit card"; });
+    });
+  }
 
   if (!session) {
     add(action, "p", "This mock test was removed by Admin.", "color:#FFD27A;font-size:13px");
   } else if (stage !== "done") {
-    if (now < start) {
+    if (now < opensFrom) {
       const wait = add(action, "p", "", "margin:0;font-size:14px;font-weight:bold;color:#E8C77E");
       const tick = () => {
+        if (Date.now() >= opensFrom) { renderStudentMock(); return; }
         const left = (start - Date.now()) / 1000;
-        if (left <= 0) { renderStudentMock(); return; }
         wait.textContent = "⏳ Starts in " + (left > 86400 ? Math.floor(left / 86400) + " day(s) " : "") +
           fmtTime(left % 86400);
       };
@@ -416,22 +476,75 @@ function myCard(r, session, me, course) {
           }
         });
       }
-    } else if (stage === "registered" && now > start + late) {
-      add(action, "p", "⛔ The start time has passed (late entry closes " + Math.round(late / 60000) +
+    } else if (stage === "registered" && now > lateFrom + late) {
+      add(action, "p", noLate
+        ? "⛔ The test has started. Late entry is not allowed. Please contact Admin."
+        : "⛔ The start time has passed (late entry closes " + Math.round(late / 60000) +
         " minutes after the start). Please contact Admin.", "margin:0;color:#FFB4B4;font-size:13px;line-height:1.5");
     } else {
-      const go = add(action, "button", stage === "registered" ? "▶ Start Mock Test" : "▶ Continue Mock Test",
-        "width:100%;padding:14px;font-size:16px;" + GOLD_BTN);
-      go.type = "button";
-      go.addEventListener("click", () => runExam(r, session, me));
+      const startButton = () => {
+        action.innerHTML = "";
+        const go = add(action, "button", stage === "registered" ? "▶ Start Mock Test" : "▶ Continue Mock Test",
+          "width:100%;padding:14px;font-size:16px;" + GOLD_BTN);
+        go.type = "button";
+        go.addEventListener("click", () => runExam(r, session, me));
+      };
+      if (room && stage === "registered") {
+        // wait for check-in and the invigilator's Start (live)
+        add(action, "p", "Loading...", "margin:0;color:#C8D0E4;font-size:13px");
+        admitReady.then(a => studentGate(action, r, session, a, startButton, s2 => {
+          const st = roomMs(s2.startedAt);
+          if (s2.needStart && st && Date.now() > st + late) {
+            action.innerHTML = "";
+            add(action, "p", noLate
+              ? "⛔ The test has started. Late entry is not allowed. Please contact the invigilator."
+              : "⛔ Late entry closed " + Math.round(late / 60000) +
+              " minutes after the start. Please contact the invigilator or Admin.",
+              "margin:0;color:#FFB4B4;font-size:13px;line-height:1.5");
+            return false;
+          }
+          return true;
+        }));
+      } else {
+        startButton();
+      }
     }
   }
 
-  // Speaking video button
+  // Speaking: face-to-face room, or video call (a student may switch)
+  const speakBox = add(card, "div");
   if (session && typeof r.speakingBand !== "number") {
+    const canSwitch = session.speakingMode === "both" && now < speakAt;
+    const switchBtn = (text, to) => {
+      const sw = add(speakBox, "button", text,
+        "width:100%;margin-top:8px;padding:10px;border-radius:12px;font-size:13px;font-weight:bold;" +
+        "background:transparent;color:#E8C77E;border:1px dashed #E8C77E88");
+      sw.type = "button";
+      sw.addEventListener("click", async () => {
+        if (!confirm(to === "video"
+          ? "Take your Speaking test by video call instead of coming to the room?\nYour time stays " + (r.slotTime || "") + "."
+          : "Come to the test room for a face-to-face Speaking test?\nYour time stays " + (r.slotTime || "") + ".")) return;
+        sw.disabled = true;
+        try {
+          await updateDoc(doc(db, "mockResults", r.id), { speakingMode: to, speakingModeAt: serverTimestamp() });
+          renderStudentMock();
+        } catch (error) { alert("Could not change: " + error.message); sw.disabled = false; }
+      });
+    };
+    if (spMode === "room") {
+      const box = add(speakBox, "div", "", "margin-top:10px;padding:10px 12px;border-radius:12px;background:#FFFFFF10;border:1px solid #FFFFFF26");
+      box.className = "mk-rows";
+      add(box, "p", "👤 Face-to-face Speaking at " + (r.slotTime || "") + " · " + speakingRoomOf(session),
+        "margin:0;font-size:14px;font-weight:bold;color:#E6EAF3");
+      add(box, "p", "Come 10 minutes early and wait outside the room until the examiner calls you.",
+        "margin:4px 0 0;font-size:12px;color:#C8D0E4");
+      if (canSwitch) switchBtn("Can't come? Switch to a video call", "video");
+    }
+  }
+  if (session && typeof r.speakingBand !== "number" && spMode === "video") {
     const slot = (session.slots || []).find(sl => sl.id === r.slotId) || { id: r.slotId };
     const canJoin = now >= speakAt - 10 * 60000 && now <= speakAt + 45 * 60000;
-    const join = add(action, "button", canJoin ? "🎥 Join Speaking video call" :
+    const join = add(speakBox, "button", canJoin ? "🎥 Join Speaking video call" :
       "🎥 Speaking video opens 10 min before " + (r.slotTime || ""),
       "width:100%;margin-top:10px;padding:12px;border-radius:12px;font-weight:bold;font-size:14px;" +
       (canJoin ? "border:0;background:#16865B;color:white" : "background:transparent;color:#AEB8D0;border:1px solid #FFFFFF33"));
@@ -439,8 +552,22 @@ function myCard(r, session, me, course) {
     join.disabled = !canJoin;
     join.addEventListener("click", () => openLink(videoLink(session, slot)));
     if (canJoin) {
-      add(action, "p", "Allow camera and microphone. Keep your video ON for the whole Speaking test.",
+      add(speakBox, "p", "Allow camera and microphone. Keep your video ON for the whole Speaking test.",
         "margin:6px 0 0;font-size:12px;color:#C8D0E4");
+    }
+    if (session.speakingMode === "both" && now < speakAt) {
+      const sw = add(speakBox, "button", "Switch back to face-to-face in the room",
+        "width:100%;margin-top:8px;padding:10px;border-radius:12px;font-size:13px;font-weight:bold;" +
+        "background:transparent;color:#C8D0E4;border:1px dashed #FFFFFF44");
+      sw.type = "button";
+      sw.addEventListener("click", async () => {
+        if (!confirm("Come to the test room for a face-to-face Speaking test?")) return;
+        sw.disabled = true;
+        try {
+          await updateDoc(doc(db, "mockResults", r.id), { speakingMode: "room", speakingModeAt: serverTimestamp() });
+          renderStudentMock();
+        } catch (error) { alert("Could not change: " + error.message); sw.disabled = false; }
+      });
     }
   }
 
@@ -474,6 +601,7 @@ function myCard(r, session, me, course) {
 async function saveResult(r, data) {
   await withTimeout(updateDoc(doc(db, "mockResults", r.id), { ...data, updatedAt: serverTimestamp() }));
   Object.assign(r, data);
+  if (data.stage) admitStage(r, data.stage);
 }
 
 function transition(title, lines, buttonText, onGo) {
@@ -501,9 +629,56 @@ function transition(title, lines, buttonText, onGo) {
   return body;
 }
 
+// Listening / Reading marked with the answer key, which a student can open
+// only after handing in that part (Firebase checks this).
+async function markPart(r, session, part, field, res) {
+  if (typeof res.correct === "number") return res;
+  const key = await mockKey(session, field);
+  if (!key) return res;
+  const m = markWithKey(key, res.answers || {});
+  const band = part === "listening"
+    ? (await import("./listening.js")).listeningBand(m.correct, m.total)
+    : (await import("./reading.js")).readingBand(m.correct, m.total,
+        field === "readingGeneral" ? "general" : "academic");
+  return { ...res, correct: m.correct, total: m.total, band };
+}
+
+// Results saved without a score (internet dropped right after a part)
+async function finishMockMarks(mine, sessions) {
+  for (const r of mine) {
+    const session = sessions.find(s => s.id === r.sessionId);
+    if (!session || !session.paper) continue;
+    const fix = {};
+    if (r.listening && r.listening.correct == null) {
+      const L = await markPart(r, session, "listening", "listening", r.listening);
+      if (typeof L.correct === "number") fix.listening = L;
+    }
+    if (r.reading && r.reading.correct == null) {
+      const field = r.reading.field || (r.course === "general" ? "readingGeneral" : "readingAcademic");
+      const R = await markPart(r, session, "reading", field, r.reading);
+      if (typeof R.correct === "number") fix.reading = R;
+    }
+    if (Object.keys(fix).length) {
+      try { await saveResult(r, fix); } catch (e) { Object.assign(r, fix); }
+    }
+  }
+}
+
 async function runExam(r, session, me) {
   const stage = r.stage || "registered";
   const back = () => renderStudentMock();
+
+  if (["registered", "listening", "reading", "readingStarted", "writing", "writingStarted"].includes(stage)) {
+    try {
+      await openPaper(session);
+    } catch (error) {
+      transition("Test paper not open", [
+        ["⏳", "The question paper opens at the start time and closes a few hours later."],
+        ["⚠️", "Could not open it: " + error.message, true]
+      ], "← Back", back);
+      return;
+    }
+  }
 
   if (stage === "registered" || stage === "listening") {
     const item = { ...session.listening, id: "mock-" + session.id + "-L" };
@@ -513,10 +688,10 @@ async function runExam(r, session, me) {
       onDone: async res => {
         const box = transition("✓ Listening finished", [["⏳", "Saving your answers..."]], "Please wait", () => {});
         try {
-          await saveResult(r, {
-            stage: "reading",
-            listening: { correct: res.correct, total: res.total, band: res.band, answers: res.answers }
-          });
+          let L = { correct: res.correct, total: res.total, band: res.band, answers: res.answers };
+          await saveResult(r, { stage: "reading", listening: L });
+          L = await markPart(r, session, "listening", "listening", L);
+          if (typeof L.correct === "number" && L !== r.listening) await saveResult(r, { listening: L }).catch(() => {});
           runExam(r, session, me);
         } catch (error) {
           box.textContent = "Could not save: " + error.message + ". Check your internet and tap Continue Mock Test.";
@@ -542,16 +717,17 @@ async function runExam(r, session, me) {
   if (stage === "reading" || stage === "readingStarted") {
     const src = r.course === "general" && session.readingGeneral ? session.readingGeneral : session.readingAcademic;
     if (!src) { await saveResult(r, { stage: "writing" }); return runExam(r, session, me); }
+    const field = src === session.readingGeneral ? "readingGeneral" : "readingAcademic";
     const item = { ...src, id: "mock-" + session.id + "-R-" + (src === session.readingGeneral ? "g" : "a") };
     const start = () => import("./reading.js").then(m => m.runMockReading(item, me, {
       onBack: back,
       onDone: async res => {
         const box = transition("✓ Reading finished", [["⏳", "Saving your answers..."]], "Please wait", () => {});
         try {
-          await saveResult(r, {
-            stage: "writing",
-            reading: { correct: res.correct, total: res.total, band: res.band, answers: res.answers }
-          });
+          let R = { correct: res.correct, total: res.total, band: res.band, answers: res.answers, field };
+          await saveResult(r, { stage: "writing", reading: R });
+          R = await markPart(r, session, "reading", field, R);
+          if (typeof R.correct === "number" && R !== r.reading) await saveResult(r, { reading: R }).catch(() => {});
           runExam(r, session, me);
         } catch (error) {
           box.textContent = "Could not save: " + error.message + ". Check your internet and tap Continue Mock Test.";
@@ -818,7 +994,25 @@ function writingForm(parent, r, onSaved) {
 function speakingForm(parent, r, session, onSaved) {
   const form = add(parent, "div", "", "margin-top:10px;padding:12px;border-radius:12px;background:#F5F7FB");
   const slot = ((session && session.slots) || []).find(sl => sl.id === r.slotId) || { id: r.slotId };
-  if (session) {
+  const mode = speakingModeOf(r, session);
+  if (session && session.speakingMode === "both") {
+    const top = add(form, "div", "", "display:flex;gap:8px;align-items:center;margin:0 0 10px;padding:10px;border-radius:10px;background:white");
+    add(top, "span", mode === "room" ? "👤 Face-to-face · " + speakingRoomOf(session) : "🎥 Video call (student chose)",
+      "flex:1;font-weight:bold;font-size:13px;color:#17233B");
+    const sw = add(top, "button", mode === "room" ? "Switch to video" : "Switch to room", GREY_BTN + ";padding:8px 10px;font-size:12px");
+    sw.type = "button";
+    sw.addEventListener("click", async () => {
+      const to = mode === "room" ? "video" : "room";
+      sw.disabled = true;
+      try {
+        await updateDoc(doc(db, "mockResults", r.id), { speakingMode: to, speakingModeAt: serverTimestamp() });
+        r.speakingMode = to;
+        parent.innerHTML = "";
+        speakingForm(parent, r, session, onSaved);
+      } catch (error) { alert("Could not change: " + error.message); sw.disabled = false; }
+    });
+  }
+  if (session && mode === "video") {
     const join = add(form, "button", "🎥 Open video call", "width:100%;padding:12px;margin-bottom:10px;border:0;border-radius:10px;font-weight:bold;background:#16865B;color:white");
     join.type = "button";
     join.addEventListener("click", () => openLink(videoLink(session, slot)));
@@ -900,7 +1094,7 @@ function resultCard(r, session, options = {}) {
     readingStarted: "In Reading", writing: "Writing next", writingStarted: "In Writing", done: "Finished L/R/W" };
   add(head, "span", stageText[r.stage] || r.stage || "",
     "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:11px;font-weight:bold;background:#EEF1F7;color:#45506A");
-  add(card, "p", (r.sessionTitle || "") + " · 🎙️ " + (r.slotTime || "") +
+  add(card, "p", (r.sessionTitle || "") + " · " + (speakingModeOf(r, session) === "room" ? "👤 Face-to-face " : "🎥 Video ") + (r.slotTime || "") +
     (r.speakingExaminerName ? " · " + r.speakingExaminerName : ""), MUTED + ";margin:6px 0 0");
   bandGrid(card, r);
 
@@ -933,10 +1127,12 @@ async function renderTeacherMock() {
     const [mineSpeaking, batchLists, sessions] = await Promise.all([
       fetchList(query(collection(db, "mockResults"), where("speakingExaminerId", "==", profile.uid))),
       Promise.all(ids.map(id => fetchList(query(collection(db, "mockResults"), where("batchId", "==", id))))),
-      fetchList(collection(db, "mockSessions"))
+      fetchList(collection(db, "mockSessions")).then(withPapers)
     ]);
     const writing = batchLists.flat().filter(r => r.stage === "done");
     box.innerHTML = "";
+
+    invigilatorSection(box, sessions, profile, renderTeacherMock);
 
     add(box, "h3", "🎙️ My Speaking slots (" + mineSpeaking.length + ")", "margin:14px 0 6px");
     if (!mineSpeaking.length) add(box, "p", "No Speaking slots assigned to you.", MUTED);
@@ -1055,7 +1251,7 @@ async function renderAdminMock(tab = "sessions") {
 
 async function adminSessions(box) {
   const [items, teachers, batches, sessions, results] = await Promise.all([
-    fetchList(collection(db, "practiceItems")),
+    fetchList(collection(db, "practiceItems")).then(withStaffKeys),
     fetchList(query(collection(db, "users"), where("role", "==", "teacher"))),
     activeBatches(),
     fetchList(collection(db, "mockSessions")),
@@ -1104,11 +1300,15 @@ async function adminSessions(box) {
   label(form, "Late entry allowed for (minutes after start)");
   const late = document.createElement("select");
   late.style.cssText = INPUT;
-  [10, 15, 30, 60, 120].forEach(m => {
-    const o = document.createElement("option"); o.value = m; o.textContent = m + " minutes"; late.appendChild(o);
+  [0, 10, 15, 30, 60, 120].forEach(m => {
+    const o = document.createElement("option"); o.value = m;
+    o.textContent = m ? m + " minutes" : "No late entry (start together)";
+    late.appendChild(o);
   });
-  late.value = "30";
+  late.value = "0";
   form.appendChild(late);
+
+  const getRoom = roomFields(form, activeTeachers);
 
   add(form, "h4", "Tests", "margin:10px 0 4px;color:#1746A2");
   add(form, "p",
@@ -1139,7 +1339,7 @@ async function adminSessions(box) {
   showPracticeTests(false);
   usePracticeBox.addEventListener("change", () => showPracticeTests(usePracticeBox.checked));
 
-  add(form, "h4", "Speaking video slots", "margin:10px 0 4px;color:#1746A2");
+  add(form, "h4", "Speaking slots", "margin:10px 0 4px;color:#1746A2");
   label(form, "Speaking date");
   const speakDate = document.createElement("input");
   speakDate.type = "date";
@@ -1222,25 +1422,29 @@ async function adminSessions(box) {
     create.textContent = "Creating...";
     try {
       const ref = doc(collection(db, "mockSessions"));
-      await withTimeout(setDoc(ref, {
-        title: title.value.trim(),
-        examDate: examDate.value,
-        startTime: startTime.value,
-        lateMinutes: Number(late.value),
-        speakingDate: speakDate.value || examDate.value,
-        batchIds: [aud.value],
+      // questions go to mockPapers (open only at exam time), answers to mockKeys
+      const content = {
         listening: get(selL.value),
         readingAcademic: get(selRA.value),
         readingGeneral: get(selRG.value),
         task1Academic: get(selT1A.value),
         task1General: get(selT1G.value),
         task2: get(selT2.value),
-        speaking: get(selS.value),
+        speaking: get(selS.value)
+      };
+      await withTimeout(createMock(ref, {
+        title: title.value.trim(),
+        examDate: examDate.value,
+        startTime: startTime.value,
+        lateMinutes: Number(late.value),
+        speakingDate: speakDate.value || examDate.value,
+        batchIds: [aud.value],
+        ...getRoom(),
         slots,
         registrationOpen: true,
         createdBy: profile.uid,
         createdAt: serverTimestamp()
-      }));
+      }, content));
       renderAdminMock("sessions");
     } catch (error) {
       msg.textContent = "Could not create: " + error.message;
@@ -1258,6 +1462,10 @@ async function adminSessions(box) {
       MUTED);
     add(card, "p", "👥 " + regs.length + " registered · " + regs.filter(r => r.stage === "done").length + " finished",
       "margin:4px 0;font-weight:bold;color:#16865B");
+    add(card, "p", "🧑‍🏫 " + ((s.invigilatorNames || []).filter(Boolean).join(", ") || "No invigilator") +
+      (s.needStart ? " · ▶ Start button" + (roomMs(s.startedAt) ? " (started)" : "") : "") +
+      (s.checkIn ? " · 🪪 Check-in" : "") + (s.venue ? " · 📍 " + s.venue : ""),
+      "margin:0 0 4px;font-size:12.5px;color:#45506A");
     add(card, "p", s.registrationOpen === false ? "🔒 Registration closed" : "🟢 Registration open",
       "margin:0 0 8px;font-size:13px");
     const b = add(card, "div", "", "display:flex;gap:8px;flex-wrap:wrap");
@@ -1269,6 +1477,12 @@ async function adminSessions(box) {
         renderAdminMock("sessions");
       } catch (error) { alert(error.message); }
     });
+    const roomBtn = add(b, "button", "🧑‍🏫 Exam room", BTN);
+    roomBtn.type = "button";
+    roomBtn.addEventListener("click", () => openRoom(s, {
+      admin: true, teachers: activeTeachers, myName: profile.name || "Admin",
+      back: () => renderAdminMock("sessions")
+    }));
     const list = add(b, "button", "👥 Slots", GREY_BTN);
     list.type = "button";
     const area = add(card, "div");
@@ -1276,7 +1490,8 @@ async function adminSessions(box) {
       area.innerHTML = "";
       (s.slots || []).slice().sort((a, c) => a.time.localeCompare(c.time)).forEach(sl => {
         const r = regs.find(x => x.slotId === sl.id);
-        add(area, "p", "🕑 " + sl.time + " · " + (sl.examinerName || "Admin") + " → " + (r ? "👤 " + r.studentName : "free"),
+        add(area, "p", "🕑 " + sl.time + " · " + (sl.examinerName || "Admin") + " → " +
+          (r ? (speakingModeOf(r, s) === "room" ? "👤 " : "🎥 ") + r.studentName : "free"),
           "margin:4px 0;font-size:13px");
       });
     });
@@ -1285,7 +1500,7 @@ async function adminSessions(box) {
       del.type = "button";
       del.addEventListener("click", async () => {
         if (!confirm("Delete this mock day?")) return;
-        try { await deleteDoc(doc(db, "mockSessions", s.id)); renderAdminMock("sessions"); } catch (error) { alert(error.message); }
+        try { await deleteDoc(doc(db, "mockSessions", s.id)); await dropMock(s.id); renderAdminMock("sessions"); } catch (error) { alert(error.message); }
       });
     }
   });
@@ -1294,7 +1509,7 @@ async function adminSessions(box) {
 async function adminResults(box) {
   const [results, sessions] = await Promise.all([
     fetchList(collection(db, "mockResults")),
-    fetchList(collection(db, "mockSessions"))
+    fetchList(collection(db, "mockSessions")).then(withPapers)
   ]);
   box.innerHTML = "";
   label(box, "Mock day");

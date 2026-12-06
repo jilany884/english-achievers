@@ -818,6 +818,8 @@ async function openTeacherView(x, batches, students, backFilter) {
     add(wrap, "p", "No phone number added yet.", "tp-sub");
   }
 
+  if (window.eaAccountTools) window.eaAccountTools(wrap, { ...x, role: "teacher" });   // admin: Block / Delete
+
   const myIds = (Array.isArray(x.assignedBatches) ? x.assignedBatches : []).map(b => typeof b === "string" ? b : b && b.id).filter(Boolean);
   const mine = students.filter(s => myIds.includes(s.batchId) && s.status === "active");
 

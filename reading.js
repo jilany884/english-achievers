@@ -10,6 +10,7 @@ import {
   auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
+import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, saveTest, forgetStaffKeys } from "./answer-keys.js";
 
 const $ = id => document.getElementById(id);
 
@@ -349,6 +350,7 @@ function normalise(value) {
 
 function isCorrect(q, given) {
   if (given === undefined || given === null || given === "") return false;
+  if (q.answer === undefined || q.answer === null || q.answer === "") return false;
 
   if (q.type === "GAP") {
     return q.answer.split("/").map(normalise).includes(normalise(given));
@@ -437,6 +439,7 @@ function readAttempt(attempt) {
     const data = JSON.parse(attempt.answerText || "{}");
     return {
       answers: data.answers || {},
+      pending: data.correct === null,
       correct: Number(data.correct) || 0,
       total: Number(data.total) || 0
     };
@@ -455,6 +458,7 @@ function answerLabel(q, value) {
 }
 
 function correctLabel(q) {
+  if (q.answer === undefined || q.answer === null || q.answer === "") return "–";
   return q.type === "GAP"
     ? q.answer.split("/").join(" or ")
     : answerLabel(q, q.answer);
@@ -636,6 +640,9 @@ async function renderStudentReading() {
       const mine = attempts
         .filter(a => a.skill === "reading")
         .sort((a, b) => toMillis(b.submittedAt) - toMillis(a.submittedAt));
+
+      // correct answers open only for tests already done
+      await prepareStudent(items, mine, mark);
 
       const mineItems = items.filter(item => testFits(item, module));
       const full = mineItems.filter(isFullTest);
@@ -1256,14 +1263,16 @@ function runTest(item, me) {
 
     if (hooks) {
       // Mock Test: give the answers back to mock.js
-      const r = mark(item, answers);
+      // answers are not in the paper: mock.js marks after hand-in
+      const keyed = hasKeys(item);
+      const r = keyed ? mark(item, answers) : { correct: null, total: allQuestions(item).length };
       submitting = true;
       stopTimer();
       storageSet(draftKey, "");
       storageSet(startKey, "");
       hooks.onDone({
         answers, correct: r.correct, total: r.total,
-        band: bandEstimate(r.correct, r.total, bandModuleFor(item)),
+        band: keyed ? bandEstimate(r.correct, r.total, bandModuleFor(item)) : null,
         spent: Math.min(limit, Math.round((Date.now() - startedAt) / 1000)),
         timeUp: !!timeUp
       });
@@ -1279,7 +1288,6 @@ function runTest(item, me) {
       return;
     }
 
-    const result = mark(item, answers);
     const spent = Math.min(limit, Math.round((Date.now() - startedAt) / 1000));
 
     submitting = true;
@@ -1289,7 +1297,7 @@ function runTest(item, me) {
     }
 
     try {
-      await withTimeout(setDoc(doc(collection(db, "practiceAttempts")), {
+      const result = await withTimeout(submitAttempt(item, {
         practiceId: item.id,
         practiceTitle: item.title || "",
         skill: "reading",
@@ -1299,12 +1307,10 @@ function runTest(item, me) {
         studentId: me.uid,
         studentName: me.name || "Student",
         studentEmail: me.email || "",
-        answerText: JSON.stringify({ answers, correct: result.correct, total: result.total }),
-        wordCount: result.correct,
         timeSpentSeconds: spent,
         status: "submitted",
         submittedAt: serverTimestamp()
-      }));
+      }, answers, mark), 25000);
 
       storageSet(draftKey, "");
       storageSet(startKey, "");
@@ -1396,6 +1402,13 @@ function renderReview(item, attempt, justFinished) {
 
   if (justFinished) add(wrap, "h2", "✅ Submitted!", "margin:16px 0 0");
   add(wrap, "h3", item ? item.title : "Reading result", "margin:10px 0 0");
+
+  if (data.pending || (item && !hasKeys(item))) {
+    add(wrap, "div", "✅ Your answers are saved. The score and correct answers will show here " +
+      "when your internet is working – open this result again from the Results tab.",
+      CARD + ";background:#EAF7F0;border-color:#BFE5D0;color:#17603F;font-weight:bold;line-height:1.5");
+    return;
+  }
 
   scoreBanner(wrap, data.correct, data.total,
     fmtTime(attempt.timeSpentSeconds || 0) + " spent", bandModuleFor(item));
@@ -1631,8 +1644,9 @@ async function renderResults(container) {
 
     attempts = attempts.filter(a => a.skill === "reading");
 
-    (await fetchList(query(collection(db, "practiceItems"), where("skill", "==", "reading"))))
+    (await withStaffKeys(await fetchList(query(collection(db, "practiceItems"), where("skill", "==", "reading")))))
       .forEach(item => items.set(item.id, item));
+    fillPending(items, attempts, mark);
 
     allowed.forEach(b => {
       const option = document.createElement("option");
@@ -2416,6 +2430,8 @@ async function renderAdminTests(box) {
         fetchList(collection(db, "practiceAttempts"))
       ]);
 
+      forgetStaffKeys();
+      await withStaffKeys(items);
       items.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
 
       form.innerHTML = "";
@@ -2423,14 +2439,14 @@ async function renderAdminTests(box) {
 
 
       testForm(form, batches, null, async data => {
-        await withTimeout(setDoc(doc(collection(db, "practiceItems")), {
+        await withTimeout(saveTest(null, {
           skill: "reading",
           task: data.sections.length > 1 ? "reading-full" : "reading",
           ...data,
           createdBy: profile.uid,
           createdByName: profile.name || "Admin",
           createdAt: serverTimestamp()
-        }));
+        }, "reading"));
         await load();
       });
 
@@ -2505,10 +2521,10 @@ async function renderAdminTests(box) {
             "color:#9A6A00;font-size:13px;line-height:1.5");
         }
         testForm(edit, batches, item, async data => {
-          await withTimeout(updateDoc(doc(db, "practiceItems", item.id), {
+          await withTimeout(saveTest(item.id, {
             ...data,
             task: data.sections.length > 1 ? "reading-full" : "reading"
-          }));
+          }, "reading"));
           await load();
         });
         built = true;
@@ -2527,6 +2543,7 @@ async function renderAdminTests(box) {
       delBtn.disabled = true;
       try {
         await withTimeout(deleteDoc(doc(db, "practiceItems", item.id)));
+        await deleteDoc(doc(db, "practiceKeys", item.id)).catch(() => {});
         await load();
       } catch (error) {
         alert("Could not delete: " + error.message);

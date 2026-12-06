@@ -643,8 +643,9 @@ async function loadDashboard(user) {
     }
 
     if (data.status !== "active") {
-      $("restrictedMessage").textContent =
-        "Your account currently does not have platform access.";
+      $("restrictedMessage").textContent = data.status === "blocked"
+        ? "Your account has been blocked. Please contact English Achievers."
+        : "Your account currently does not have platform access.";
       showSection("restrictedSection");
       return;
     }

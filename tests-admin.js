@@ -13,6 +13,7 @@ import {
   serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { icon } from "./theme.js";
+import { withStaffKeys, saveTest, protectCard } from "./answer-keys.js";
 
 const $ = id => document.getElementById(id);
 let me = null;
@@ -61,7 +62,7 @@ function bandOf(a) {
     try {
       const j = JSON.parse(a.answerText || "{}");
       const total = Number(j.total) || 0;
-      if (!total) return null;
+      if (!total || j.correct === null) return null;
       const raw = Math.round((Number(j.correct) || 0) / total * 40);
       const r = BANDS[a.skill].find(([min]) => raw >= min);
       return r ? r[1] : 2;
@@ -206,6 +207,7 @@ async function openTests() {
   const wrap = add(content, "div", null, "ta");
   add(wrap, "h2", "Manage IELTS Tests", "ta-title");
   add(wrap, "p", "All Listening, Reading, Writing and Speaking tests in one place.", "ta-sub");
+  protectCard(add(wrap, "div"));
   const body = add(wrap, "div");
   add(body, "p", "Loading tests…", "ta-empty");
   try { cache = await load(); } catch (e) {
@@ -375,9 +377,19 @@ function actions(box, item, batches, st, body) {
     try {
       const data = { ...item };
       delete data.id;
-      const ref = doc(collection(db, "practiceItems"));
-      await setDoc(ref, { ...data, title: (item.title || "Test") + " (copy)", batchIds: [], forMock: false,
-        createdBy: me.uid, createdByName: me.name || "Admin", createdAt: serverTimestamp() });
+      const fresh = { ...data, title: (item.title || "Test") + " (copy)", batchIds: [], forMock: false,
+        createdBy: me.uid, createdByName: me.name || "Admin", createdAt: serverTimestamp() };
+      let newId;
+      if (item.skill === "listening" || item.skill === "reading") {
+        // answers live in practiceKeys: copy them too
+        await withStaffKeys([data]);
+        newId = await saveTest(null, fresh, item.skill);
+      } else {
+        const ref = doc(collection(db, "practiceItems"));
+        await setDoc(ref, fresh);
+        newId = ref.id;
+      }
+      const ref = { id: newId };
       cache.items.unshift({ ...data, id: ref.id, title: (item.title || "Test") + " (copy)", batchIds: [], forMock: false, createdAt: Date.now() });
       toast("✓ Copy made (hidden)");
       state.type = "all";
@@ -400,6 +412,9 @@ function actions(box, item, batches, st, body) {
     del.disabled = true;
     try {
       await deleteDoc(doc(db, "practiceItems", item.id));
+      if (item.skill === "listening" || item.skill === "reading") {
+        await deleteDoc(doc(db, "practiceKeys", item.id)).catch(() => {});
+      }
       cache.items = cache.items.filter(x => x.id !== item.id);
       toast("Test deleted");
       draw(body);
