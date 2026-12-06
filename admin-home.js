@@ -218,7 +218,7 @@ function style() {
 const GROUPS = [
   { name: "Students", ic: "users", pages: [["adminStudents", "Manage & approve"], ["adminProfiles", "Profiles"]] },
   { name: "Teachers", ic: "teacher", pages: [["adminTeachers", "Manage"], ["adminTeacherProfiles", "Profiles"]] },
-  { name: "IELTS Tests & Practice", ic: "library", pages: [["adminTests", "All tests"], ["adminMock", "Mock tests"], ["adminListening", "Listening"],
+  { name: "IELTS Tests & Practice", ic: "library", pages: [["adminTests", "All tests"], ["adminMock", "Mock tests"], ["adminMockCert", "Certificates"], ["adminListening", "Listening"],
     ["adminReading", "Reading"], ["adminWriting", "Writing"], ["adminSpeaking", "Speaking"]] }
 ];
 const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
