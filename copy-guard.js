@@ -82,7 +82,9 @@ function update() {
 let secureNow = null;
 function secure(want) {
   const cap = window.Capacitor;
-  const plug = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Secure;
+  if (!(cap && cap.isNativePlatform && cap.isNativePlatform())) return;
+  let plug = (cap.Plugins && cap.Plugins.Secure) || (window.eaPlugin && window.eaPlugin("Secure"));
+  if (!plug && typeof cap.nativePromise === "function") plug = { set: o => cap.nativePromise("Secure", "set", o) };
   if (!plug || secureNow === want) return;
   secureNow = want;
   plug.set({ on: want }).catch(() => { secureNow = null; });

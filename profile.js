@@ -1528,6 +1528,19 @@ document.addEventListener("click", event => {
     return false;
   }
 
+  // visible "← Back…" / "← All videos" style button inside the open page
+  function innerBack() {
+    const page = $("pageContent");
+    if (!page) return null;
+    const list = [...page.querySelectorAll("button, a")].filter(b => {
+      const t = (b.textContent || "").trim();
+      if (!/^(←|⬅)/.test(t) || /^(←|⬅)\s*prev/i.test(t)) return false;
+      if (b.disabled || b.id === "backBtn") return false;
+      return b.offsetParent !== null || getComputedStyle(b).position === "fixed";
+    });
+    return list[0] || null;
+  }
+
   function testRunning() {
     const page = $("pageContent");
     if (!page) return false;
@@ -1545,13 +1558,21 @@ document.addEventListener("click", event => {
         push("page");
         return;
       }
+      // a "← Back to …" button on the page goes one step back first
+      // (test → test list); only then the whole page closes
+      const inner = innerBack();
+      if (inner) { inner.click(); push("page"); return; }
       const back = $("backBtn");
       if (back) back.click();
       return;
     }
 
     // On the dashboard
-    if (Date.now() - exitArmed < 2000) { history.back(); return; }   // second Back → leave
+    if (Date.now() - exitArmed < 2000) {                                // second Back → leave
+      if (window.eaNative && window.eaNative.exitApp) window.eaNative.exitApp();
+      else history.back();
+      return;
+    }
     exitArmed = Date.now();
     toast("Press back again to exit");
     push("home");

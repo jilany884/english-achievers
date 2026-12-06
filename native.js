@@ -15,7 +15,36 @@ import { auth, db, doc, setDoc, deleteDoc, serverTimestamp } from "./firebase.js
 
 const Cap = window.Capacitor;
 const isNative = !!(Cap && typeof Cap.isNativePlatform === "function" && Cap.isNativePlatform());
-const P = name => (Cap && Cap.Plugins && Cap.Plugins[name]) || null;
+// The website has no @capacitor/core, so Capacitor.Plugins stays empty.
+// Build each plugin from the list the app gives (Capacitor.PluginHeaders):
+// every method calls the phone through Capacitor.nativePromise.
+const plugCache = {};
+const P = name => {
+  if (!Cap) return null;
+  if (plugCache[name]) return plugCache[name];
+  let p = (Cap.Plugins && Cap.Plugins[name]) || null;
+  if (!p) {
+    const h = (Cap.PluginHeaders || []).find(x => x.name === name);
+    if (h && typeof Cap.nativePromise === "function") {
+      p = {};
+      (h.methods || []).forEach(m => {
+        if (m.name === "addListener" || m.name === "removeListener") return;
+        if (m.rtype === "callback") p[m.name] = (opts, cb) => Cap.nativeCallback(name, m.name, opts || {}, cb);
+        else p[m.name] = opts => Cap.nativePromise(name, m.name, opts || {});
+      });
+      p.addListener = (ev, cb) => {
+        const handle = Cap.addListener(name, ev, cb);
+        const pr = Promise.resolve(handle);
+        pr.remove = () => handle.remove();
+        return pr;
+      };
+      if (!p.removeAllListeners) p.removeAllListeners = () => Promise.resolve();
+    }
+  }
+  if (p) plugCache[name] = p;
+  return p;
+};
+window.eaPlugin = P;
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const WEB_HOME = "https://jilany884.github.io/english-achievers/";
 
@@ -36,22 +65,17 @@ function start() {
   const Splash = P("SplashScreen");
   if (Splash) window.addEventListener("load", () => setTimeout(() => Splash.hide().catch(() => {}), 300));
 
-  // ---------- Back button: close what is open, then go back, then leave
+  // ---------- Back button: same steps as the website's Back
+  // (profile.js: close pop-up → one step back inside the page → dashboard
+  //  → "press back again to exit"), so we only go back in history here.
   const App = P("App");
   if (App) {
-    App.addListener("backButton", () => {
-      const overlay = document.querySelector("#rcWrap .rc-back, #ctWrap .ct-back, #ntShade .nt-head button:last-child");
-      if (overlay) { overlay.click(); return; }
-      const side = document.querySelector("#adSide.open");
-      if (side) { const s = document.querySelector("#adShade"); if (s) s.click(); return; }
-      const content = document.getElementById("contentSection");
-      if (content && !content.classList.contains("hidden")) {
-        const back = document.getElementById("backBtn") || document.querySelector('#bottomNav [data-page="dashboard"]');
-        if (back) { back.click(); return; }
-      }
-      App.exitApp();
+    App.addListener("backButton", e => {
+      if (e && e.canGoBack) history.back();
+      else App.exitApp();
     });
   }
+  window.eaNative.exitApp = () => { if (App) App.exitApp(); };
 
   // ---------- outside links → in-app browser (Chrome Custom Tab)
   const realOpen = window.open.bind(window);
@@ -118,7 +142,10 @@ function goWhenReady(page) {
 // =====================================
 window.eaNative.googleSignIn = async () => {
   const FA = P("FirebaseAuthentication");
-  if (!FA) throw new Error("Google sign-in is not available in this app version.");
+  if (!FA) {
+    const names = ((Cap && Cap.PluginHeaders) || []).map(h => h.name).join(", ") || "none";
+    throw new Error("Google sign-in is not available in this app version (app plugins: " + names + ").");
+  }
   const r = await FA.signInWithGoogle({ skipNativeAuth: true });
   const idToken = r && r.credential && r.credential.idToken;
   if (!idToken) throw new Error("Google did not return a sign-in token.");
