@@ -192,13 +192,15 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not(.ad-nb){display:none!important}
 #bottomNav .ad-nb{position:relative}
 #bottomNav .ad-nb em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#C8102E;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:18px;padding:0 5px;box-sizing:border-box}
+/* menu button in the header (computer); on phones the bottom bar has "Menu" */
+.ad-topmenu{display:none;flex:none;margin-left:auto;margin-right:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
+  background:rgba(255,255,255,.1);color:#fff;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer}
+.ad-topmenu + #ntBell{margin-left:0}
 @media (min-width:1100px){
-  body.ea-admin-on{padding-left:250px}
   body.ea-admin-on .container{max-width:1280px}
-  body.ea-admin-on .ad-side{transform:none;box-shadow:none}
-  body.ea-admin-on .ad-shade{display:none!important}
-  body.ea-admin-on .ad-burger{display:none}
   body.ea-admin-on #bottomNav{display:none!important}
+  body.ea-admin-on .ad-topmenu{display:flex}
+  body.ea-admin-on .ad-burger{display:none}
 }
 `;
 
@@ -444,7 +446,24 @@ window.addEventListener("click", e => {
 // BOTTOM BAR (phone) – Home · Students · Classes · Menu
 // =====================================
 const MENU_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+function topMenu() {
+  const bar = document.querySelector(".topbar");
+  let b = $("adTopMenu");
+  if (!admin) { if (b) b.remove(); return; }
+  if (!bar || b) return;
+  b = document.createElement("button");
+  b.id = "adTopMenu";
+  b.type = "button";
+  b.className = "ad-topmenu";
+  b.setAttribute("aria-label", "Open menu");
+  b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg><span>Menu</span>';
+  const before = $("ntBell") || $("logoutBtn");
+  if (before) before.before(b); else bar.appendChild(b);
+  b.addEventListener("click", openSide);
+}
+
 function adminNav() {
+  topMenu();
   const nav = $("bottomNav");
   if (!nav) return;
   if (!admin) { nav.querySelectorAll(".ad-nb").forEach(b => b.remove()); return; }
