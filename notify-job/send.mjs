@@ -78,6 +78,46 @@ async function step(name, fn) {
   try { await fn(); } catch (e) { console.error(name + ":", e.message); state.err = (state.err ? state.err + " · " : "") + name + ": " + e.message; }
 }
 
+// 0. Accounts the admin asked to delete: the login and all the person's data
+async function wipe(col, field, value) {
+  let n = 0;
+  for (;;) {
+    const snap = await db.collection(col).where(field, "==", value).limit(400).get();
+    if (snap.empty) return n;
+    const w = db.batch();
+    snap.docs.forEach(d => w.delete(d.ref));
+    await w.commit();
+    n += snap.size;
+    if (snap.size < 400) return n;
+  }
+}
+await step("delete accounts", async () => {
+  const reqs = list(await db.collection("deleteRequests").get());
+  for (const r of reqs) {
+    const uid = r.uid || r.id;
+    const prof = (await db.collection("users").doc(uid).get()).data() || {};
+    if (prof.role === "admin") { await db.collection("deleteRequests").doc(r.id).delete(); continue; }   // never delete an admin
+    try { await admin.auth().deleteUser(uid); }
+    catch (e) { if (e.code !== "auth/user-not-found") throw e; }
+    let n = 0;
+    for (const [col, field] of [["submissions", "studentId"], ["practiceAttempts", "studentId"], ["mockResults", "studentId"],
+      ["speakingAudio", "studentId"], ["classAttendance", "uid"], ["videoWatch", "uid"], ["notifications", "uid"], ["pushTokens", "uid"]]) {
+      n += await wipe(col, field, uid).catch(() => 0);
+    }
+    if (prof.role === "teacher") {                       // take the name off the batches
+      for (const b of list(await db.collection("batches").get())) {
+        if (b.teacherNames && b.teacherNames[uid] !== undefined) {
+          await db.collection("batches").doc(b.id).update({ ["teacherNames." + uid]: FieldValue.delete() }).catch(() => {});
+        }
+      }
+    }
+    await db.collection("pendingSignups").doc(uid).delete().catch(() => {});
+    await db.collection("users").doc(uid).delete();
+    await db.collection("deleteRequests").doc(r.id).delete();
+    log("deleted account", uid, "(" + (prof.role || "?") + ") and", n, "data item(s)");
+  }
+});
+
 // 1. New homework → students of the batch
 await step("homework", async () => {
   for (const a of await newer("assignments", "createdAt")) {
