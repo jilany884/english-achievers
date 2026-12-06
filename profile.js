@@ -30,6 +30,7 @@ import "./partner.js";
 import "./page-skin.js";
 import "./report-card.js";
 import "./notify.js";
+import "./certificate.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -291,7 +292,7 @@ function tidyMore() {
   }
 
   // Already in the bottom bar, or shown as a tab inside another page → not in the grid
-  ["mock", "assignments", "profile", "grammar", "myFeedback"].forEach(p => {
+  ["mock", "assignments", "profile", "grammar", "myFeedback", "myCertificates"].forEach(p => {
     list.querySelectorAll('[data-page="' + p + '"]').forEach(b => { if (b.style.display !== "none") b.style.display = "none"; });
   });
   const shown = [...list.querySelectorAll(".tool-item")].filter(b => b.style.display !== "none").length;
@@ -1107,7 +1108,7 @@ function drawQuick(dash, before, groups, all) {
 // Tabs on top of pages that belong together
 // Teacher: Results, Homework · Student: Results + Feedback, Vocabulary + Grammar
 const S_TABS = [
-  [["results", "Results"], ["myFeedback", "Teacher feedback"]],
+  [["results", "Results"], ["myFeedback", "Teacher feedback"], ["myCertificates", "Certificates"]],
   [["vocabulary", "Vocabulary"], ["grammar", "Grammar"]]
 ];
 const isStudent = () => !!(me && me.role === "student");

@@ -50,7 +50,7 @@ function add(parent, tag, text, cls) {
 }
 
 const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
-const KIND_IC = { homework: "📋", due: "⏰", class: "🎥", cancel: "❌", feedback: "✅", mock: "📝", notice: "📢", submit: "📥", student: "🧑‍🎓",
+const KIND_IC = { cert: "🎓", homework: "📋", due: "⏰", class: "🎥", cancel: "❌", feedback: "✅", mock: "📝", notice: "📢", submit: "📥", student: "🧑‍🎓",
   report: "⚠️", request: "🗓️", video: "🎬", summary: "📊", test: "🔔" };
 
 const CSS = `
@@ -268,6 +268,30 @@ async function drawPush() {
   const card = add(w, "div", null, "nt-push");
   const t = add(card, "div");
   t.style.flex = "1";
+  if (window.eaNative && window.eaNative.isNative) {          // Android app
+    const st = await window.eaNative.pushState();
+    if (st === "granted" && localStorage.getItem("eaPushOn") === "1") {
+      card.classList.add("ok");
+      add(t, "b", "✅ Phone notifications are on");
+      add(t, "small", "You will get a message for classes, homework, scores and notices.");
+      return;
+    }
+    add(t, "b", st === "denied" ? "Notifications are blocked" : "Get phone notifications");
+    add(t, "small", st === "denied"
+      ? "Turn them on in phone Settings → Apps → English Achievers → Notifications."
+      : "Class reminders, new homework, scores and notices – even when the app is closed.");
+    if (st === "denied") return;
+    const on = add(card, "button", "Turn on");
+    on.type = "button";
+    on.addEventListener("click", async () => {
+      on.disabled = true;
+      on.textContent = "…";
+      const r = await enablePush(true);
+      if (r !== true) { on.disabled = false; on.textContent = "Turn on"; t.querySelector("small").textContent = r; }
+      else drawPush();
+    });
+    return;
+  }
   if (!pushOk()) {
     add(t, "b", "Phone notifications");
     add(t, "small", isIos() && !standalone()
@@ -305,6 +329,7 @@ async function drawPush() {
 // ask = true only after the user tapped "Turn on"
 async function enablePush(ask) {
   try {
+    if (window.eaNative && window.eaNative.isNative) return me ? await window.eaNative.enablePush(ask) : "Please log in first.";
     if (!pushOk() || !me) return "Not supported on this phone.";
     const key = await loadKey();
     if (!key) return "Notifications are not set up yet. Please tell the admin.";
@@ -334,6 +359,7 @@ async function enablePush(ask) {
 
 // Logging out: this phone should stop getting this person's messages
 async function dropToken() {
+  if (window.eaNative && window.eaNative.isNative) await window.eaNative.dropToken();
   let tok = "";
   try { tok = localStorage.getItem("eaPushTok") || ""; localStorage.removeItem("eaPushOn"); localStorage.removeItem("eaPushTok"); } catch (e) { /* ignore */ }
   if (tok) { try { await deleteDoc(doc(db, "pushTokens", tok.slice(0, 700).replace(/\//g, "_"))); } catch (e) { /* ignore */ } }
@@ -474,7 +500,10 @@ onAuthStateChanged(auth, async user => {
   waitTiles(0);
   deepLink();
   // phone already allowed → refresh the token quietly (it can change)
-  try { if (pushOk() && Notification.permission === "granted" && localStorage.getItem("eaPushOn") === "1") enablePush(false); } catch (e) { /* ignore */ }
+  try {
+    if (window.eaNative && window.eaNative.isNative) { if (localStorage.getItem("eaPushOn") === "1") enablePush(false); }
+    else if (pushOk() && Notification.permission === "granted" && localStorage.getItem("eaPushOn") === "1") enablePush(false);
+  } catch (e) { /* ignore */ }
 });
 
 // The admin tiles are drawn a little later
