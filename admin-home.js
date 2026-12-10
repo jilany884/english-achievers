@@ -12,7 +12,7 @@
 
 import {
   auth, db, doc, getDoc, getDocs, updateDoc, collection, query, orderBy, limit,
-  onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp
+  onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
 
@@ -103,6 +103,8 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-bell{position:relative;border:1px solid #E5E8F2;background:#fff;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#141C5E;flex:none}
 .ad-bell em{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#C8102E;color:#fff;font:800 11px/20px Arial,sans-serif;font-style:normal;text-align:center;padding:0 5px}
 .ad-me-av{width:44px;height:44px;border-radius:50%;background:#283593;color:#fff;display:grid;place-items:center;font-weight:800;background-size:cover;background-position:center}
+.ad-upd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-6px 0 14px;font-size:12.5px;color:#5A6482}
+.ad-upd button{border:0;border-radius:999px;padding:7px 14px;background:#ECEEFB;color:#1A2270;font:700 12.5px inherit;cursor:pointer}
 .ad-banner{border-radius:24px;padding:24px;color:#fff;background:#1A2270;display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-bottom:26px}
 .ad-banner .ad-eye{font-size:11px;letter-spacing:2px;font-weight:800;color:#FF9AA5}
 .ad-banner h2{margin:8px 0 6px;font-size:28px;color:#fff}
@@ -232,9 +234,8 @@ const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 const MENU = [
   ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminTests", "adminMock", "adminListening",
     "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "videoLessons", "adminNotices", "adminNotify", "adminPartner"]],
-  ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminActivities", "adminStudentActivities", "adminEnrollmentHistory",
-    "adminAccountHistory", "adminAuditLogs", "adminBugs"]],
-  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminTeacherActivities", "adminReports"]]
+  ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminAuditLogs", "adminBugs"]],
+  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminReports"]]
 ];
 
 function closeSide() {
@@ -346,8 +347,8 @@ async function load() {
     safe(getDocs(collection(db, "users"))),
     safe(getDocs(collection(db, "batches"))),
     safe(getDocs(collection(db, "assignments"))),
-    safe(getDocs(collection(db, "submissions"))),
-    safe(getDocs(collection(db, "practiceAttempts"))),
+    safe(recentWork("submissions", 92)),          // waiting + last 92 days (charts show 90 at most)
+    safe(recentWork("practiceAttempts", 92)),
     safe(getDocs(collection(db, "practiceItems"))),
     safe(getDocs(collection(db, "mockResults"))),
     safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5))))
@@ -558,6 +559,15 @@ function draw() {
   // (the bell is now in the header for everyone – notify.js; waiting students show on the Students button)
   const av = add(me, "div", admin.photo ? "" : (admin.name || "A").split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase(), "ad-me-av");
   if (admin.photo) av.style.backgroundImage = "url(" + admin.photo + ")";
+
+  // ---------- when the numbers were read + Refresh
+  const upd = add(root, "div", null, "ad-upd");
+  const updT = add(upd, "span", updatedText());
+  const rb = add(upd, "button", "↻ Refresh");
+  rb.type = "button";
+  rb.addEventListener("click", async () => { rb.disabled = true; rb.textContent = "Refreshing…"; await refresh(true); });
+  clearInterval(window.__adUpdTimer);
+  window.__adUpdTimer = setInterval(() => { if (updT.isConnected) updT.textContent = updatedText(); }, 30000);
 
   // ---------- banner
   const ban = add(root, "div", null, "ad-banner");
@@ -822,10 +832,24 @@ function drawLive(lu, userById) {
   });
 }
 
-async function refresh() {
+// The dashboard keeps its numbers for 15 minutes, so going back and forth
+// between pages does not read everything again (that was ~1,200 reads a
+// visit). "↻ Refresh" reads now; a change the Admin makes also forces it.
+const KEEP_MS = 15 * 60000;   // 15 minutes
+let loadedAt = 0;
+let stale = false;
+const SHOWN = ["users", "batches", "assignments", "submissions", "practiceAttempts", "practiceItems", "mockResults"];
+window.addEventListener("ea-wrote", e => { if (SHOWN.includes(e.detail && e.detail.col)) stale = true; });
+async function refresh(force) {
   if (!admin) return;
-  try { data = await load(); } catch (e) { console.error("Admin dashboard:", e); }
+  if (!force && !stale && data && Date.now() - loadedAt < KEEP_MS) { draw(); return; }
+  try { data = await load(); loadedAt = Date.now(); stale = false; } catch (e) { console.error("Admin dashboard:", e); }
   draw();
+}
+function updatedText() {
+  if (!loadedAt) return "Loading…";
+  const m = Math.floor((Date.now() - loadedAt) / 60000);
+  return "Updated " + (m < 1 ? "just now" : m + " min ago");
 }
 
 function startPresenceWatch() {

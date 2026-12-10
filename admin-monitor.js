@@ -84,7 +84,15 @@ function logTimeText(log) {
   return d ? d.toLocaleString() : "Just now";
 }
 
+// Names for "who did it" are kept 10 minutes (they rarely change)
+let namesCache = null, namesAt = 0;
 async function loadNames() {
+  if (namesCache && Date.now() - namesAt < 10 * 60000) return namesCache;
+  const names = await readNames();
+  namesCache = names; namesAt = Date.now();
+  return names;
+}
+async function readNames() {
   const names = { users: {}, batches: {}, assignments: {} };
 
   try {
@@ -174,47 +182,34 @@ function downloadCsv(filename, rows) {
 // ACTIVITY PAGES
 // =====================================
 
-const PAGES = {
-  adminActivities: {
-    title: "Platform Activity Monitor",
-    subtitle: "Live feed of everything happening on the platform.",
-    live: true
-  },
-  adminAuditLogs: {
-    title: "Audit Logs & Change History",
-    subtitle:
-      "Every change made on the platform: who did it, what and when."
-  },
-  adminHistory: {
-    title: "Historical Activities",
-    subtitle: "Browse past activity. Use the date filters to look back."
-  },
-  adminEnrollmentHistory: {
-    title: "Enrollment & Batch History",
-    subtitle:
-      "Batch creation, student batch changes and teacher batch assignments.",
-    preset: log => ["enrollment", "batch"].includes(log.category)
-  },
-  adminAccountHistory: {
-    title: "Account Status History",
-    subtitle: "Registrations, approvals, rejections and profile changes.",
-    preset: log => log.category === "account"
-  },
-  adminTeacherActivities: {
-    title: "Teacher Activities",
-    subtitle: "Everything done by teachers, with a summary per teacher.",
-    preset: log => log.actorRole === "teacher",
-    summary: true
-  },
-  adminStudentActivities: {
-    title: "Student Activities",
-    subtitle: "Everything done by students, with a summary per student.",
-    preset: log => log.actorRole === "student",
-    summary: true
-  }
+// One "Activity Log" page. The old menu items were the same log with
+// a filter, so they are now buttons (views) at the top of this page.
+// Old links (dashboard cards, other modules) still open the right view.
+const VIEWS = [
+  { key: "live", label: "⚡ Live", subtitle: "Live feed: new actions appear by themselves.", live: true },
+  { key: "all", label: "All", subtitle: "Every change on the platform: who did it, what and when." },
+  { key: "students", label: "Students", subtitle: "Everything done by students, with a summary per student.",
+    preset: log => log.actorRole === "student", summary: true },
+  { key: "teachers", label: "Teachers", subtitle: "Everything done by teachers, with a summary per teacher.",
+    preset: log => log.actorRole === "teacher", summary: true },
+  { key: "batches", label: "Batches", subtitle: "Batch creation, student batch changes and teacher batch assignments.",
+    preset: log => ["enrollment", "batch"].includes(log.category) },
+  { key: "accounts", label: "Accounts", subtitle: "Registrations, approvals, rejections and profile changes.",
+    preset: log => log.category === "account" }
+];
+const PAGE_VIEW = {
+  adminAuditLogs: "all",
+  adminActivities: "live",
+  adminHistory: "all",
+  adminStudentActivities: "students",
+  adminTeacherActivities: "teachers",
+  adminEnrollmentHistory: "batches",
+  adminAccountHistory: "accounts"
 };
+const viewOf = key => VIEWS.find(v => v.key === key) || VIEWS[1];
 
-async function renderLogPage(config) {
+async function renderLogPage(viewKey) {
+  let config = viewOf(viewKey);
   stopLive();
 
   const content = $("pageContent");
@@ -222,8 +217,10 @@ async function renderLogPage(config) {
 
   content.innerHTML = `
     <div style="padding:5px">
-      <h2>${config.title}</h2>
-      <p style="${MUTED}">${config.subtitle}</p>
+      <h2>Activity Log</h2>
+      <p id="lgSub" style="${MUTED}"></p>
+      <div id="lgViews" role="tablist" aria-label="What to show"
+        style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px"></div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
         <button id="lgRefresh" class="tool-item" type="button"
@@ -282,8 +279,8 @@ async function renderLogPage(config) {
           Load latest
         </label>
         <select id="lgLimit" style="${INPUT}">
-          <option value="100">100 records</option>
-          <option value="300" selected>300 records</option>
+          <option value="100" selected>100 records</option>
+          <option value="300">300 records</option>
           <option value="500">500 records</option>
         </select>
       </div>
@@ -305,10 +302,35 @@ async function renderLogPage(config) {
   let names = { users: {}, batches: {}, assignments: {} };
   let shown = 50;
 
-  if (config.live) {
-    $("lgLimitBox").style.display = "none";
-    $("lgRefresh").style.display = "none";
+  function paintViews() {
+    $("lgSub").textContent = config.subtitle;
+    $("lgLimitBox").style.display = config.live ? "none" : "";
+    $("lgRefresh").style.display = config.live ? "none" : "";
+    const box = $("lgViews");
+    box.innerHTML = "";
+    VIEWS.forEach(v => {
+      const on = v.key === config.key;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = v.label;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.style.cssText = "border:0;border-radius:999px;padding:8px 14px;font:700 13px inherit;cursor:pointer;" +
+        (on ? "background:#1A2270;color:#fff" : "background:#ECEEFB;color:#1A2270");
+      b.addEventListener("click", () => {
+        if (v.key === config.key) return;
+        const wasLive = !!config.live;
+        config = v;
+        paintViews();
+        shown = 50;
+        // live ↔ list needs a new load; between list views the loaded records are reused (no new reads)
+        if (wasLive || config.live || !logs.length) load();
+        else render();
+      });
+      box.appendChild(b);
+    });
   }
+  paintViews();
 
   function filtered() {
     const category = $("lgCategory").value;
@@ -553,12 +575,12 @@ document.addEventListener("click", event => {
     return;
   }
 
-  const config = PAGES[button.dataset.page];
-  if (!config) return;
+  const view = PAGE_VIEW[button.dataset.page];
+  if (!view) return;
 
   event.preventDefault();
   event.stopImmediatePropagation();
 
   showContent();
-  renderLogPage(config);
+  renderLogPage(view);
 }, true);

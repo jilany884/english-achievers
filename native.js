@@ -11,7 +11,7 @@
 // Other files call it through window.eaNative.
 // =====================================================
 
-import { auth, db, doc, setDoc, deleteDoc, serverTimestamp } from "./firebase.js";
+import { auth, db, doc, setDoc, getDoc, deleteDoc, serverTimestamp, onAuthStateChanged } from "./firebase.js";
 
 const Cap = window.Capacitor;
 const isNative = !!(Cap && typeof Cap.isNativePlatform === "function" && Cap.isNativePlatform());
@@ -201,6 +201,81 @@ window.eaNative.dropToken = async () => {
   try { tok = tok || localStorage.getItem("eaPushTok") || ""; } catch (e) { /* ignore */ }
   if (tok) await deleteDoc(doc(db, "pushTokens", tokenId(tok))).catch(() => {});
 };
+
+// =====================================
+// "NEW VERSION" POP-UP (Android app)
+// The Admin puts the newest app version in appSettings/android
+// (Admin › System health › Android app). An older app shows a pop-up:
+// "Update now" opens the APK download, Android then asks to install it
+// over the old app (login and data stay). With "force" the old app can't
+// be used until it is updated.
+// Website changes need no new app: the app loads the website itself.
+// =====================================
+const APK_DEFAULT = "https://github.com/jilany884/english-achievers/releases/latest/download/English-Achievers.apk";
+let updateChecked = false;
+async function checkAppUpdate() {
+  if (updateChecked || !isNative) return;
+  updateChecked = true;
+  try {
+    const App = P("App");
+    if (!App || typeof App.getInfo !== "function") return;
+    const info = await App.getInfo();
+    const mine = Number(info && info.build) || 0;
+    window.eaNative.appVersion = (info && info.version) || "";
+    window.eaNative.appBuild = mine;
+    const snap = await getDoc(doc(db, "appSettings", "android"));
+    if (!snap.exists()) return;
+    const s = snap.data() || {};
+    const latest = Number(s.versionCode) || 0;
+    if (!latest || mine >= latest) return;
+    const force = !!s.force || (Number(s.minVersionCode) || 0) > mine;
+    if (!force) {
+      try {
+        const later = JSON.parse(localStorage.getItem("eaUpdLater") || "{}");
+        if (later.v === latest && Date.now() - later.t < 864e5) return;    // "Later" = ask again tomorrow
+      } catch (e) { /* ignore */ }
+    }
+    showUpdate({ name: s.versionName || String(latest), notes: s.notes || "", url: s.apkUrl || APK_DEFAULT, force, latest });
+  } catch (e) { /* no update check this time */ }
+}
+function showUpdate(u) {
+  if (document.getElementById("eaUpdate")) return;
+  const shade = document.createElement("div");
+  shade.id = "eaUpdate";
+  shade.setAttribute("role", "dialog");
+  shade.setAttribute("aria-modal", "true");
+  if (u.force) shade.setAttribute("data-ea-lock", "1");
+  shade.style.cssText = "position:fixed;inset:0;z-index:10070;background:rgba(17,26,48,.55);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,Arial,sans-serif";
+  const card = document.createElement("div");
+  card.style.cssText = "background:#fff;border-radius:22px;padding:24px 22px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  card.innerHTML =
+    '<div style="font-size:42px">🚀</div>' +
+    '<h3 style="margin:8px 0 4px;font-size:20px;color:#141A3D">New version available</h3>' +
+    '<p style="margin:0 0 10px;color:#4A5175;font-size:14px">English Achievers ' + esc(u.name) + (u.force ? " – please update to keep using the app." : "") + '</p>' +
+    (u.notes ? '<p style="margin:0 0 14px;color:#4A5175;font-size:13px;text-align:left;background:#F4F6FC;border-radius:12px;padding:10px 12px;white-space:pre-line">' + esc(u.notes) + '</p>' : "") +
+    '<p style="margin:0 0 14px;color:#6B7290;font-size:12px">After the download, tap the file and choose “Update”. Your login and data stay.</p>';
+  const go = document.createElement("button");
+  go.type = "button";
+  go.textContent = "Update now";
+  go.style.cssText = "width:100%;border:0;border-radius:14px;padding:13px;background:#1A2270;color:#fff;font:700 16px system-ui,Arial;cursor:pointer";
+  go.addEventListener("click", () => openOutside(u.url));
+  card.appendChild(go);
+  if (!u.force) {
+    const later = document.createElement("button");
+    later.type = "button";
+    later.textContent = "Later";
+    later.style.cssText = "width:100%;margin-top:8px;border:0;border-radius:14px;padding:11px;background:#EEF0F7;color:#1A2270;font:700 15px system-ui,Arial;cursor:pointer";
+    later.addEventListener("click", () => {
+      try { localStorage.setItem("eaUpdLater", JSON.stringify({ v: u.latest, t: Date.now() })); } catch (e) { /* ignore */ }
+      shade.remove();
+    });
+    card.appendChild(later);
+  }
+  shade.appendChild(card);
+  document.body.appendChild(shade);
+}
+if (isNative) onAuthStateChanged(auth, user => { if (user) setTimeout(checkAppUpdate, 2500); });
 
 // =====================================
 // PDF (report card, certificate): picture of the page → PDF → share sheet

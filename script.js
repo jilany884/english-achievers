@@ -745,40 +745,21 @@ async function renderAdminOverview() {
   });
 
   try {
-    const [
-      studentsSnap,
-      pendingSnap,
-      activeStudentsSnap,
-      teachersSnap,
-      batchesSnap,
-      activeUsersSnap
-    ] = await Promise.all([
-      getDocs(query(collection(db, "users"),
-        where("role", "==", "student"))),
-
-      getDocs(query(collection(db, "users"),
-        where("role", "==", "student"),
-        where("status", "==", "pending"))),
-
-      getDocs(query(collection(db, "users"),
-        where("role", "==", "student"),
-        where("status", "==", "active"))),
-
-      getDocs(query(collection(db, "users"),
-        where("role", "==", "teacher"))),
-
-      getDocs(collection(db, "batches")),
-
-      getDocs(query(collection(db, "users"),
-        where("status", "==", "active")))
+    // one read of the user list (shared with the new dashboard) instead of 5
+    const [usersSnap, batchesSnap] = await Promise.all([
+      getDocs(collection(db, "users")),
+      getDocs(collection(db, "batches"))
     ]);
+    const all = [];
+    usersSnap.forEach(d => all.push(d.data()));
+    const students = all.filter(u => u.role === "student");
 
-    elements[0].textContent = studentsSnap.size;
-    elements[1].textContent = pendingSnap.size;
-    elements[2].textContent = activeStudentsSnap.size;
-    elements[3].textContent = teachersSnap.size;
+    elements[0].textContent = students.length;
+    elements[1].textContent = students.filter(u => u.status === "pending").length;
+    elements[2].textContent = students.filter(u => u.status === "active").length;
+    elements[3].textContent = all.filter(u => u.role === "teacher").length;
     elements[4].textContent = batchesSnap.size;
-    elements[5].textContent = activeUsersSnap.size;
+    elements[5].textContent = all.filter(u => u.status === "active").length;
 
   } catch (error) {
     console.error("Admin overview error:", error);

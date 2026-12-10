@@ -345,9 +345,16 @@ function drawPage(body, seen) {
 // START
 // =====================================
 
-async function refresh() {
+// kept 10 minutes; a new answer or a teacher's mark (seen via the bell) reads again
+let loadedAt = 0, stale = false;
+window.addEventListener("ea-wrote", e => {
+  if (["practiceAttempts", "submissions", "mockResults", "notifications"].includes(e.detail && e.detail.col)) stale = true;
+});
+async function refresh(force) {
   if (!me) return;
-  try { items = await load(); } catch (e) { return; }
+  if (force !== true && items && !stale && Date.now() - loadedAt < 10 * 60000) { drawHomeBits(); return; }
+  stale = false;
+  try { items = await load(); loadedAt = Date.now(); } catch (e) { return; }
   drawHomeBits();
 }
 

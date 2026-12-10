@@ -16,7 +16,7 @@
 
 import {
   auth, db, doc, getDoc, getDocs, updateDoc,
-  collection, query, where, serverTimestamp, onAuthStateChanged
+  collection, query, where, serverTimestamp, onAuthStateChanged, batchWork
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
 import "./admin-home.js";
@@ -157,9 +157,19 @@ async function loadMe() {
   return me;
 }
 
+// Bands on the student home are kept 10 minutes. Coming back to Home
+// used to read them again every time; now only after 10 minutes, or
+// straight away when the student handed in something new.
+let progressAt = 0, progressStale = false;
+window.addEventListener("ea-wrote", e => {
+  if (["practiceAttempts", "mockResults", "submissions"].includes(e.detail && e.detail.col)) progressStale = true;
+});
 async function loadProgress(force = false) {
   if (!me) await loadMe();
+  if (force === true && progress && progressFor === me.uid && !progressStale && Date.now() - progressAt < 10 * 60000) force = false;
   if (progress && progressFor === me.uid && !force) return progress;
+  progressStale = false;
+  progressAt = Date.now();
   progress = await progressOf(me.uid, course, null);
   progressFor = me.uid;
   return progress;
@@ -1306,7 +1316,7 @@ async function loadTeacherData() {
       });
     } catch (e) { /* ignore */ }
     try {
-      const s = await getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)));
+      const s = await batchWork("practiceAttempts", id);    // waiting + last 31 days only
       s.forEach(d => {
         const a = d.data();
         const t = toMillis(a.submittedAt);
@@ -1382,8 +1392,15 @@ const teacherObserver = new MutationObserver(() => {
   if (teacher) drawTeacherHome();
 });
 
+// teacher home numbers are kept 10 minutes (a mark or homework change reads again)
+let tStale = false;
+window.addEventListener("ea-wrote", e => {
+  if (["practiceAttempts", "submissions", "mockResults", "users", "assignments"].includes(e.detail && e.detail.col)) tStale = true;
+});
 async function refreshTeacher() {
   if (!teacher) return;
+  if (tData && !tStale && Date.now() - tData.stamp < 10 * 60000) { drawTeacherHome(); return; }
+  tStale = false;
   try {
     tData = await loadTeacherData();
   } catch (e) {
@@ -1508,6 +1525,7 @@ document.addEventListener("click", event => {
 
   // Pop-ups that Back should close (menu sheet, notice, report form…)
   function closeTopLayer() {
+    if (document.querySelector("[data-ea-lock]")) return true;     // a pop-up that must stay (forced app update)
     const sheet = $("eaTeacherSheet");
     if (sheet) { sheet.remove(); return true; }
     const side = $("adSide");
@@ -1518,7 +1536,7 @@ document.addEventListener("click", event => {
       return true;
     }
     const layers = [...document.body.children].filter(el => {
-      if (el.id === "eaBugBtn" || el.id === "adSide" || el.id === "adShade" || el.id === "eaSplash") return false;
+      if (el.id === "eaBugBtn" || el.id === "adSide" || el.id === "adShade" || el.id === "eaSplash" || el.id === "eaWatermark") return false;
       const cs = getComputedStyle(el);
       return cs.position === "fixed" && Number(cs.zIndex) >= 9000 && el.offsetWidth > window.innerWidth * 0.8 &&
         el.offsetHeight > window.innerHeight * 0.5;

@@ -100,6 +100,18 @@
 <script>
   // Never stay longer than 15 seconds, even if something goes wrong
   setTimeout(function () { var s = document.getElementById("eaSplash"); if (s) s.remove(); }, 15000);
+  // The app's server files did not load at all (no internet, or the network blocks them)
+  setTimeout(function () {
+    if (window.eaFirebaseOk || document.getElementById("eaLoadFail")) return;
+    var d = document.createElement("div");
+    d.id = "eaLoadFail";
+    d.setAttribute("role", "alert");
+    d.style.cssText = "position:fixed;inset:0;z-index:10060;background:#F7F8FD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px/1.5 system-ui,Arial,sans-serif;color:#141A3D";
+    d.innerHTML = '<div style="font-size:44px">📶</div><b style="font-size:20px">Could not connect</b>' +
+      '<div style="max-width:340px;color:#4A5175">English Achievers needs the internet. Check your Wi-Fi or mobile data, then try again.</div>' +
+      '<button type="button" style="border:0;border-radius:12px;padding:12px 22px;background:#1A2270;color:#fff;font:700 15px system-ui,Arial" onclick="location.reload()">Try again</button>';
+    document.body.appendChild(d);
+  }, 16000);
 </script>
 
 <header class="topbar">
@@ -514,23 +526,8 @@
           <span>EVERY ACTION RECORDED</span>
         </div>
         <div class="ea-tiles">
-          <button class="tool-item" data-page="adminActivities">
-            ⚡ <span>Live Activity</span> ›
-          </button>
           <button class="tool-item" data-page="adminAuditLogs">
-            🛡️ <span>Audit Log</span> ›
-          </button>
-          <button class="tool-item" data-page="adminTeacherActivities">
-            👨‍🏫 <span>Teacher Activities</span> ›
-          </button>
-          <button class="tool-item" data-page="adminStudentActivities">
-            👨‍🎓 <span>Student Activities</span> ›
-          </button>
-          <button class="tool-item" data-page="adminEnrollmentHistory">
-            📂 <span>Enrollment History</span> ›
-          </button>
-          <button class="tool-item" data-page="adminAccountHistory">
-            🔐 <span>Account History</span> ›
+            🛡️ <span>Activity Log</span> ›
           </button>
         </div>
       </div>
@@ -617,6 +614,7 @@
 <script type="module" src="native.js"></script>
 <script type="module" src="script.js"></script>
 <script type="module" src="beta.js"></script>
+<script type="module" src="health.js"></script>
 <script>
   // not inside the Android app: its files are already on the phone
   if ("serviceWorker" in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
@@ -644,7 +642,7 @@
     adminAcademic: "Batch statistics",
     adminHomework: "All assignments",
     adminActivities: "Live feed",
-    adminAuditLogs: "Every change",
+    adminAuditLogs: "Live, students, teachers, batches, accounts",
     adminTeacherActivities: "By teacher",
     adminStudentActivities: "By student",
     adminEnrollmentHistory: "Batch changes",

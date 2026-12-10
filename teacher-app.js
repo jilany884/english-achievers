@@ -8,7 +8,7 @@
 
 import {
   auth, db, doc, getDoc, getDocs, updateDoc, collection, query, where,
-  serverTimestamp, onAuthStateChanged
+  serverTimestamp, onAuthStateChanged, batchWork
 } from "./firebase.js";
 import { icon } from "./theme.js";
 import { todaysClasses, openClass, drawBatchRoutine } from "./classes.js";
@@ -219,6 +219,35 @@ const KIND = {
   mock: ["Mock Test", "#FDE8EB", "#C8102E", "teacherMock"]
 };
 
+
+// =====================================================
+// SHARED BATCH DATA (read once, kept 5 minutes)
+// The Score list, "Today's work" and My Batches all need the same
+// answers, homework and mock results of each batch. They used to read
+// them separately every time the teacher came back home (~740 reads).
+// Now one read is shared and kept for 10 minutes; when the teacher gives
+// a mark or changes homework, it is read again straight away.
+// =====================================================
+const KEEP_MS = 10 * 60000;   // 10 minutes
+const batchCache = {};
+const WATCHED = ["practiceAttempts", "submissions", "mockResults", "assignments", "users", "batches"];
+window.addEventListener("ea-wrote", e => {
+  if (WATCHED.includes(e.detail && e.detail.col)) Object.keys(batchCache).forEach(k => delete batchCache[k]);
+});
+function cached(key, read) {
+  const c = batchCache[key];
+  if (c && Date.now() - c.t < KEEP_MS) return c.p;
+  const p = read().catch(() => null);
+  batchCache[key] = { t: Date.now(), p };
+  return p;
+}
+// only work still waiting for a mark + the last 31 days (firebase.js batchWork)
+const attemptsOf = id => cached("att:" + id, () => batchWork("practiceAttempts", id));
+const submissionsOf = id => cached("sub:" + id, () => batchWork("submissions", id));
+const mocksOf = id => cached("mock:" + id, () => getDocs(query(collection(db, "mockResults"), where("batchId", "==", id))));
+const studentsOf = id => cached("st:" + id, () => getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id))));
+const batchDoc = id => cached("b:" + id, () => getDoc(doc(db, "batches", id)));
+
 async function loadQueue() {
   const ids = batchIds();
   const today = localToday();
@@ -226,10 +255,7 @@ async function loadQueue() {
   const safe = p => p.catch(() => null);
   const names = {};
   const lists = await Promise.all(ids.map(id => Promise.all([
-    safe(getDoc(doc(db, "batches", id))),
-    safe(getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)))),
-    safe(getDocs(query(collection(db, "submissions"), where("batchId", "==", id)))),
-    safe(getDocs(query(collection(db, "mockResults"), where("batchId", "==", id))))
+    batchDoc(id), attemptsOf(id), submissionsOf(id), mocksOf(id)
   ])));
   const spk = await safe(getDocs(query(collection(db, "mockResults"), where("speakingExaminerId", "==", teacher.uid))));
 
@@ -956,10 +982,7 @@ async function loadBatches() {
   const waiting = {}, homework = {};
   await Promise.all(ids.map(async id => {
     const [b, st, att, subs, asg] = await Promise.all([
-      safe(getDoc(doc(db, "batches", id))),
-      safe(getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)))),
-      safe(getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)))),
-      safe(getDocs(query(collection(db, "submissions"), where("batchId", "==", id)))),
+      batchDoc(id), studentsOf(id), attemptsOf(id), submissionsOf(id),
       safe(getDocs(query(collection(db, "assignments"), where("teacherId", "==", teacher.uid), where("batchId", "==", id))))
     ]);
     batches[id] = b && b.exists() ? { id, ...b.data() } : { id, name: "Batch" };
@@ -1205,11 +1228,7 @@ async function computeToday(t) {
   const list = s => { const a = []; if (s) s.forEach(d => a.push({ id: d.id, ...d.data() })); return a; };
 
   const per = await Promise.all(ids.map(id => Promise.all([
-    safe(getDocs(query(collection(db, "practiceAttempts"), where("batchId", "==", id)))),
-    safe(getDocs(query(collection(db, "submissions"), where("batchId", "==", id)))),
-    safe(getDocs(query(collection(db, "mockResults"), where("batchId", "==", id)))),
-    safe(getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)))),
-    safe(getDoc(doc(db, "batches", id)))
+    attemptsOf(id), submissionsOf(id), mocksOf(id), studentsOf(id), batchDoc(id)
   ])));
   const [asgS, spkS, freeS] = await Promise.all([
     safe(getDocs(query(collection(db, "assignments"), where("teacherId", "==", t.uid)))),
