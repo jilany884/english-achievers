@@ -14,6 +14,9 @@ jobs:
   send:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: write        # only for "Keep the schedule alive" below
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,4 +31,17 @@ jobs:
         working-directory: notify-job
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: node send.mjs
+
+      # GitHub stops scheduled jobs after 60 days without changes in the repo.
+      # Once a day this tells GitHub the job is still wanted.
+      - name: Keep the schedule alive
+        if: always() && github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%H)" = "00" ] && [ "$(date -u +%M)" -lt 20 ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/notify.yml/enable" && echo "Schedule kept alive"
+          fi
