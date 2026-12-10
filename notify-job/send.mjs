@@ -7,7 +7,7 @@
 //       new students) and for classes starting soon,
 //   2. writes one notifications/{id} doc per person (the bell),
 //   3. sends a phone notification to every saved push token,
-//   4. deletes notifications older than 30 days.
+//   4. deletes notifications older than 14 days (fewer reads for the bell).
 // Ids are fixed per event + person, so nothing is sent twice.
 // Needs the secret FIREBASE_SERVICE_ACCOUNT (the JSON key).
 // =====================================================
@@ -375,6 +375,103 @@ await step("daily summary", async () => {
 });
 
 // =====================================
+// APP HEALTH (shown on the Admin dashboard by health.js)
+//  - Supabase (files) twice a day: is it reachable? Free projects
+//    pause after a week without use, so this visit also keeps it awake.
+//  - With the optional secret SUPABASE_SERVICE_KEY: how much file
+//    space is used (free plan 1 GB); Admin is told at 80 %.
+//  - New app errors (crashReports) → one note to the Admin.
+// =====================================
+const SUPA_URL = process.env.SUPABASE_URL || "https://jngujnogccvokneubrwx.supabase.co";
+const SUPA_PUB = "sb_publishable_n1KMarjYpen3vyp6T96R3Q__UYDAVCe";     // public key, same as supabase.js
+const SUPA_KEY = process.env.SUPABASE_SERVICE_KEY || "";                // secret, only in GitHub Secrets
+const healthRef = db.collection("appSettings").doc("health");
+const health = (await healthRef.get()).data() || {};
+const supaHeaders = key => key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
+
+async function supaFetch(path, opts = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 20000);
+  try { return await fetch(SUPA_URL + path, { ...opts, signal: ctl.signal }); }
+  finally { clearTimeout(t); }
+}
+
+// every file in a bucket, folder by folder (at most `budget` list calls)
+async function bucketBytes(bucket, budget) {
+  let bytes = 0, files = 0;
+  const todo = [""];
+  while (todo.length && budget.n > 0) {
+    const prefix = todo.shift();
+    for (let offset = 0; budget.n > 0; offset += 1000) {
+      budget.n--;
+      const r = await supaFetch("/storage/v1/object/list/" + encodeURIComponent(bucket), {
+        method: "POST",
+        headers: { ...supaHeaders(SUPA_KEY), "Content-Type": "application/json" },
+        body: JSON.stringify({ prefix, limit: 1000, offset, sortBy: { column: "name", order: "asc" } })
+      });
+      if (!r.ok) throw new Error("list " + bucket + ": HTTP " + r.status);
+      const items = await r.json();
+      for (const it of items) {
+        if (it.id === null || it.id === undefined) todo.push(prefix ? prefix + "/" + it.name : it.name);   // a folder
+        else { bytes += Number((it.metadata && it.metadata.size) || 0); files++; }
+      }
+      if (items.length < 1000) break;
+    }
+  }
+  return { bytes, files, complete: !todo.length };
+}
+
+await step("health", async () => {
+  if (now - ms(health.supaCheckedAt) < 11 * 3600 * 1000) return;   // twice a day is enough
+  const upd = { supaCheckedAt: Timestamp.fromMillis(now) };
+  try {
+    // a paused or broken project answers 5xx (or not at all); 2xx–4xx means it is up
+    const r = await supaFetch("/auth/v1/health", { headers: { apikey: SUPA_PUB } });
+    upd.supaOk = r.status < 500;
+    upd.supaError = upd.supaOk ? "" : "HTTP " + r.status;
+    // also wake the storage function (it says "not allowed" without a login – that is fine)
+    await supaFetch("/functions/v1/english-achievers-storage", {
+      method: "POST", headers: { apikey: SUPA_PUB, "Content-Type": "application/json" }, body: JSON.stringify({ action: "ping" })
+    }).catch(() => {});
+  } catch (e) { upd.supaOk = false; upd.supaError = String(e.message || e).slice(0, 200); }
+
+  if (SUPA_KEY && upd.supaOk) {
+    try {
+      const r = await supaFetch("/storage/v1/bucket", { headers: supaHeaders(SUPA_KEY) });
+      if (!r.ok) throw new Error("buckets: HTTP " + r.status);
+      const buckets = (await r.json()).map(b => b.id || b.name).filter(Boolean);
+      const budget = { n: 400 };
+      let bytes = 0, files = 0, complete = true;
+      for (const b of buckets) {
+        const x = await bucketBytes(b, budget);
+        bytes += x.bytes; files += x.files; complete = complete && x.complete;
+      }
+      Object.assign(upd, { storageBytes: bytes, storageFiles: files, storageComplete: complete, storageCheckedAt: Timestamp.fromMillis(now), storageError: "" });
+      if (bytes >= 0.8 * 1024 ** 3) {
+        const pct = Math.round(bytes / 1024 ** 3 * 100);
+        const today = ymd(dhaka(now));
+        for (const a of await admins()) {
+          await note("store_" + today + "_" + a.id, a.id, "summary", "📦 File storage " + pct + "% full",
+            "Files use " + Math.round(bytes / 1048576) + " MB of the free 1 GB. Delete old files or move to the Pro plan.", "dashboard");
+        }
+      }
+    } catch (e) { upd.storageError = String(e.message || e).slice(0, 200); }
+  }
+  await healthRef.set(upd, { merge: true });
+  log("health: supabase", upd.supaOk ? "ok" : "NOT reachable (" + upd.supaError + ")", upd.storageBytes != null ? "· files " + Math.round(upd.storageBytes / 1048576) + " MB" : "");
+});
+
+await step("crash reports", async () => {
+  const fresh = await newer("crashReports", "createdAt");
+  if (!fresh.length) return;
+  const pages = [...new Set(fresh.map(c => c.page || "?"))].slice(0, 3).join(", ");
+  for (const a of await admins()) {
+    await note("crash_" + fresh[0].id + "_" + a.id, a.id, "summary", "⚠️ " + fresh.length + " app error" + (fresh.length > 1 ? "s" : "") + " reported",
+      "On: " + pages + ". See Admin › System health.", "dashboard");
+  }
+});
+
+// =====================================
 // PUSH: every notification not pushed yet
 // =====================================
 let sent = 0;
@@ -422,10 +519,10 @@ await step("push", async () => {
 });
 
 // =====================================
-// CLEAN UP: older than 30 days
+// CLEAN UP: older than 14 days
 // =====================================
 await step("cleanup", async () => {
-  const old = await db.collection("notifications").where("createdAt", "<", Timestamp.fromMillis(now - 30 * 864e5)).limit(400).get();
+  const old = await db.collection("notifications").where("createdAt", "<", Timestamp.fromMillis(now - 14 * 864e5)).limit(400).get();
   if (old.empty) return;
   const w = db.batch();
   old.docs.forEach(d => w.delete(d.ref));
