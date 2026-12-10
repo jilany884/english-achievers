@@ -24,7 +24,7 @@ const USAGE_URL = "https://console.firebase.google.com/project/english-achievers
 const ACTIONS_URL = "https://github.com/jilany884/english-achievers/actions";
 const SUPABASE_URL = "https://supabase.com/dashboard/projects";
 const VERSION = "web 2026-12";
-const JOB_LATE_MIN = 40;          // GitHub job runs every 10 min; 40 min quiet = stopped
+const JOB_LATE_MIN = 120;         // GitHub often delays scheduled runs; 2 h quiet = really stopped
 const STORAGE_FREE = 1024 ** 3;   // Supabase free plan: 1 GB of files
 
 const $ = id => document.getElementById(id);
