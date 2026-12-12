@@ -314,3 +314,26 @@ window.eaNative.savePdf = async (el, fileName) => {
   const saved = await FS.writeFile({ path: name, data: base64, directory: "CACHE" });
   await Share.share({ title: name, files: [saved.uri], dialogTitle: "Save or send the PDF" });
 };
+
+// ===== Version and developer line in the page footer (all pages, also before login) =====
+const DEVELOPER = "Mijanur Rahman";
+async function showVersionLine() {
+  try {
+    const foot = document.querySelector("footer");
+    if (!foot || document.getElementById("eaVersionLine")) return;
+    let text = "Web version";
+    if (isNative) {
+      const App = P("App");
+      const info = App && typeof App.getInfo === "function" ? await App.getInfo() : null;
+      if (info && info.version) text = "App version " + info.version + (info.build ? " (" + info.build + ")" : "");
+      else text = "Android app";
+    }
+    const line = document.createElement("small");
+    line.id = "eaVersionLine";
+    line.style.cssText = "display:block;margin-top:6px;opacity:.75;font-size:11px";
+    line.textContent = text + " · Developed by " + DEVELOPER;
+    foot.appendChild(line);
+  } catch (e) { /* not important */ }
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showVersionLine);
+else showVersionLine();
