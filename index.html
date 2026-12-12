@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <!-- Security: only our own scripts and trusted libraries may run (blocks injected code) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://apis.google.com https://www.google.com https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https:; manifest-src 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <script src="safe-html.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111A30">
   <meta name="description" content="English Achievers IELTS Learning Platform">
@@ -97,22 +101,7 @@
   <div style="width:34px;height:34px;border-radius:50%;border:3px solid #ECEEFB;border-top-color:#C8102E;animation:eaSpin .8s linear infinite"></div>
   <style>@keyframes eaSpin{to{transform:rotate(360deg)}}</style>
 </div>
-<script>
-  // Never stay longer than 15 seconds, even if something goes wrong
-  setTimeout(function () { var s = document.getElementById("eaSplash"); if (s) s.remove(); }, 15000);
-  // The app's server files did not load at all (no internet, or the network blocks them)
-  setTimeout(function () {
-    if (window.eaFirebaseOk || document.getElementById("eaLoadFail")) return;
-    var d = document.createElement("div");
-    d.id = "eaLoadFail";
-    d.setAttribute("role", "alert");
-    d.style.cssText = "position:fixed;inset:0;z-index:10060;background:#F7F8FD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px/1.5 system-ui,Arial,sans-serif;color:#141A3D";
-    d.innerHTML = '<div style="font-size:44px">📶</div><b style="font-size:20px">Could not connect</b>' +
-      '<div style="max-width:340px;color:#4A5175">English Achievers needs the internet. Check your Wi-Fi or mobile data, then try again.</div>' +
-      '<button type="button" style="border:0;border-radius:12px;padding:12px 22px;background:#1A2270;color:#fff;font:700 15px system-ui,Arial" onclick="location.reload()">Try again</button>';
-    document.body.appendChild(d);
-  }, 16000);
-</script>
+<script src="boot-splash.js"></script>
 
 <header class="topbar">
   <div class="brand">
@@ -615,125 +604,10 @@
 <script type="module" src="script.js"></script>
 <script type="module" src="beta.js"></script>
 <script type="module" src="health.js"></script>
-<script>
-  // not inside the Android app: its files are already on the phone
-  if ("serviceWorker" in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
-    window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function (e) { console.warn("SW:", e); });
-    });
-  }
-</script>
+<script src="boot-sw.js"></script>
 
 <!-- Turns the admin buttons into modern tiles (also the ones modules add) -->
-<script>
-(function () {
-  var SUBTITLES = {
-    adminStudents: "Approve, batch & course",
-    adminProfiles: "Photo, contact & bands",
-    adminTeachers: "Accounts & batches",
-    adminBatches: "Create & manage",
-    adminListening: "Tests, audio & results",
-    adminReading: "Tests & results",
-    adminWriting: "Questions & scoring",
-    adminSpeaking: "Tests & band scores",
-    adminNotices: "Notice line, pop-up, PDF",
-    adminMock: "Exam days, slots & bands",
-    manageMaterials: "Lessons & word lists",
-    adminAcademic: "Batch statistics",
-    adminHomework: "All assignments",
-    adminActivities: "Live feed",
-    adminAuditLogs: "Live, students, teachers, batches, accounts",
-    adminTeacherActivities: "By teacher",
-    adminStudentActivities: "By student",
-    adminEnrollmentHistory: "Batch changes",
-    adminAccountHistory: "Approvals & status",
-    adminBatchProgress: "Progress by batch",
-    adminReports: "Download data",
-    adminBugs: "Beta problem reports"
-  };
-  var PRACTICE_ORDER = ["adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "manageMaterials"];
-
-  function tile(button) {
-    if (button.dataset.tile || button.hidden) return;
-    button.dataset.tile = "1";
-    var label = button.querySelector("span");
-    var labelText = label ? label.textContent.trim() : button.textContent.trim();
-    var icon = "";
-    button.childNodes.forEach(function (node) {
-      if (!icon && node.nodeType === 3 && node.textContent.trim()) icon = node.textContent.trim();
-    });
-    if (icon === "›") icon = "";
-    button.innerHTML = "";
-    function part(cls, text) {
-      var el = document.createElement("span");
-      el.className = cls;
-      el.textContent = text;
-      button.appendChild(el);
-    }
-    part("ea-tile-icon", icon || "•");
-    part("ea-tile-label", labelText);
-    if (SUBTITLES[button.dataset.page]) part("ea-tile-sub", SUBTITLES[button.dataset.page]);
-    part("ea-tile-arrow", "›");
-  }
-
-  function organise() {
-    var admin = document.getElementById("adminDashboard");
-    if (!admin) return;
-
-    admin.querySelectorAll(".ea-tiles .tool-item").forEach(tile);
-
-    // Keep practice tiles in a fixed order
-    var box = document.getElementById("eaPracticeTiles");
-    if (box) {
-      var current = Array.prototype.map.call(box.children, function (b) { return b.dataset.page; });
-      var wanted = current.slice().sort(function (x, y) {
-        var ix = PRACTICE_ORDER.indexOf(x), iy = PRACTICE_ORDER.indexOf(y);
-        if (x === "adminTestResults") return 1;
-        if (y === "adminTestResults") return -1;
-        return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy);
-      });
-      if (current.join() !== wanted.join()) {
-        wanted.forEach(function (page) {
-          var b = box.querySelector('[data-page="' + page + '"]');
-          if (b) box.appendChild(b);
-        });
-      }
-    }
-
-    // Some tiles belong to another group
-    var people = document.getElementById("eaPeopleTiles");
-    var notice = admin.querySelector('#eaPracticeTiles [data-page="adminNotices"]');
-    if (people && notice) people.appendChild(notice);
-
-    // Beta problem reports sit with Reports
-    var bugs = admin.querySelector('#eaPracticeTiles [data-page="adminBugs"]');
-    var reports = admin.querySelector('[data-page="adminReports"]');
-    if (bugs && reports && reports.parentNode) reports.parentNode.appendChild(bugs);
-
-    // Live Online Users panel goes under the hero
-    var panel = document.getElementById("adminOnlinePanel");
-    var hero = admin.querySelector(".ea-hero");
-    if (panel && hero && hero.nextElementSibling !== panel) hero.after(panel);
-  }
-
-  var busy = false;
-  var observer = new MutationObserver(function () {
-    if (busy) return;
-    busy = true;
-    requestAnimationFrame(function () { organise(); busy = false; });
-  });
-
-  function start() {
-    var admin = document.getElementById("adminDashboard");
-    if (!admin) return;
-    organise();
-    observer.observe(admin, { childList: true, subtree: true });
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
-})();
-</script>
+<script src="admin-tiles.js"></script>
 
 
 </body>

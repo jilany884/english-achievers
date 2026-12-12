@@ -55,7 +55,7 @@ function sentAgo(uid) {
 async function finish(user, info) {
   await user.getIdToken(true);                 // the new token says email_verified = true
   await setDoc(doc(db, "users", user.uid), {
-    name: info.name,
+    name: String(info.name || "").replace(/[<>]/g, "").trim(),
     email: (user.email || info.email || "").toLowerCase(),
     role: "student",
     status: "pending",

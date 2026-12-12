@@ -595,6 +595,8 @@ function drawProfile(wrap) {
   });
   save.addEventListener("click", async () => {
     dMsg.style.color = "#C0392B";
+    const clean = v => String(v || "").replace(/[<>]/g, "").trim();   // < and > are not allowed (security)
+    name.value = clean(name.value); phone.value = clean(phone.value); address.value = clean(address.value);
     const n = name.value.trim();
     if (n.length < 2) { dMsg.textContent = "Please write your name."; return; }
     if (phone.value.trim() && !/^[0-9+\-\s]{6,20}$/.test(phone.value.trim())) { dMsg.textContent = "Please check the phone number."; return; }

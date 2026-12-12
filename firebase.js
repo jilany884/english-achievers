@@ -42,6 +42,13 @@ import {
 } from
   "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
+import { initializeAppCheck, ReCaptchaV3Provider } from
+  "https://www.gstatic.com/firebasejs/10.12.5/firebase-app-check.js";
+
+// Security: Firebase App Check (proves requests come from our real website/app).
+// Paste the reCAPTCHA v3 site key here to switch it on (see SECURITY-GUIDE.txt).
+const APP_CHECK_SITE_KEY = "";
+
 const firebaseConfig = {
   apiKey: "AIzaSyAeXChUNN5c4Md_C1JnTEe0-7TKorO5Hl0",
   authDomain: "english-achievers-33cd0.firebaseapp.com",
@@ -54,6 +61,11 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+if (APP_CHECK_SITE_KEY) {
+  try {
+    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (e) { console.warn("App Check:", e); }
+}
 window.eaFirebaseOk = true;      // index.html: the app could load the Firebase files
 { const f = document.getElementById("eaLoadFail"); if (f) f.remove(); }   // slow network: it did load in the end
 
