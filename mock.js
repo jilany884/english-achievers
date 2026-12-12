@@ -261,7 +261,7 @@ async function renderStudentMock() {
     if (mine.length) {
       add(body, "h3", "My mock tests", "margin:6px 0 8px");
       mine.sort((a, b) => at(b.examDate, b.startTime) - at(a.examDate, a.startTime))
-        .forEach(r => body.appendChild(myCard(r, sessions.find(s => s.id === r.sessionId), me, course)));
+        .forEach(r => body.appendChild(myCard(r, sessions.find(s => s.id === r.sessionId), me, course, mine)));
     }
 
     // Open for registration
@@ -391,7 +391,7 @@ function registerCard(session, me, course) {
   return card;
 }
 
-function myCard(r, session, me, course) {
+function myCard(r, session, me, course, mine = []) {
   const card = document.createElement("div");
   card.style.cssText =
     "margin:0 0 14px;padding:18px;border-radius:18px;color:white;" +
@@ -589,9 +589,71 @@ function myCard(r, session, me, course) {
       "margin:8px 0 0;padding:10px;border-radius:10px;background:#FFFFFF12;font-size:13px;line-height:1.5;white-space:pre-wrap");
     if (sText) add(res, "p", "🎙️ " + sText,
       "margin:8px 0 0;padding:10px;border-radius:10px;background:#FFFFFF12;font-size:13px;line-height:1.5;white-space:pre-wrap");
+    resultDetails(res, r, me, mine);
   }
 
   return card;
+}
+
+// More about one result: CEFR level, correct answers, criteria, target band,
+// change since the last mock, and the full report (PDF) once it is published.
+function cefrOf(b) {
+  if (typeof b !== "number") return "";
+  if (b >= 8.5) return "C2";
+  if (b >= 7) return "C1";
+  if (b >= 5.5) return "B2";
+  if (b >= 4) return "B1";
+  return "A2";
+}
+function resultDetails(res, r, me, mine) {
+  const overall = typeof r.overall === "number" ? r.overall : overallOf(r);
+  const box = add(res, "div", "", "margin-top:10px;padding:12px;border-radius:12px;background:#FFFFFF0F;font-size:13px;line-height:1.6;color:#E4E9F5");
+  if (typeof overall === "number") {
+    const top = add(box, "div", "", "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px");
+    add(top, "b", "Overall " + overall.toFixed(1), "font-size:15px;color:#fff");
+    add(top, "span", "CEFR " + cefrOf(overall), "padding:2px 9px;border-radius:10px;background:#C8102E;color:#fff;font-size:11px;font-weight:bold");
+    // change since the previous finished mock
+    const t = x => at(x.examDate, x.startTime);
+    const prev = (mine || []).filter(x => x.id !== r.id && t(x) < t(r))
+      .map(x => ({ x, o: typeof x.overall === "number" ? x.overall : overallOf(x) }))
+      .filter(y => typeof y.o === "number").sort((a, b) => t(b.x) - t(a.x))[0];
+    if (prev) {
+      const d = Math.round((overall - prev.o) * 10) / 10;
+      add(top, "span", (d > 0 ? "▲ +" + d : d < 0 ? "▼ " + d : "= same") + " since last mock",
+        "font-size:12px;font-weight:bold;color:" + (d > 0 ? "#7BE0A6" : d < 0 ? "#FF9C9C" : "#C8D0E4"));
+    }
+  }
+  const lines = [];
+  const lr = [];
+  if (r.listening && typeof r.listening.correct === "number") lr.push("🎧 Listening " + r.listening.correct + "/" + (r.listening.total || 40) + " correct");
+  if (r.reading && typeof r.reading.correct === "number") lr.push("📖 Reading " + r.reading.correct + "/" + (r.reading.total || 40) + " correct");
+  if (lr.length) lines.push(lr.join(" · "));
+  const w = readTag(r.writingFeedback).scores;
+  if (typeof r.writingBand === "number" && (w.T1 || w.T2)) lines.push("✍️ Writing – Task 1: " + (w.T1 ?? "–") + " · Task 2: " + (w.T2 ?? "–"));
+  const sp = readTag(r.speakingFeedback).scores;
+  if (typeof r.speakingBand === "number" && SPEAKING_CRITERIA.some(([k]) => typeof sp[k] === "number"))
+    lines.push("🎙️ Speaking – " + SPEAKING_CRITERIA.map(([k]) => k + " " + (sp[k] ?? "–")).join(" · "));
+  lines.forEach(l => add(box, "div", l));
+
+  // target band
+  const target = Number(me && me.targetBand);
+  if (target && typeof overall === "number") {
+    const tb = add(box, "div", "", "margin-top:8px");
+    const head = add(tb, "div", "", "display:flex;justify-content:space-between;font-size:12px;color:#C8D0E4");
+    add(head, "span", "🎯 Target band " + target.toFixed(1));
+    add(head, "span", overall >= target ? "Reached! 🎉" : (Math.round((target - overall) * 10) / 10) + " to go");
+    const bar = add(tb, "div", "", "height:8px;border-radius:4px;background:#FFFFFF22;margin-top:4px;overflow:hidden");
+    add(bar, "div", "", "height:8px;border-radius:4px;background:#C9A45C;width:" + Math.min(100, Math.round(overall / target * 100)) + "%");
+  }
+
+  // full report
+  if (r.published && typeof window.eaOpenCertificate === "function") {
+    const b = add(res, "button", "📄 Full report & PDF", "margin-top:10px;width:100%;border:0;border-radius:12px;padding:12px;background:#C8102E;color:#fff;font-weight:bold;font-size:15px;cursor:pointer");
+    b.type = "button";
+    b.addEventListener("click", () => window.eaOpenCertificate(r));
+  } else if (typeof overall === "number") {
+    add(res, "p", "📄 Your full report (PDF) will be ready after your teacher publishes it.", "margin:8px 0 0;font-size:12px;color:#C8D0E4");
+  }
 }
 
 // =====================================
