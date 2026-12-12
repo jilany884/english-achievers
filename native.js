@@ -315,25 +315,126 @@ window.eaNative.savePdf = async (el, fileName) => {
   await Share.share({ title: name, files: [saved.uri], dialogTitle: "Save or send the PDF" });
 };
 
-// ===== Version and developer line in the page footer (all pages, also before login) =====
-const DEVELOPER = "Mijanur Rahman";
-async function showVersionLine() {
-  try {
-    const foot = document.querySelector("footer");
-    if (!foot || document.getElementById("eaVersionLine")) return;
-    let text = "Web version";
-    if (isNative) {
+// ===== About screen (logo, version, "Check for updates", developer) =====
+const DEVELOPER = "MJ Universe";
+let appInfo = null;
+async function getAppInfo() {
+  if (appInfo) return appInfo;
+  appInfo = { version: "", build: 0 };
+  if (isNative) {
+    try {
       const App = P("App");
       const info = App && typeof App.getInfo === "function" ? await App.getInfo() : null;
-      if (info && info.version) text = "App version " + info.version + (info.build ? " (" + info.build + ")" : "");
-      else text = "Android app";
+      if (info) appInfo = { version: info.version || "", build: Number(info.build) || 0 };
+    } catch (e) { /* ignore */ }
+  }
+  return appInfo;
+}
+
+async function openAbout() {
+  if (document.getElementById("eaAbout")) return;
+  const info = await getAppInfo();
+  const box = document.createElement("div");
+  box.id = "eaAbout";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.style.cssText = "position:fixed;inset:0;z-index:9600;overflow:auto;background:linear-gradient(170deg,#0E1630 0%,#1B2B52 60%,#24386A 100%);" +
+    "color:#fff;font-family:system-ui,Arial,sans-serif;padding:18px 18px 30px";
+  const el = (tag, css, text, parent) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; (parent || box).appendChild(e); return e; };
+
+  const top = el("div", "display:flex;justify-content:space-between;align-items:center;max-width:480px;margin:0 auto 14px");
+  el("strong", "letter-spacing:3px;font-size:15px", "ABOUT", top);
+  const x = el("button", "width:42px;height:42px;border-radius:50%;border:1px solid #FFFFFF33;background:#FFFFFF14;color:#fff;font-size:20px;cursor:pointer", "✕", top);
+  x.type = "button"; x.setAttribute("aria-label", "Close");
+  x.addEventListener("click", () => box.remove());
+
+  const wrap = el("div", "max-width:480px;margin:0 auto");
+  const card = "background:#FFFFFF12;border:1px solid #FFFFFF22;border-radius:22px;padding:20px;margin-bottom:14px";
+
+  // brand
+  const brand = el("div", card + ";text-align:center;padding:26px 20px", null, wrap);
+  const logo = el("img", "width:96px;height:96px;border-radius:24px;background:#fff;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35)", null, brand);
+  logo.src = "icons/icon-192.png"; logo.alt = "English Achievers logo";
+  el("h2", "margin:16px 0 6px;font-size:22px;letter-spacing:4px;font-weight:800", "ENGLISH ACHIEVERS", brand);
+  el("p", "margin:0;color:#C8D0E4;font-size:14px;line-height:1.5", "IELTS & Spoken English – practice, mock tests, feedback and progress in one place", brand);
+  el("p", "margin:10px 0 0;color:#C9A45C;font-size:13px;font-weight:bold", "Dream Big – It Will Come True", brand);
+
+  // version
+  const ver = el("div", card + ";display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap", null, wrap);
+  const vl = el("div", "min-width:0", null, ver);
+  el("div", "color:#AEB8D6;font-size:13px", "Version", vl);
+  el("div", "font-size:30px;font-weight:800;line-height:1.2", isNative ? (info.version || "–") : "Web", vl);
+  el("div", "color:#AEB8D6;font-size:12px", isNative ? "Code " + (info.build || "–") + " · Android app" : "Always the newest version", vl);
+  const chk = el("button", "border:0;border-radius:24px;padding:12px 18px;background:#2F6BFF;color:#fff;font:700 15px system-ui,Arial;cursor:pointer", "⬇ Check for updates", ver);
+  chk.type = "button";
+  const msg = el("p", "margin:-6px 0 14px;text-align:center;font-size:13px;color:#C8D0E4;min-height:18px", "", wrap);
+  chk.addEventListener("click", async () => {
+    if (!isNative) { msg.textContent = "Refreshing…"; location.reload(); return; }
+    chk.disabled = true; msg.textContent = "Checking…";
+    try {
+      const snap = await getDoc(doc(db, "appSettings", "android"));
+      const s = snap.exists() ? (snap.data() || {}) : {};
+      const latest = Number(s.versionCode) || 0;
+      if (latest && latest > (info.build || 0)) {
+        box.remove();
+        showUpdate({ name: s.versionName || String(latest), notes: s.notes || "", url: s.apkUrl || APK_DEFAULT,
+          force: !!s.force || (Number(s.minVersionCode) || 0) > (info.build || 0), latest });
+      } else msg.textContent = "✅ You have the latest version.";
+    } catch (e) { msg.textContent = "Could not check now. Please try again."; }
+    chk.disabled = false;
+  });
+
+  // links
+  const row = (icon, title, sub, onClick) => {
+    const r = el("button", card + ";width:100%;display:flex;align-items:center;gap:14px;text-align:left;color:#fff;cursor:pointer;font-family:inherit", null, wrap);
+    r.type = "button";
+    el("span", "width:46px;height:46px;flex:none;border-radius:50%;background:#FFFFFF1A;display:grid;place-items:center;font-size:20px", icon, r);
+    const t = el("span", "flex:1;min-width:0", null, r);
+    el("span", "display:block;font-weight:700;font-size:16px", title, t);
+    el("span", "display:block;color:#C8D0E4;font-size:13px;margin-top:2px", sub, t);
+    el("span", "color:#C8D0E4;font-size:22px", "›", r);
+    r.addEventListener("click", onClick);
+  };
+  row("🌐", "Website", "jilany884.github.io/english-achievers", () => openOutside(WEB_HOME));
+  if (isNative) row("📦", "Download latest app", "Share the newest APK with friends", () => openOutside(APK_DEFAULT));
+
+  // developer
+  const dev = el("div", "text-align:center;margin-top:22px;color:#AEB8D6;font-size:13px;line-height:1.7", null, wrap);
+  el("div", "font-weight:700;color:#fff;font-size:14px", "Developed by " + DEVELOPER, dev);
+  el("div", "", "© " + new Date().getFullYear() + " English Achievers. All rights reserved.", dev);
+
+  document.body.appendChild(box);
+}
+window.eaNative.openAbout = openAbout;
+
+// footer line + a small "About" button in the top bar (all pages, also before login)
+async function addAboutEntry() {
+  try {
+    const info = await getAppInfo();
+    const foot = document.querySelector("footer");
+    if (foot && !document.getElementById("eaVersionLine")) {
+      const line = document.createElement("button");
+      line.type = "button";
+      line.id = "eaVersionLine";
+      line.style.cssText = "display:block;margin:6px auto 0;border:0;background:none;color:inherit;opacity:.8;font-size:11px;cursor:pointer;text-decoration:underline";
+      line.textContent = (isNative && info.version ? "App version " + info.version + (info.build ? " (" + info.build + ")" : "") : "Web version") +
+        " · Developed by " + DEVELOPER;
+      line.addEventListener("click", openAbout);
+      foot.appendChild(line);
     }
-    const line = document.createElement("small");
-    line.id = "eaVersionLine";
-    line.style.cssText = "display:block;margin-top:6px;opacity:.75;font-size:11px";
-    line.textContent = text + " · Developed by " + DEVELOPER;
-    foot.appendChild(line);
+    const bar = document.querySelector(".topbar");
+    if (bar && !document.getElementById("eaAboutBtn")) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.id = "eaAboutBtn";
+      b.setAttribute("aria-label", "About this app");
+      b.textContent = "ⓘ";
+      b.style.cssText = "margin-left:auto;margin-right:8px;width:36px;height:36px;border-radius:50%;border:1px solid #FFFFFF44;background:#FFFFFF1A;color:inherit;font-size:18px;cursor:pointer;flex:none";
+      b.addEventListener("click", openAbout);
+      const logout = document.getElementById("logoutBtn");
+      if (logout) bar.insertBefore(b, logout); else bar.appendChild(b);
+    }
   } catch (e) { /* not important */ }
 }
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showVersionLine);
-else showVersionLine();
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addAboutEntry);
+else addAboutEntry();
