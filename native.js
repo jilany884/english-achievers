@@ -397,6 +397,14 @@ async function openAbout() {
   };
   row("🌐", "Website", "jilany884.github.io/english-achievers", () => openOutside(WEB_HOME));
   if (isNative) row("📦", "Download latest app", "Share the newest APK with friends", () => openOutside(APK_DEFAULT));
+  else row("📲", "Download Android app", "Install English Achievers on your Android phone", () => {
+    const a = document.createElement("a");
+    a.href = APK_DEFAULT; a.rel = "noopener"; a.download = "English-Achievers.apk";
+    document.body.appendChild(a); a.click(); a.remove();
+    msg.textContent = /Android/i.test(navigator.userAgent)
+      ? "Downloading… then open the file and tap Install."
+      : "This app is for Android phones. Open this page on your Android phone to install it.";
+  });
 
   // developer
   const dev = el("div", "text-align:center;margin-top:22px;color:#AEB8D6;font-size:13px;line-height:1.7", null, wrap);
