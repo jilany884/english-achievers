@@ -12,6 +12,7 @@ import {
 
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   setDoc as fbSetDoc,
   getDoc as fbGetDoc,
@@ -231,7 +232,13 @@ function onSnapshot(ref, ...args) {
   return fbOnSnapshot(ref, ...a);
 }
 const auth = getAuth(app);
-const db = getFirestore(app);
+// Inside the Android app the normal Firestore connection (streaming) can be
+// blocked by the app's web view, so there we use long polling (always works).
+const IN_ANDROID_APP = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" &&
+  window.Capacitor.isNativePlatform());
+const db = IN_ANDROID_APP
+  ? initializeFirestore(app, { experimentalForceLongPolling: true })
+  : getFirestore(app);
 const rtdb = getDatabase(app);
 
 // Secondary app, used only for creating Teacher accounts
