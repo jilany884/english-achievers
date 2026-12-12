@@ -42,11 +42,11 @@ import {
 } from
   "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
-import { initializeAppCheck, ReCaptchaV3Provider } from
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from
   "https://www.gstatic.com/firebasejs/10.12.5/firebase-app-check.js";
 
 // Security: Firebase App Check (proves requests come from our real website/app).
-// Paste the reCAPTCHA v3 site key here to switch it on (see SECURITY-GUIDE.txt).
+// Paste the Fraud Defense (reCAPTCHA Enterprise) site key here to switch it on (see SECURITY-GUIDE.txt).
 const APP_CHECK_SITE_KEY = "";
 
 const firebaseConfig = {
@@ -63,7 +63,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 if (APP_CHECK_SITE_KEY) {
   try {
-    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
   } catch (e) { console.warn("App Check:", e); }
 }
 window.eaFirebaseOk = true;      // index.html: the app could load the Firebase files
@@ -94,8 +94,20 @@ function serverOk() {
 const SHORT_MS = 20000;
 const docCache = new Map();      // path -> { t, p }
 let queryCache = [];             // [{ t, q, p }]
+// While the connection is still starting (often in the Android app) a read can
+// fail with "client is offline" – wait a moment and try again (2 more times).
+async function withRetry(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (error) {
+      const offline = error && (error.code === "unavailable" || /offline/i.test(error.message || ""));
+      if (!offline || i >= 2) throw error;
+      await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+}
 async function readDoc(ref, rest) {
-  try { const r = await fbGetDoc(ref, ...rest); serverOk(); return r; }
+  try { const r = await withRetry(() => fbGetDoc(ref, ...rest)); serverOk(); return r; }
   catch (error) { serverError(error); throw error; }
 }
 function getDoc(ref, ...rest) {
@@ -119,7 +131,7 @@ function forgetCache(col) {
   if (!col) wholeCache.clear(); else wholeCache.delete(col);
 }
 async function readDocs(q, rest) {
-  try { const r = await fbGetDocs(q, ...rest); serverOk(); return r; }
+  try { const r = await withRetry(() => fbGetDocs(q, ...rest)); serverOk(); return r; }
   catch (error) { serverError(error); throw error; }
 }
 function sameSearch(q) {

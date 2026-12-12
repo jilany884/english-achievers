@@ -143,21 +143,49 @@ function drawCount() {
   em.textContent = n > 99 ? "99+" : String(n);
 }
 
+// Only UNREAD notifications are watched (for the red number and the pop-up).
+// The full list is read once when the bell is opened – far fewer reads.
+let unread = [];
+let listLoaded = false;
 function watch(uid) {
   if (stopWatch) { stopWatch(); stopWatch = null; }
   try {
-    stopWatch = onSnapshot(query(collection(db, "notifications"), where("uid", "==", uid)), snap => {
-      const old = new Set(items.map(x => x.id));
-      const first = !items.length;
-      items = [];
-      snap.forEach(d => items.push({ id: d.id, ...d.data() }));
-      items.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+    let first = true;
+    stopWatch = onSnapshot(query(collection(db, "notifications"), where("uid", "==", uid), where("read", "==", false)), snap => {
+      const old = new Set(unread.map(x => x.id));
+      unread = [];
+      snap.forEach(d => unread.push({ id: d.id, ...d.data() }));
+      unread.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+      // keep the opened list in step: add new ones, mark the rest
+      if (listLoaded) {
+        const have = new Map(items.map(x => [x.id, x]));
+        unread.forEach(u => { if (!have.has(u.id)) items.unshift(u); });
+        const ids = new Set(unread.map(u => u.id));
+        items.forEach(x => { if (!x.read && !ids.has(x.id)) x.read = true; });
+      } else items = unread.slice();
       drawCount();
-      const fresh = items.filter(x => !x.read && !old.has(x.id) && Date.now() - ms(x.createdAt) < 10 * 60000);
+      const fresh = unread.filter(x => !old.has(x.id) && Date.now() - ms(x.createdAt) < 10 * 60000);
       if (!first && fresh.length && document.visibilityState === "visible") toast(fresh[0]);
+      first = false;
       if ($("ntShade")) drawList();
     }, () => { /* no permission yet → no bell count */ });
   } catch (e) { /* ignore */ }
+}
+
+async function loadAll() {
+  if (listLoaded || !me) return;
+  try {
+    const snap = await getDocs(query(collection(db, "notifications"), where("uid", "==", me.uid)));
+    const all = [];
+    snap.forEach(d => all.push({ id: d.id, ...d.data() }));
+    const ids = new Set(unread.map(u => u.id));
+    all.forEach(x => { if (ids.has(x.id)) x.read = false; });
+    all.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+    items = all;
+    listLoaded = true;
+    drawCount();
+    if ($("ntShade")) drawList();
+  } catch (e) { /* keep the unread list */ }
 }
 
 // =====================================
@@ -186,6 +214,7 @@ function openPanel() {
   shade.addEventListener("click", e => { if (e.target === shade) closePanel(); });
   drawPush();
   drawList();
+  loadAll();
 }
 function closePanel() { const s = $("ntShade"); if (s) s.remove(); }
 
@@ -193,6 +222,7 @@ function drawList() {
   const box = $("ntList");
   if (!box) return;
   box.innerHTML = "";
+  if (!items.length && !listLoaded) { add(box, "div", "Loading…", "nt-empty"); return; }
   if (!items.length) { add(box, "div", "No notifications yet. New homework, scores, classes and notices will show here.", "nt-empty"); return; }
   items.slice(0, 60).forEach(n => {
     const b = add(box, "button", null, "nt-item" + (n.read ? "" : " new"));
@@ -482,6 +512,8 @@ window.addEventListener("click", e => {
 
 onAuthStateChanged(auth, async user => {
   items = [];
+  unread = [];
+  listLoaded = false;
   me = null;
   if (stopWatch) { stopWatch(); stopWatch = null; }
   drawCount();
