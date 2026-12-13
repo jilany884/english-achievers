@@ -10,7 +10,7 @@
 // =====================================================
 
 import {
-  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch,
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper } from "./task-image.js";
@@ -21,6 +21,7 @@ import {
   roomFields, ensureAdmit, photoPicker, speakingModeOf, speakingRoomOf, admitStage, openAdmit, studentGate, openRoom, invigilatorSection, ms as roomMs
 } from "./mock-room.js";
 
+import { quotaFor, usageOf, addUsage, takeBackMock } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -273,6 +274,21 @@ async function renderStudentMock() {
       .sort((a, b) => at(a.examDate, a.startTime) - at(b.examDate, b.startTime));
 
     add(body, "h3", "Register for a mock test", "margin:20px 0 8px");
+    // Walk-in students: only as many mock tests as they paid for
+    const mockLimit = (await quotaFor(me)).mock;
+    if (isFinite(mockLimit)) {
+      const usedMock = Number((await usageOf(me.uid)).mock) || 0;
+      const left = Math.max(0, mockLimit - usedMock);
+      add(body, "p", "🎟️ Full mock tests: " + usedMock + " used of " + mockLimit + " · " + left + " left",
+        "margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#EEF1F7;color:#1A2270;font-weight:bold;font-size:14px");
+      if (!left) {
+        const box = add(body, "div", "",
+          "text-align:center;padding:24px 18px;border-radius:16px;background:#fff;border:1.5px dashed #D5DCE8");
+        add(box, "div", "🎟️", "font-size:34px");
+        add(box, "p", "You have used all your mock tests. To take another one, please contact English Achievers.", MUTED + ";margin:6px 0 0");
+        return;
+      }
+    }
     if (!open.length) {
       const box = add(body, "div", "",
         "text-align:center;padding:28px 18px;border-radius:16px;background:#fff;border:1.5px dashed #D5DCE8");
@@ -372,7 +388,11 @@ function registerCard(session, me, course) {
           stage: "registered",
           createdAt: serverTimestamp()
         };
-        await withTimeout(setDoc(doc(db, "mockResults", session.id + "_" + me.uid), reg));
+        // registration + 1 on the student's mock counter in one write (the server checks the limit)
+        const regBatch = writeBatch(db);
+        regBatch.set(doc(db, "mockResults", session.id + "_" + me.uid), reg);
+        addUsage(regBatch, me.uid, "mock");
+        await withTimeout(regBatch.commit());
         // admit card with the photo and ID (can't be changed later)
         await ensureAdmit(reg, session, me, picker.value());
         renderStudentMock();
@@ -468,7 +488,16 @@ function myCard(r, session, me, course, mine = []) {
         cancel.addEventListener("click", async () => {
           if (!confirm("Cancel your registration and free your Speaking time?")) return;
           try {
-            await deleteDoc(doc(db, "mockResults", r.id));
+            // give the mock test back to the student's counter in the same write
+            try {
+              const cb = writeBatch(db);
+              cb.delete(doc(db, "mockResults", r.id));
+              takeBackMock(cb, r.studentId || auth.currentUser.uid, r.id);
+              await cb.commit();
+            } catch (e) {
+              // registrations made before the counter existed: just remove them
+              await deleteDoc(doc(db, "mockResults", r.id));
+            }
             await deleteDoc(doc(db, "mockSlots", r.sessionId + "_" + r.slotId));
             renderStudentMock();
           } catch (error) {

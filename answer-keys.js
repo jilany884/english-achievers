@@ -22,6 +22,7 @@ import {
   writeBatch, deleteField, serverTimestamp
 } from "./firebase.js";
 
+import { attemptRef, addUsage } from "./quota.js";
 // ---------- question helpers (same order as listening.js / reading.js) ----------
 
 export function questionsOf(item) {
@@ -147,18 +148,21 @@ function pendingOf(attempt) {
 // The attempt is saved first (answers can't change after that),
 // then the key is opened, the test is marked and the score added.
 export async function submitAttempt(item, fields, answers, mark) {
+  const uid = fields.studentId;
+  const ref = attemptRef(item.id, uid);
   if (hasKeys(item)) {
     const r = mark(item, answers);
-    const ref = doc(collection(db, "practiceAttempts"));
-    await setDoc(ref, { ...fields, answerText: JSON.stringify({ answers, correct: r.correct, total: r.total }), wordCount: r.correct });
+    const b1 = writeBatch(db);
+    b1.set(ref, { ...fields, answerText: JSON.stringify({ answers, correct: r.correct, total: r.total }), wordCount: r.correct });
+    addUsage(b1, uid, fields.skill);
+    await b1.commit();
     return r;
   }
   const total = questionsOf(item).length;
   const text = JSON.stringify({ answers, correct: null, total });
-  const ref = doc(collection(db, "practiceAttempts"));
-  const uid = fields.studentId;
   const batch = writeBatch(db);
   batch.set(ref, { ...fields, answerText: text, wordCount: -1 });
+  addUsage(batch, uid, fields.skill);
   batch.set(doc(db, "keyAccess", uid + "_" + item.id), {
     studentId: uid, practiceId: item.id, attemptId: ref.id, at: serverTimestamp()
   });

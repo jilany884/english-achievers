@@ -7,11 +7,12 @@
 // =====================================================
 
 import {
-  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch,
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper, chartPicker } from "./task-image.js";
 
+import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -343,7 +344,7 @@ async function renderStudentWriting() {
           "max-height:90px;overflow:hidden;color:#45506A");
 
         const start = add(card, "button",
-          done.length ? "Write again" : "Start writing", BTN);
+          done.length ? "✓ Done – see your result" : "Start writing", BTN);
         start.type = "button";
         start.style.width = "100%";
 
@@ -455,7 +456,12 @@ function examIntro(options) {
   });
 }
 
-function renderWritingScreen(item, me) {
+// Test limits (quota.js): a new test opens only if the student has tests left
+async function renderWritingScreen(item, me) {
+  if (!(await practiceAllowed(me, "writing", item))) return;
+  return renderWritingScreenNow(item, me);
+}
+function renderWritingScreenNow(item, me) {
   const startKey = "ea-writing-start-" + me.uid + "-" + item.id;
   const limit = (Number(item.minutes) || 40) * 60;
   const saved = Number(storageGet(startKey)) || 0;
@@ -633,7 +639,9 @@ function runWriting(item, me) {
     message.textContent = "";
 
     try {
-      await withTimeout(setDoc(doc(collection(db, "practiceAttempts")), {
+      {
+        const saveBatch = writeBatch(db);
+        saveBatch.set(attemptRef(item.id, me.uid), {
         practiceId: item.id,
         practiceTitle: item.title || "",
         skill: "writing",
@@ -648,7 +656,10 @@ function runWriting(item, me) {
         timeSpentSeconds: Math.min(limit, Math.round((Date.now() - startedAt) / 1000)),
         status: "submitted",
         submittedAt: serverTimestamp()
-      }));
+      });
+        addUsage(saveBatch, me.uid, "writing");
+        await withTimeout(saveBatch.commit());
+      }
 
       storageSet(draftKey, "");
       storageSet(startKey, "");
@@ -751,18 +762,21 @@ function buildAttemptCard(a, options) {
     }
   }
 
-  const answer = add(card, "div", a.answerText || "",
-    "white-space:pre-wrap;line-height:1.6;padding:12px;margin:8px 0;" +
-    "background:rgba(128,128,128,.08);border-radius:8px;" +
-    "max-height:160px;overflow:hidden");
+  // Students see only their score and feedback after the test, not the question or answer
+  if (options.mode !== "student") {
+    const answer = add(card, "div", a.answerText || "",
+      "white-space:pre-wrap;line-height:1.6;padding:12px;margin:8px 0;" +
+      "background:rgba(128,128,128,.08);border-radius:8px;" +
+      "max-height:160px;overflow:hidden");
 
-  const toggle = add(card, "button", "Show full answer", GREY_BTN);
-  toggle.type = "button";
-  toggle.addEventListener("click", () => {
-    const open = answer.style.maxHeight !== "none";
-    answer.style.maxHeight = open ? "none" : "160px";
-    toggle.textContent = open ? "Show less" : "Show full answer";
-  });
+    const toggle = add(card, "button", "Show full answer", GREY_BTN);
+    toggle.type = "button";
+    toggle.addEventListener("click", () => {
+      const open = answer.style.maxHeight !== "none";
+      answer.style.maxHeight = open ? "none" : "160px";
+      toggle.textContent = open ? "Show less" : "Show full answer";
+    });
+  }
 
   if (a.status === "reviewed") {
     const result = add(card, "div", "",

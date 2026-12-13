@@ -10,10 +10,11 @@
 // =====================================================
 
 import {
-  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch,
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 
+import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -584,7 +585,7 @@ function practiceCard(item, mine, me) {
     Math.max(1, Math.round(estimateSeconds(item) / 60)) + " min" + (done.length ? "  ·  🔁 " + done.length + "×" : ""),
     "margin:10px 0 0;font-size:13px;color:" + (spoken ? "#65718A" : "#C8D0E4"));
 
-  const start = add(card, "button", done.length ? "Practise again  →" : "Start speaking  →",
+  const start = add(card, "button", done.length ? "✓ Done – see your result" : "Start speaking  →",
     "width:100%;margin-top:14px;padding:13px;font-size:15px;" +
     (spoken ? "border:0;border-radius:12px;font-weight:bold;background:#1746A2;color:white" : GOLD_BTN));
   start.type = "button";
@@ -605,7 +606,12 @@ function estimateSeconds(item) {
 // STUDENT: START SCREEN
 // =====================================
 
-function renderIntro(item, me) {
+// Test limits (quota.js): a new test opens only if the student has tests left
+async function renderIntro(item, me) {
+  if (!(await practiceAllowed(me, "speaking", item))) return;
+  return renderIntroNow(item, me);
+}
+function renderIntroNow(item, me) {
   stopEverything();
   const content = $("pageContent");
   content.innerHTML = "";
@@ -941,7 +947,9 @@ function runTest(item, me, stream) {
             (missing[0]._error ? " (" + missing[0]._error.message + ")" : "") + ".");
         }
 
-        await withTimeout(setDoc(doc(collection(db, "practiceAttempts")), {
+        {
+        const saveBatch = writeBatch(db);
+        saveBatch.set(attemptRef(item.id, me.uid), {
           practiceId: item.id,
           practiceTitle: item.title || "",
           skill: "speaking",
@@ -957,7 +965,10 @@ function runTest(item, me, stream) {
           timeSpentSeconds: Math.round((Date.now() - startedAt) / 1000),
           status: "submitted",
           submittedAt: serverTimestamp()
-        }));
+        });
+        addUsage(saveBatch, me.uid, "speaking");
+        await withTimeout(saveBatch.commit());
+      }
 
         stage.innerHTML = "";
         const done = add(stage, "div", "", CARD + ";text-align:center;padding:26px 18px");
@@ -1055,6 +1066,9 @@ function attemptCard(attempt, item, mode) {
       "margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF6E3;white-space:pre-wrap;" +
       "font-size:14px;line-height:1.6");
   }
+
+  // Students see only their score after the test, not the questions or recordings
+  if (mode === "student") return card;
 
   const open = add(card, "button", mode === "student" ? "🎧 Listen to my answers  ›" : "🎧 Listen & score  ›",
     "width:100%;margin-top:12px;padding:10px;border:0;border-radius:10px;font-size:13px;" +

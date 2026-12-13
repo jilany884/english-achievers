@@ -13,6 +13,7 @@ import {
 } from "./firebase.js";
 import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, saveTest, forgetStaffKeys } from "./answer-keys.js";
 
+import { practiceAllowed } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -736,7 +737,7 @@ function fullTestCard(item, mine, me) {
       "color:#E6EAF3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
   });
 
-  const start = add(card, "button", done.length ? "Retake test  →" : "Start test  →",
+  const start = add(card, "button", done.length ? "✓ Done – see your result" : "Start test  →",
     "width:100%;margin-top:14px;padding:13px;border:0;border-radius:12px;font-size:15px;" +
     "font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C)");
   start.type = "button";
@@ -773,7 +774,7 @@ function passageCard(item, mine, me) {
       "margin:12px 0 0;font-size:13px;line-height:1.6;color:#5A6680");
   }
 
-  const start = add(card, "button", done.length ? "Practise again  →" : "Start practice  →",
+  const start = add(card, "button", done.length ? "✓ Done – see your result" : "Start practice  →",
     "width:100%;margin-top:12px;padding:11px;border-radius:10px;font-size:14px;font-weight:bold;" +
     (done.length
       ? "background:white;color:#1746A2;border:1.5px solid #1746A2"
@@ -863,7 +864,12 @@ function examIntro(options) {
   });
 }
 
-function renderTest(item, me) {
+// Test limits (quota.js): a new test opens only if the student has tests left
+async function renderTest(item, me) {
+  if (!(await practiceAllowed(me, "listening", item))) return;
+  return renderTestNow(item, me);
+}
+function renderTestNow(item, me) {
   mockHooks = null;
   const sections = sectionsOf(item);
   const questions = allQuestions(item);
@@ -1649,6 +1655,11 @@ function renderReview(item, attempt, justFinished) {
       "IELTS Listening scale.", MUTED);
   }
 
+  // Students see only their score after the test – not the questions or answers
+  add(wrap, "div", "🔒 Questions and answers are shown only during the test. Here you can see your score.",
+    "margin:10px 0;padding:12px;border-radius:10px;background:#EEF1F7;color:#1A2270;font-weight:bold;line-height:1.5");
+  return;
+
   sections.forEach((s, k) => {
     if (sections.length > 1) {
       add(wrap, "h3", "Part " + (k + 1) + (s.title ? ": " + s.title : ""),
@@ -1756,7 +1767,7 @@ function resultCard(attempt, item, mode) {
     });
   }
 
-  const view = add(card, "button", mode === "student" ? "Review answers  ›" : "See answers  ›",
+  const view = add(card, "button", mode === "student" ? "See my score  ›" : "See answers  ›",
     "width:100%;margin-top:12px;padding:10px;border:0;border-radius:10px;font-size:13px;" +
     "font-weight:bold;background:#F3F6FF;color:#1746A2");
   view.type = "button";

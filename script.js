@@ -53,7 +53,7 @@ import { callStorageFunction } from "./supabase.js";
 
 import {
   auth, db, teacherAuth,
-  doc, setDoc, getDoc, updateDoc, serverTimestamp,
+  doc, setDoc, getDoc, updateDoc, serverTimestamp, deleteField,
   collection, getDocs, query, where, onSnapshot,
   rtdb, rtdbRef, rtdbSet, onValue, onDisconnect,
   rtdbServerTimestamp,
@@ -64,6 +64,7 @@ import {
 } from "./firebase.js";
 
 
+import { DEFAULT_QUOTA, QUOTA_NAMES } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 let currentMode = "login";
@@ -1495,6 +1496,78 @@ function createStudentCard(student, batches, allowStatusActions = false) {
 
   card.append(heading, select, assignButton, feedback);
 
+  // Walk-in students: how many mock tests they paid for (empty = no limit)
+  if (allowStatusActions) {
+    const mh = document.createElement("h4");
+    mh.textContent = "Full mock tests (this student)";
+    mh.style.marginTop = "18px";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;align-items:center";
+    const num = document.createElement("input");
+    num.type = "number"; num.min = "0"; num.max = "50"; num.step = "1";
+    num.placeholder = "No limit";
+    num.value = typeof student.mockCredits === "number" ? String(student.mockCredits) : "";
+    num.style.cssText = "width:120px;flex:none;margin:0";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "auth-submit";
+    save.style.cssText = "margin:0;width:auto;padding:10px 16px";
+    save.textContent = "Save";
+    const note = document.createElement("p");
+    note.style.cssText = "margin:6px 0 0;font-size:12px;color:#65718A";
+    note.textContent = "Only if this student needs a different number than the batch (for example a walk-in who bought 2). Empty = use the batch number.";
+    save.addEventListener("click", async () => {
+      const v = num.value.trim();
+      const n = v === "" ? null : Math.max(0, Math.min(50, Math.floor(Number(v))));
+      if (v !== "" && Number.isNaN(n)) { note.style.color = "#D34A4A"; note.textContent = "Write a number."; return; }
+      save.disabled = true;
+      try {
+        await updateDoc(doc(db, "users", student.uid), { mockCredits: n === null ? deleteField() : n });
+        student.mockCredits = n === null ? undefined : n;
+        note.style.color = "#16865B";
+        note.textContent = n === null ? "✓ Uses the batch number" : "✓ Saved: " + n + " mock test" + (n === 1 ? "" : "s");
+      } catch (error) {
+        note.style.color = "#D34A4A";
+        note.textContent = "Error: " + error.message;
+      }
+      save.disabled = false;
+    });
+    row.append(num, save);
+    card.append(mh, row, note);
+
+    // Test counters kept on the server (testUsage). Admin can reset them,
+    // e.g. after cancelling a mock registration for the student.
+    const uh = document.createElement("h4");
+    uh.textContent = "Tests used (counter)";
+    uh.style.marginTop = "18px";
+    const ul = document.createElement("p");
+    ul.style.cssText = "margin:0;font-size:13px;color:#45506A";
+    ul.textContent = "Loading...";
+    const ur = document.createElement("button");
+    ur.type = "button";
+    ur.className = "auth-submit";
+    ur.style.cssText = "margin:8px 0 0;width:auto;padding:9px 14px;background:#fff;color:#C0392B;border:1px solid #F3C4C4";
+    ur.textContent = "Reset counters to 0";
+    const show = d => {
+      ul.textContent = "Listening " + (d.listening || 0) + " · Reading " + (d.reading || 0) + " · Writing " + (d.writing || 0) +
+        " · Speaking " + (d.speaking || 0) + " · Mock " + (d.mock || 0);
+    };
+    getDoc(doc(db, "testUsage", student.uid))
+      .then(snap => show(snap.exists() ? snap.data() : {}))
+      .catch(() => { ul.textContent = "Could not read the counter."; });
+    ur.addEventListener("click", async () => {
+      if (!confirm("Reset this student's test counters to 0? They can then take new tests again (up to the batch limits).")) return;
+      ur.disabled = true;
+      try {
+        await setDoc(doc(db, "testUsage", student.uid), { listening: 0, reading: 0, writing: 0, speaking: 0, mock: 0 });
+        show({});
+      } catch (error) {
+        ul.textContent = "Error: " + error.message;
+      }
+      ur.disabled = false;
+    });
+    card.append(uh, ul, ur);
+  }
 
   return card;
 }
@@ -2239,7 +2312,86 @@ async function loadAdminBatches() {
         courseSelect.disabled = false;
       });
 
-      card.append(name, status, id, courseLabel, courseSelect, courseNote);
+      // Walk-in candidates: students of this batch see only the Mock Test page
+      const mockRow = document.createElement("label");
+      mockRow.style.cssText = "display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px;cursor:pointer";
+      const mockBox = document.createElement("input");
+      mockBox.type = "checkbox";
+      mockBox.checked = batch.mockOnly === true;
+      mockBox.style.cssText = "width:18px;height:18px;margin:0;flex:none";
+      const mockText = document.createElement("span");
+      mockText.textContent = "Mock test only (walk-in students see only Mock Test)";
+      mockRow.append(mockBox, mockText);
+      const mockNote = document.createElement("p");
+      mockNote.style.cssText = "margin:4px 0 0;font-size:12px";
+      mockBox.addEventListener("change", async () => {
+        mockBox.disabled = true;
+        mockNote.style.color = "#65718A";
+        mockNote.textContent = "Saving...";
+        try {
+          await updateDoc(doc(db, "batches", batch.id), { mockOnly: mockBox.checked });
+          mockNote.style.color = "#16865B";
+          mockNote.textContent = mockBox.checked ? "✓ Students of this batch now see only Mock Test" : "✓ Normal batch again";
+        } catch (error) {
+          mockBox.checked = !mockBox.checked;
+          mockNote.style.color = "#D34A4A";
+          mockNote.textContent = "Error: " + error.message;
+        }
+        mockBox.disabled = false;
+      });
+
+      // Tests each student of this batch may take (empty = no limit)
+      const qHead = document.createElement("p");
+      qHead.textContent = "Tests per student";
+      qHead.style.cssText = "margin:14px 0 4px;font-size:12px;font-weight:bold";
+      const qGrid = document.createElement("div");
+      qGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px";
+      const qSet = batch.quota || {};
+      const qInputs = {};
+      Object.entries(QUOTA_NAMES).forEach(([k, label]) => {
+        const box = document.createElement("label");
+        box.style.cssText = "display:block;font-size:12px;color:#45506A";
+        box.textContent = label;
+        const inp = document.createElement("input");
+        inp.type = "number"; inp.min = "0"; inp.max = "500"; inp.step = "1";
+        inp.placeholder = "No limit";
+        const useDefault = !(k in qSet) && batch.ieltsModule !== "spoken" && !batch.mockOnly;
+        const v = k in qSet ? qSet[k] : (useDefault ? DEFAULT_QUOTA[k] : null);
+        inp.value = typeof v === "number" ? String(v) : "";
+        inp.style.cssText = "width:100%;box-sizing:border-box;margin:4px 0 0;padding:9px";
+        box.appendChild(inp);
+        qInputs[k] = inp;
+        qGrid.appendChild(box);
+      });
+      const qSave = document.createElement("button");
+      qSave.type = "button";
+      qSave.className = "auth-submit";
+      qSave.style.cssText = "margin:10px 0 0;width:auto;padding:10px 16px";
+      qSave.textContent = "Save test limits";
+      const qNote = document.createElement("p");
+      qNote.style.cssText = "margin:6px 0 0;font-size:12px;color:#65718A";
+      qNote.textContent = "Empty box = no limit. Each test can be taken only once.";
+      qSave.addEventListener("click", async () => {
+        const quota = {};
+        for (const [k, inp] of Object.entries(qInputs)) {
+          const t = inp.value.trim();
+          quota[k] = t === "" ? null : Math.max(0, Math.min(500, Math.floor(Number(t))));
+          if (Number.isNaN(quota[k])) { qNote.style.color = "#D34A4A"; qNote.textContent = "Write numbers only."; return; }
+        }
+        qSave.disabled = true;
+        try {
+          await updateDoc(doc(db, "batches", batch.id), { quota });
+          batch.quota = quota;
+          qNote.style.color = "#16865B";
+          qNote.textContent = "✓ Test limits saved";
+        } catch (error) {
+          qNote.style.color = "#D34A4A";
+          qNote.textContent = "Error: " + error.message;
+        }
+        qSave.disabled = false;
+      });
+
+      card.append(name, status, id, courseLabel, courseSelect, courseNote, mockRow, mockNote, qHead, qGrid, qSave, qNote);
       list.appendChild(card);
     });
 
