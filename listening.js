@@ -119,6 +119,7 @@ function showContent() {
 }
 
 function stopTimer() {
+  delete document.documentElement.dataset.eaTest;
   session++;
   liveAudio.forEach(a => { try { a.pause(); } catch (e) { /* ignore */ } });
   if (timerHandle) {
@@ -1550,6 +1551,7 @@ function runTest(item, me, fromStart) {
     }
   }
 
+  document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
   timerHandle = setInterval(() => {
     if (!document.body.contains(timerText)) {
       stopTimer();

@@ -6,6 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://apis.google.com https://www.google.com https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https:; manifest-src 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script src="safe-html.js"></script>
+  <!-- The login form stays hidden until its new design is ready (verify.js),
+       so the old plain form never flashes on screen -->
+  <style>html:not(.ea-login-ready) #authSection{visibility:hidden}</style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111A30">
   <meta name="description" content="English Achievers IELTS Learning Platform">
@@ -606,6 +609,7 @@
 <script type="module" src="health.js"></script>
 <script type="module" src="mock-only.js"></script>
 <script type="module" src="test-history.js"></script>
+<script type="module" src="idle-logout.js"></script>
 <script src="boot-sw.js"></script>
 
 <!-- Turns the admin buttons into modern tiles (also the ones modules add) -->

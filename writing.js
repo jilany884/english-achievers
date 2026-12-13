@@ -375,6 +375,7 @@ async function renderStudentWriting() {
 let timerHandle = null;
 
 function stopTimer() {
+  delete document.documentElement.dataset.eaTest;
   if (timerHandle) {
     clearInterval(timerHandle);
     timerHandle = null;
@@ -579,6 +580,7 @@ function runWriting(item, me) {
 
   updateWords();
 
+  document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
   timerHandle = setInterval(() => {
     if (!document.body.contains(timerText)) {
       stopTimer();

@@ -1113,11 +1113,26 @@ async function renderAdminAcademicOverview() {
 // FIREBASE AUTH STATE
 // =====================================
 
+let loggedOutChecked = false;
 onAuthStateChanged(auth, user => {
   if (user) {
     if (!isCreatingAccount) loadDashboard(user);
 
   } else {
+    // While the app opens, Firebase can say "nobody is logged in" for a moment
+    // before it has read the saved login. Keep the start screen a little longer
+    // and only show the login form if still nobody is logged in.
+    if (!loggedOutChecked) {
+      loggedOutChecked = true;
+      setTimeout(() => { if (!auth.currentUser) showLoggedOut(); }, 1500);
+      return;
+    }
+    showLoggedOut();
+  }
+});
+
+function showLoggedOut() {
+  {
     if (presenceUnsubscribe) {
       presenceUnsubscribe();
       presenceUnsubscribe = null;
@@ -1136,7 +1151,7 @@ onAuthStateChanged(auth, user => {
 
     showSection("authSection");
   }
-});
+}
 
 // =====================================
 // LOGOUT

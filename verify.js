@@ -427,8 +427,8 @@ onAuthStateChanged(auth, async user => {
       return c;
     };
     const remEmail = row("Remember my email", get("eaRememberEmail") !== "0");
-    const keep = row("Keep me logged in on this device", get("eaKeepLogin") !== "0");
-    add(box, "small", "Using a shared or office computer? Untick “Keep me logged in”.", "font-size:11.5px;color:#5A6482;margin-left:28px");
+    // Security: the login is kept only while the app / browser tab is open.
+    // Closing the app (or removing it from recent apps) logs out.
     submit.before(box);                          // after "Forgot password?"
 
     // fill the saved email
@@ -438,10 +438,9 @@ onAuthStateChanged(auth, async user => {
     async function applyPersistence() {
       try {
         const L = await authLib();
-        await L.setPersistence(auth, keep.checked ? L.browserLocalPersistence : L.browserSessionPersistence);
-      } catch (e) { /* default stays: keep logged in */ }
+        await L.setPersistence(auth, L.browserSessionPersistence);
+      } catch (e) { /* ignore */ }
     }
-    keep.addEventListener("change", () => { put("eaKeepLogin", keep.checked ? "1" : "0"); applyPersistence(); });
     remEmail.addEventListener("change", () => {
       put("eaRememberEmail", remEmail.checked ? "1" : "0");
       if (!remEmail.checked) put("eaSavedEmail", null);
@@ -637,6 +636,8 @@ onAuthStateChanged(auth, async user => {
     if (card.dataset.eaDesign) return;
     card.dataset.eaDesign = "1";
     style();
+    // show the (now designed) login form – index.html keeps it hidden until here
+    requestAnimationFrame(() => document.documentElement.classList.add("ea-login-ready"));
 
     // page on/off
     const sync = () => {

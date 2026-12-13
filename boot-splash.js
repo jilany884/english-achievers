@@ -1,4 +1,6 @@
 // Splash and "could not connect" screen (was inline in index.html)
+  // If the login design could not load, show the plain login form after 4 seconds
+  setTimeout(function () { document.documentElement.classList.add("ea-login-ready"); }, 4000);
   // Never stay longer than 15 seconds, even if something goes wrong
   setTimeout(function () { var s = document.getElementById("eaSplash"); if (s) s.remove(); }, 15000);
   // The app's server files did not load at all (no internet, or the network blocks them)

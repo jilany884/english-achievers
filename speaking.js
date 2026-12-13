@@ -322,6 +322,7 @@ function startRecording(stream, maxSeconds, onTick) {
     };
   });
 
+  document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
   recorder.start(1000);
 
   timer = setInterval(() => {

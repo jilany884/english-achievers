@@ -44,6 +44,7 @@ let profile = null;
 let timerHandle = null;
 
 function stopTimer() {
+  delete document.documentElement.dataset.eaTest;
   if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
 }
 
@@ -479,6 +480,7 @@ function myCard(r, session, me, course, mine = []) {
       };
       tick();
       stopTimer();
+      document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
       timerHandle = setInterval(() => { if (!document.body.contains(wait)) stopTimer(); else tick(); }, 1000);
 
       if (stage === "registered") {
@@ -979,6 +981,7 @@ function runWriting(r, session, me) {
     }
   }
 
+  document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
   timerHandle = setInterval(() => {
     if (!document.body.contains(clock)) { stopTimer(); return; }
     const left = limit - (Date.now() - startedAt) / 1000;
