@@ -1,0 +1,988 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userProfile() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    // Admin = role "admin" AND listed in admins/{uid}. The admins list can
+    // only be changed in the Firebase Console, never from the app.
+    function isAdmin() {
+      return signedIn() &&
+        userProfile().role == 'admin' &&
+        userProfile().status == 'active' &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isTeacher() {
+      return signedIn() &&
+        userProfile().role == 'teacher' &&
+        userProfile().status == 'active';
+    }
+
+    function isStudent() {
+      return signedIn() &&
+        userProfile().role == 'student' &&
+        userProfile().status == 'active';
+    }
+
+    // Any approved (active) admin, teacher or student
+    function activeUser() {
+      return signedIn() &&
+        userProfile().status == 'active' &&
+        userProfile().role in ['admin', 'teacher', 'student'];
+    }
+
+    // Text that cannot carry HTML or script (no < or >)
+    function safeText(v) {
+      return v is string && !v.matches('(?s).*[<>].*');
+    }
+
+    // A profile photo must be a real picture stored as data:image/…
+    function safePhoto(v) {
+      return v is string && v.size() <= 150000 &&
+        v.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function teacherHasBatch(batchId) {
+      return isTeacher() &&
+        userProfile().assignedBatches is list &&
+        userProfile().assignedBatches.hasAny([batchId]);
+    }
+
+    function studentOwnsBatch(batchId) {
+      return isStudent() &&
+        userProfile().batchId == batchId;
+    }
+
+    function assignmentOpen(assignmentId, batchId) {
+      let a = get(
+        /databases/$(database)/documents/assignments/$(assignmentId)
+      ).data;
+      return a.status == 'active' && a.batchId == batchId;
+    }
+
+    function validSubmissionFile(data) {
+      return data.get('filePath', null) == null
+        || (
+          data.filePath is string &&
+          data.filePath.matches(
+            '^' + data.batchId + '/' + data.assignmentId + '/' +
+            request.auth.uid + '/.*'
+          )
+        );
+    }
+
+    // ---------- Test limits (checked on the server) ----------
+    // testUsage/{uid} counts the tests a student has started:
+    // listening, reading, writing, speaking (practice) and mock (registrations).
+    function usagePath() {
+      return /databases/$(database)/documents/testUsage/$(request.auth.uid);
+    }
+    function usedBefore(kind) {
+      return exists(usagePath()) ? get(usagePath()).data.get(kind, 0) : 0;
+    }
+    function defaultLimit(kind) {
+      return kind == 'mock' ? 2 : (kind == 'speaking' ? 9 : 3);
+    }
+    // null = no limit
+    function limitFor(kind) {
+      let p = userProfile();
+      let b = get(/databases/$(database)/documents/batches/$(p.batchId)).data;
+      let q = b.get('quota', {});
+      return (kind == 'mock' && p.get('mockCredits', null) is number) ? p.mockCredits
+        : (kind in q) ? q[kind]
+        : (b.get('ieltsModule', '') != 'spoken' && b.get('mockOnly', false) != true) ? defaultLimit(kind)
+        : null;
+    }
+    // the same write must add exactly 1 to the student's counter, within the limit
+    function usageBumped(kind) {
+      let n = getAfter(usagePath()).data.get(kind, -1);
+      let l = limitFor(kind);
+      return n == usedBefore(kind) + 1 && (l == null || n <= l);
+    }
+
+    function practiceVisible(practiceId, batchId) {
+      let p = get(
+        /databases/$(database)/documents/practiceItems/$(practiceId)
+      ).data;
+      return 'ALL' in p.batchIds || batchId in p.batchIds;
+    }
+
+    function validReview(data) {
+      return data.status == 'reviewed' &&
+        data.score is number &&
+        data.score >= 0 &&
+        data.score <= 9 &&
+        data.feedback is string &&
+        data.feedback.size() <= 5000 &&
+        data.reviewedBy == request.auth.uid;
+    }
+
+    match /users/{uid} {
+
+      allow read: if signedIn() &&
+        (
+          request.auth.uid == uid ||
+          isAdmin() ||
+          (
+            isTeacher() &&
+            resource.data.role == 'student' &&
+            (
+              resource.data.batchId == null ||
+              teacherHasBatch(resource.data.batchId)
+            )
+          ) ||
+          (
+            // Students can see the name of their own batch's teacher
+            isStudent() &&
+            resource.data.role == 'teacher' &&
+            resource.data.assignedBatches is list &&
+            resource.data.assignedBatches.hasAny([userProfile().batchId])
+          )
+        );
+
+      allow create: if
+        (
+          signedIn() &&
+          request.auth.uid == uid &&
+          request.auth.token.email_verified == true &&
+          request.resource.data.role == 'student' &&
+          request.resource.data.status == 'pending' &&
+          request.resource.data.batchId == null &&
+          request.resource.data.batchName == null &&
+          // only ordinary profile fields – nothing like mockCredits or assignedBatches
+          request.resource.data.keys().hasOnly([
+            'name', 'email', 'role', 'status', 'batchId', 'batchName', 'ieltsModule',
+            'course', 'emailVerified', 'createdAt', 'phone', 'address', 'photo', 'targetBand'
+          ]) &&
+          (!('name' in request.resource.data) || safeText(request.resource.data.name)) &&
+          (!('phone' in request.resource.data) || safeText(request.resource.data.phone)) &&
+          (!('address' in request.resource.data) || safeText(request.resource.data.address)) &&
+          (!('photo' in request.resource.data) || request.resource.data.photo == null || safePhoto(request.resource.data.photo))
+        )
+        ||
+        (
+          isAdmin() &&
+          request.resource.data.role == 'teacher' &&
+          request.resource.data.status == 'active' &&
+          request.resource.data.name is string &&
+          request.resource.data.email is string &&
+          request.resource.data.assignedBatches is list &&
+          request.resource.data.createdBy == request.auth.uid
+        );
+
+      allow update: if
+        isAdmin()
+        ||
+        (
+          isTeacher() &&
+          resource.data.role == 'student' &&
+          resource.data.status == 'active' &&
+          resource.data.batchId == null &&
+          teacherHasBatch(request.resource.data.batchId) &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['batchId', 'batchName'])
+        )
+        ||
+        (
+          // A user marks their own email as verified (only when Firebase says it is)
+          request.auth.uid == uid &&
+          request.auth.token.email_verified == true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailVerified']) &&
+          request.resource.data.emailVerified == true
+        )
+        ||
+        (
+          // A student or teacher edits their own profile (photo, name, phone, address, target)
+          request.auth.uid == uid &&
+          resource.data.role in ['student', 'teacher'] &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'phone', 'address', 'photo', 'targetBand', 'profileUpdatedAt']) &&
+          safeText(request.resource.data.name) &&
+          request.resource.data.name.size() >= 2 &&
+          request.resource.data.name.size() <= 60 &&
+          (!('photo' in request.resource.data) || request.resource.data.photo == null || request.resource.data.photo == '' ||
+            safePhoto(request.resource.data.photo)) &&
+          (!('phone' in request.resource.data) ||
+            (safeText(request.resource.data.phone) && request.resource.data.phone.size() <= 20)) &&
+          (!('address' in request.resource.data) ||
+            (safeText(request.resource.data.address) && request.resource.data.address.size() <= 200))
+        );
+
+      allow delete: if false;
+    }
+
+    match /batches/{batchId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /assignments/{assignmentId} {
+
+      allow read: if isAdmin()
+        || (
+          isTeacher() &&
+          (
+            resource.data.teacherId == request.auth.uid ||
+            teacherHasBatch(resource.data.batchId)
+          )
+        )
+        || (
+          isStudent() &&
+          studentOwnsBatch(resource.data.batchId)
+        );
+
+      allow create: if isTeacher() &&
+        request.resource.data.teacherId == request.auth.uid &&
+        teacherHasBatch(request.resource.data.batchId);
+
+      allow update: if isAdmin() ||
+        (
+          isTeacher() &&
+          resource.data.teacherId == request.auth.uid &&
+          request.resource.data.teacherId == request.auth.uid &&
+          teacherHasBatch(request.resource.data.batchId)
+        );
+
+      allow delete: if isAdmin() ||
+        (
+          isTeacher() &&
+          resource.data.teacherId == request.auth.uid
+        );
+    }
+
+    match /activityLogs/{logId} {
+
+      allow read: if isAdmin();
+
+      allow create: if signedIn() &&
+        request.resource.data.actorId == request.auth.uid &&
+        request.resource.data.keys().hasOnly([
+          'action', 'category', 'collection', 'docId',
+          'actorId', 'actorName', 'actorEmail', 'actorRole',
+          'changes', 'createdAt'
+        ]) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.action is string &&
+        request.resource.data.action.size() <= 300 &&
+        request.resource.data.changes is map;
+
+      allow update, delete: if false;
+    }
+
+    match /materials/{materialId} {
+
+      allow read: if isAdmin()
+        || teacherHasBatch(resource.data.batchId)
+        || studentOwnsBatch(resource.data.batchId);
+
+      allow create: if
+        request.resource.data.createdBy == request.auth.uid &&
+        (
+          isAdmin() ||
+          teacherHasBatch(request.resource.data.batchId)
+        );
+
+      allow update: if isAdmin() ||
+        (
+          resource.data.createdBy == request.auth.uid &&
+          teacherHasBatch(resource.data.batchId) &&
+          teacherHasBatch(request.resource.data.batchId)
+        );
+
+      allow delete: if isAdmin() ||
+        (
+          resource.data.createdBy == request.auth.uid &&
+          teacherHasBatch(resource.data.batchId)
+        );
+    }
+
+    match /practiceItems/{practiceId} {
+
+      allow read: if isAdmin() || isTeacher()
+        || (
+          isStudent() &&
+          (
+            'ALL' in resource.data.batchIds ||
+            userProfile().batchId in resource.data.batchIds
+          )
+        );
+
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Correct answers (and Listening transcripts) of practiceItems.
+    // A student can read them only after submitting that test.
+    match /practiceKeys/{practiceId} {
+      allow read: if isAdmin() || isTeacher()
+        || (
+          isStudent() &&
+          exists(/databases/$(database)/documents/keyAccess/$(request.auth.uid + '_' + practiceId))
+        );
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Written together with the student's attempt: opens that test's answers
+    match /keyAccess/{accessId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.studentId == request.auth.uid);
+
+      allow create, update: if isAdmin()
+        || (
+          isStudent() &&
+          accessId == request.auth.uid + '_' + request.resource.data.practiceId &&
+          request.resource.data.studentId == request.auth.uid &&
+          request.resource.data.keys().hasOnly(['studentId', 'practiceId', 'attemptId', 'at']) &&
+          getAfter(/databases/$(database)/documents/practiceAttempts/$(request.resource.data.attemptId)).data.studentId == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/practiceAttempts/$(request.resource.data.attemptId)).data.practiceId == request.resource.data.practiceId
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // Notice board
+    match /announcements/{noticeId} {
+
+      allow read: if activeUser();
+
+      allow create: if isAdmin()
+        || (
+          isTeacher() &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.createdByRole == 'teacher' &&
+          request.resource.data.roles == ['student'] &&
+          request.resource.data.batchIds is list &&
+          request.resource.data.batchIds.size() > 0 &&
+          userProfile().assignedBatches.hasAll(request.resource.data.batchIds)
+        );
+
+      allow update: if isAdmin()
+        || (
+          isTeacher() &&
+          resource.data.createdBy == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+        );
+
+      allow delete: if isAdmin()
+        || (isTeacher() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // Pictures and PDFs of notices (stored in pieces)
+    match /noticeFiles/{fileId} {
+
+      allow read: if activeUser();
+
+      allow create: if (isAdmin() || isTeacher()) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() <= 850000;
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        || (isTeacher() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // Speaking recordings (student answers, stored in pieces)
+    match /speakingAudio/{audioId} {
+
+      allow read: if isAdmin()
+        || (isStudent() && resource.data.studentId == request.auth.uid)
+        || teacherHasBatch(resource.data.batchId);
+
+      allow create: if isStudent() &&
+        request.resource.data.studentId == request.auth.uid &&
+        request.resource.data.batchId == userProfile().batchId &&
+        request.resource.data.keys().hasOnly([
+          'studentId', 'batchId', 'practiceId', 'index', 'chunk',
+          'chunks', 'mime', 'seconds', 'data', 'createdAt'
+        ]) &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() <= 850000 &&
+        request.resource.data.createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Beta testing: problem reports
+    // App errors sent automatically by health.js (Admin reads and deletes)
+    match /crashReports/{reportId} {
+      allow read, delete: if isAdmin();
+      allow update: if false;
+      allow create: if signedIn() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'new' &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.stack is string &&
+        request.resource.data.stack.size() <= 2000 &&
+        request.resource.data.page is string &&
+        request.resource.data.page.size() <= 100 &&
+        request.resource.data.device is string &&
+        request.resource.data.device.size() <= 300 &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.role is string &&
+        request.resource.data.role.size() <= 20 &&
+        request.resource.data.keys().hasOnly(['uid', 'name', 'role', 'message', 'stack', 'page', 'device', 'app', 'version', 'status', 'createdAt']);
+    }
+
+    match /betaReports/{reportId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if signedIn() &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.screenshot is string &&
+        request.resource.data.screenshot.size() <= 700000;
+    }
+
+    // Writing Task 1 charts (stored in pieces)
+    match /taskImages/{imageId} {
+      allow read: if activeUser();
+      allow create: if isAdmin() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() <= 850000;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Mock tests
+    match /mockSessions/{sessionId} {
+      allow read: if activeUser();
+      allow create, delete: if isAdmin();
+
+      allow update: if isAdmin()
+        || (
+          // an invigilator presses Start (or Undo)
+          isTeacher() &&
+          request.auth.uid in resource.data.get('invigilatorIds', []) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['startedAt', 'startedBy', 'startedByName'])
+        );
+    }
+
+    // Exam room gate for a student: Start pressed (when needed) and
+    // checked in (when needed)
+    function mockRoomOpen(sessionId, paper) {
+      let s = get(/databases/$(database)/documents/mockSessions/$(sessionId)).data;
+      return (
+          (s.get('needStart', false) == false && request.time >= paper.opensAt) ||
+          (s.get('needStart', false) == true && s.get('startedAt', null) != null)
+        ) && (
+          s.get('checkIn', false) == false ||
+          get(/databases/$(database)/documents/mockAdmit/$(sessionId + '_' + request.auth.uid))
+            .data.get('checkedIn', false) == true
+        );
+    }
+
+    // Admit cards. The student makes it when registering (own name, photo and
+    // ID document). The photo / ID can be added once and not changed after
+    // (Admin can clear the photo). Invigilators of that mock day check them in.
+    match /mockAdmit/{admitId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.studentId == request.auth.uid)
+        || (isTeacher() && request.auth.uid in resource.data.get('invigilatorIds', []));
+
+      allow create: if isAdmin()
+        || (
+          isStudent() &&
+          admitId == request.resource.data.sessionId + '_' + request.auth.uid &&
+          request.resource.data.studentId == request.auth.uid &&
+          !('checkedIn' in request.resource.data) &&
+          admitFromProfile(admitId)
+        );
+
+      allow update: if isAdmin()
+        || (
+          isStudent() &&
+          resource.data.studentId == request.auth.uid &&
+          request.resource.data.studentId == request.auth.uid &&
+          request.resource.data.sessionId == resource.data.sessionId &&
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['checkedIn', 'checkedInAt', 'checkedInBy', 'checkedInByName']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['photo', 'idType', 'idNumber']) ||
+            resource.data.get('photo', null) == null
+          ) &&
+          admitFromProfile(admitId)
+        )
+        || (
+          isTeacher() &&
+          request.auth.uid in resource.data.get('invigilatorIds', []) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['checkedIn', 'checkedInAt', 'checkedInBy', 'checkedInByName'])
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    function admitFromProfile(admitId) {
+      return exists(/databases/$(database)/documents/mockResults/$(admitId)) &&
+        request.resource.data.keys().hasOnly([
+          'sessionId', 'studentId', 'name', 'email', 'photo', 'idType', 'idNumber',
+          'batchName', 'course', 'centreNo', 'candidateNo', 'examDate', 'startTime',
+          'slotTime', 'invigilatorIds', 'stage', 'updatedAt',
+          'checkedIn', 'checkedInAt', 'checkedInBy', 'checkedInByName'
+        ]) &&
+        request.resource.data.name == userProfile().get('name', '') &&
+        (
+          request.resource.data.get('photo', null) == null ||
+          (request.resource.data.photo is string &&
+           request.resource.data.photo.size() <= 150000)
+        ) &&
+        request.resource.data.get('idNumber', '').size() <= 40 &&
+        request.resource.data.invigilatorIds ==
+          get(/databases/$(database)/documents/mockSessions/$(request.resource.data.sessionId)).data.get('invigilatorIds', []);
+    }
+
+    // Mock Test questions: a registered student can open them only
+    // during the exam time (opensAt – closesAt, Firebase server time)
+    match /mockPapers/{sessionId} {
+      allow read: if isAdmin() || isTeacher()
+        || (
+          isStudent() &&
+          exists(/databases/$(database)/documents/mockResults/$(sessionId + '_' + request.auth.uid)) &&
+          request.time <= resource.data.closesAt &&
+          mockRoomOpen(sessionId, resource.data)
+        );
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Mock Test answers: a student can read Listening / Reading answers
+    // only after handing in that part
+    match /mockKeys/{keyId} {
+      allow read: if isAdmin() || isTeacher()
+        || (
+          isStudent() &&
+          get(/databases/$(database)/documents/mockResults/$(resource.data.sessionId + '_' + request.auth.uid))
+            .data.get(resource.data.part, null) != null
+        );
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /mockSlots/{slotKey} {
+      allow read: if activeUser();
+
+      allow create: if isStudent() &&
+        request.resource.data.studentId == request.auth.uid &&
+        slotKey == request.resource.data.sessionId + '_' + request.resource.data.slotId;
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        || (isStudent() && resource.data.studentId == request.auth.uid);
+    }
+
+    match /mockResults/{resultId} {
+
+      allow read: if isAdmin()
+        || (isStudent() && resource.data.studentId == request.auth.uid)
+        || teacherHasBatch(resource.data.batchId)
+        || (isTeacher() && resource.data.speakingExaminerId == request.auth.uid);
+
+      allow create: if isStudent() &&
+        resultId == request.resource.data.sessionId + '_' + request.auth.uid &&
+        usageBumped('mock') &&
+        request.resource.data.studentId == request.auth.uid &&
+        request.resource.data.batchId == userProfile().batchId &&
+        request.resource.data.stage == 'registered' &&
+        request.resource.data.keys().hasOnly([
+          'sessionId', 'sessionTitle', 'examDate', 'startTime', 'speakingDate',
+          'studentId', 'studentName', 'studentEmail', 'batchId', 'batchName',
+          'course', 'slotId', 'slotTime', 'speakingExaminerId',
+          'speakingExaminerName', 'stage', 'createdAt', 'speakingMode'
+        ]) &&
+        request.resource.data.get('speakingMode', 'room') in ['room', 'video'];
+
+      allow update: if
+        (
+          isStudent() &&
+          resource.data.studentId == request.auth.uid &&
+          resource.data.stage != 'done' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['listening', 'reading', 'writing', 'stage', 'updatedAt'])
+        )
+        ||
+        (
+          // Speaking face-to-face ↔ video call: the student (before the
+          // Speaking score), the examiner or Admin can switch it
+          (
+            (isStudent() && resource.data.studentId == request.auth.uid &&
+              !('speakingBand' in resource.data)) ||
+            (isTeacher() && resource.data.speakingExaminerId == request.auth.uid) ||
+            isAdmin()
+          ) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['speakingMode', 'speakingModeAt', 'updatedAt']) &&
+          request.resource.data.speakingMode in ['room', 'video']
+        )
+        ||
+        (
+          // a Listening / Reading score that could not be added at the time
+          isStudent() &&
+          resource.data.studentId == request.auth.uid &&
+          resource.data.stage == 'done' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['listening', 'reading', 'updatedAt']) &&
+          (
+            !('listening' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            resource.data.listening.get('correct', 0) == null
+          ) &&
+          (
+            !('reading' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            resource.data.reading.get('correct', 0) == null
+          )
+        )
+        ||
+        (
+          (isAdmin() || teacherHasBatch(resource.data.batchId)) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['writingBand', 'writingFeedback', 'writingBy', 'overall', 'scoredAt'])
+        )
+        ||
+        (
+          (isAdmin() || (isTeacher() && resource.data.speakingExaminerId == request.auth.uid)) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['speakingBand', 'speakingFeedback', 'speakingBy', 'overall', 'scoredAt'])
+        )
+        ||
+        (
+          // Admin publishes (or takes back) the mock test certificate
+          isAdmin() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['published', 'publishedAt', 'publishedBy', 'certNo'])
+        );
+
+      allow delete: if isAdmin()
+        || (
+          isStudent() &&
+          resource.data.studentId == request.auth.uid &&
+          resource.data.stage == 'registered'
+        );
+    }
+
+    // Admin list: read only your own entry; nobody can write from the app
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Test counters (see usageBumped). A student can only add 1 to one counter,
+    // or take 1 back from "mock" in the same write that cancels a registration.
+    match /testUsage/{uid} {
+      function before() {
+        return resource == null ? {} : resource.data;
+      }
+      function oneUp(b, a) {
+        let ch = a.diff(b).affectedKeys();
+        return ch.size() == 1 && (
+          (ch.hasOnly(['listening']) && a.listening == b.get('listening', 0) + 1) ||
+          (ch.hasOnly(['reading']) && a.reading == b.get('reading', 0) + 1) ||
+          (ch.hasOnly(['writing']) && a.writing == b.get('writing', 0) + 1) ||
+          (ch.hasOnly(['speaking']) && a.speaking == b.get('speaking', 0) + 1) ||
+          (ch.hasOnly(['mock']) && a.mock == b.get('mock', 0) + 1)
+        );
+      }
+      function mockCancel(b, a) {
+        let ch = a.diff(b).affectedKeys();
+        return ch.hasOnly(['mock', 'lastCancel']) && ch.hasAll(['mock']) &&
+          a.mock == b.get('mock', 0) - 1 && a.mock >= 0 &&
+          a.lastCancel is string && a.lastCancel.matches('.+_' + uid) &&
+          exists(/databases/$(database)/documents/mockResults/$(a.lastCancel)) &&
+          !existsAfter(/databases/$(database)/documents/mockResults/$(a.lastCancel));
+      }
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isAdmin() || (
+        isStudent() && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['listening', 'reading', 'writing', 'speaking', 'mock', 'lastCancel']) &&
+        (oneUp(before(), request.resource.data) || mockCancel(before(), request.resource.data))
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /practiceAttempts/{attemptId} {
+
+      allow read: if isAdmin()
+        || (
+          isStudent() &&
+          resource.data.studentId == request.auth.uid
+        )
+        || teacherHasBatch(resource.data.batchId);
+
+      // One attempt per test per student (fixed document name) + test limit
+      allow create: if isStudent() &&
+        attemptId == request.resource.data.practiceId + '_' + request.auth.uid &&
+        request.resource.data.skill in ['listening', 'reading', 'writing', 'speaking'] &&
+        usageBumped(request.resource.data.skill) &&
+        request.resource.data.studentId == request.auth.uid &&
+        request.resource.data.batchId == userProfile().batchId &&
+        request.resource.data.status == 'submitted' &&
+        request.resource.data.submittedAt == request.time &&
+        request.resource.data.answerText is string &&
+        request.resource.data.answerText.size() <= 20000 &&
+        request.resource.data.keys().hasOnly([
+          'practiceId', 'practiceTitle', 'skill', 'task',
+          'batchId', 'batchName', 'studentId', 'studentName',
+          'studentEmail', 'answerText', 'wordCount',
+          'timeSpentSeconds', 'status', 'submittedAt'
+        ]) &&
+        practiceVisible(
+          request.resource.data.practiceId,
+          request.resource.data.batchId
+        );
+
+      allow update: if
+        (
+          (isAdmin() || teacherHasBatch(resource.data.batchId)) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'status', 'score', 'feedback',
+              'reviewedBy', 'reviewedByName', 'reviewedAt'
+            ]) &&
+          validReview(request.resource.data)
+        )
+        ||
+        (
+          // Listening / Reading: the student adds the score once, after
+          // opening the answers. The answers themselves cannot change.
+          isStudent() &&
+          resource.data.studentId == request.auth.uid &&
+          resource.data.wordCount == -1 &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['answerText', 'wordCount']) &&
+          request.resource.data.wordCount is int &&
+          request.resource.data.wordCount >= 0 &&
+          request.resource.data.answerText ==
+            resource.data.answerText.replace(',"correct":null,',
+              ',"correct":' + string(request.resource.data.wordCount) + ',')
+        );
+
+      allow delete: if false;
+    }
+
+    match /submissions/{submissionId} {
+
+      allow read: if isAdmin()
+        || (
+          isStudent() &&
+          resource.data.studentId == request.auth.uid
+        )
+        || teacherHasBatch(resource.data.batchId);
+
+      allow create: if isStudent() &&
+        submissionId ==
+          request.resource.data.assignmentId + '_' + request.auth.uid &&
+        request.resource.data.studentId == request.auth.uid &&
+        request.resource.data.batchId == userProfile().batchId &&
+        request.resource.data.status == 'submitted' &&
+        request.resource.data.keys().hasOnly([
+          'assignmentId', 'assignmentTitle', 'batchId', 'batchName',
+          'studentId', 'studentName', 'studentEmail', 'answerText',
+          'filePath', 'fileName', 'fileType', 'fileSize',
+          'status', 'submittedAt', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'assignmentId', 'batchId', 'studentId', 'status', 'submittedAt'
+        ]) &&
+        request.resource.data.submittedAt == request.time &&
+        request.resource.data.get('answerText', '') is string &&
+        request.resource.data.get('answerText', '').size() <= 20000 &&
+        validSubmissionFile(request.resource.data) &&
+        assignmentOpen(
+          request.resource.data.assignmentId,
+          request.resource.data.batchId
+        );
+
+      allow update: if
+        (
+          isStudent() &&
+          resource.data.studentId == request.auth.uid &&
+          resource.data.status == 'submitted' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'answerText', 'filePath', 'fileName',
+              'fileType', 'fileSize', 'updatedAt'
+            ]) &&
+          request.resource.data.updatedAt == request.time &&
+          request.resource.data.get('answerText', '') is string &&
+          request.resource.data.get('answerText', '').size() <= 20000 &&
+          validSubmissionFile(request.resource.data) &&
+          assignmentOpen(resource.data.assignmentId, resource.data.batchId)
+        )
+        ||
+        (
+          (isAdmin() || teacherHasBatch(resource.data.batchId)) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'status', 'score', 'feedback',
+              'reviewedBy', 'reviewedByName', 'reviewedAt'
+            ]) &&
+          validReview(request.resource.data)
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- ONLINE CLASSES ----------
+    // One-day changes: cancel / move / extra class
+    match /classChanges/{id} {
+      allow read: if activeUser();
+      allow create, update: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
+      allow delete: if isAdmin() || teacherHasBatch(resource.data.batchId);
+    }
+
+    // Attendance: the student marks themself by tapping Join; the teacher can change it
+    match /classAttendance/{id} {
+      allow read: if isAdmin() || isTeacher() ||
+        (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isAdmin() ||
+        teacherHasBatch(request.resource.data.batchId) ||
+        (isStudent() &&
+          request.resource.data.uid == request.auth.uid &&
+          userProfile().batchId == request.resource.data.batchId &&
+          request.resource.data.present == true);
+      allow delete: if isAdmin() || teacherHasBatch(resource.data.batchId);
+    }
+
+    // Notes & recording of a class
+    match /classNotes/{id} {
+      allow read: if activeUser();
+      allow create, update: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
+      allow delete: if isAdmin();
+    }
+
+    // Syllabus: topic of every class, per course
+    match /syllabus/{course} {
+      allow read: if activeUser();
+      allow write: if isAdmin();
+    }
+
+    // Video lessons (YouTube links) and who watched them
+    match /videoLessons/{id} {
+      allow read: if activeUser();
+      allow write: if isAdmin();
+    }
+    match /videoCategories/{id} {
+      allow read: if activeUser();
+      allow write: if isAdmin();
+    }
+    match /videoWatch/{id} {
+      allow read: if isAdmin() || isTeacher() ||
+        (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Sign-up details that wait until the email is verified
+    match /pendingSignups/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.name.size() <= 60 &&
+        request.resource.data.ieltsModule in ['academic', 'general', 'spoken'];
+    }
+
+    // ---------- SPEAKING PARTNER (student ↔ student audio practice) ----------
+    match /appSettings/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Admin asks to delete an account; the GitHub sender does it
+    match /deleteRequests/{uid} {
+      allow read, create, delete: if isAdmin();
+      allow update: if false;
+    }
+
+    // Notifications: made by the GitHub sender; each person reads and ticks their own
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create: if isAdmin() && request.resource.data.uid == request.auth.uid;   // "Send me a test"
+      allow delete: if false;
+    }
+    // Phone addresses for push messages (only the sender reads them)
+    match /pushTokens/{id} {
+      allow read: if false;
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /partnerQueue/{uid} {
+      allow read: if isStudent() || isAdmin();
+      allow create: if isStudent() && request.auth.uid == uid && request.resource.data.uid == uid;
+      allow update: if isStudent() && (
+        request.auth.uid == uid ||
+        (resource.data.status == 'waiting' &&
+         request.resource.data.status == 'matched' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'room']))
+      );
+      allow delete: if isAdmin() || request.auth.uid == uid;
+    }
+    match /partnerRooms/{roomId} {
+      allow read: if isAdmin() || (signedIn() &&
+        (resource.data.a == request.auth.uid || resource.data.b == request.auth.uid));
+      allow create: if isStudent() && request.resource.data.a == request.auth.uid;
+      allow update: if signedIn() &&
+        (resource.data.a == request.auth.uid || resource.data.b == request.auth.uid) &&
+        request.resource.data.a == resource.data.a && request.resource.data.b == resource.data.b;
+      allow delete: if isAdmin();
+
+      match /ice/{iceId} {
+        allow read, create: if signedIn() &&
+          request.auth.uid in [
+            get(/databases/$(database)/documents/partnerRooms/$(roomId)).data.a,
+            get(/databases/$(database)/documents/partnerRooms/$(roomId)).data.b
+          ];
+        allow update, delete: if false;
+      }
+    }
+    match /partnerFeedback/{id} {
+      allow read: if isAdmin() || (signedIn() &&
+        (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid));
+      allow create: if isStudent() && request.resource.data.from == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /partnerReports/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isStudent() && request.resource.data.by == request.auth.uid;
+    }
+    match /partnerClips/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isStudent() &&
+        request.resource.data.by == request.auth.uid &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() <= 850000;
+    }
+    match /partnerBlocks/{uid} {
+      allow read: if activeUser();
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Teacher asks the Admin to change a routine
+    match /routineRequests/{id} {
+      allow read: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow create: if teacherHasBatch(request.resource.data.batchId) &&
+        request.resource.data.teacherId == request.auth.uid;
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+  }
+}
