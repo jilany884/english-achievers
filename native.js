@@ -238,6 +238,45 @@ async function checkAppUpdate() {
     showUpdate({ name: s.versionName || String(latest), notes: s.notes || "", url: s.apkUrl || APK_DEFAULT, force, latest });
   } catch (e) { /* no update check this time */ }
 }
+// In-app download + Android "Install" screen (app 1.3 and newer).
+// Older apps have no Updater: they open the download link as before.
+function hasUpdater() { const U = P("Updater"); return !!(U && typeof U.update === "function"); }
+async function startUpdate(u, btn, card) {
+  const U = P("Updater");
+  if (!U || typeof U.update !== "function") { openOutside(u.url); return; }
+  btn.disabled = true;
+  let bar = card.querySelector("#eaUpdBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "eaUpdBar";
+    bar.style.cssText = "margin:0 0 12px;height:8px;border-radius:8px;background:#EEF0F7;overflow:hidden";
+    const f = document.createElement("div");
+    f.style.cssText = "height:100%;width:0;background:#2F6BFF;transition:width .2s";
+    bar.appendChild(f);
+    card.insertBefore(bar, btn);
+  }
+  const fill = bar.firstChild;
+  btn.textContent = "Downloading… 0%";
+  let h = null;
+  try {
+    h = await U.addListener("progress", e => {
+      const p = Math.max(0, Math.min(100, Number(e && e.percent) || 0));
+      fill.style.width = p + "%";
+      btn.textContent = "Downloading… " + p + "%";
+    });
+  } catch (e) { /* no progress, still works */ }
+  try {
+    await U.update({ url: u.url });
+    fill.style.width = "100%";
+    btn.textContent = "Tap “Install” on the next screen";
+    setTimeout(() => { btn.disabled = false; btn.textContent = "Install again"; }, 5000);
+  } catch (e) {
+    const m = String((e && e.message) || "");
+    if (/bad link/i.test(m)) { btn.disabled = false; btn.textContent = "Update now"; openOutside(u.url); }
+    else { btn.disabled = false; btn.textContent = "Try again"; fill.style.width = "0"; }
+  }
+  try { if (h && h.remove) h.remove(); } catch (e) { /* ignore */ }
+}
 function showUpdate(u) {
   if (document.getElementById("eaUpdate")) return;
   const shade = document.createElement("div");
@@ -254,12 +293,12 @@ function showUpdate(u) {
     '<h3 style="margin:8px 0 4px;font-size:20px;color:#141A3D">New version available</h3>' +
     '<p style="margin:0 0 10px;color:#4A5175;font-size:14px">English Achievers ' + esc(u.name) + (u.force ? " – please update to keep using the app." : "") + '</p>' +
     (u.notes ? '<p style="margin:0 0 14px;color:#4A5175;font-size:13px;text-align:left;background:#F4F6FC;border-radius:12px;padding:10px 12px;white-space:pre-line">' + esc(u.notes) + '</p>' : "") +
-    '<p style="margin:0 0 14px;color:#6B7290;font-size:12px">After the download, tap the file and choose “Update”. Your login and data stay.</p>';
+    '<p style="margin:0 0 14px;color:#6B7290;font-size:12px">' + (hasUpdater() ? "The update downloads inside the app. Then tap “Install”." : "After the download, tap the file and choose “Update”.") + ' Your login and data stay.</p>';
   const go = document.createElement("button");
   go.type = "button";
   go.textContent = "Update now";
   go.style.cssText = "width:100%;border:0;border-radius:14px;padding:13px;background:#1A2270;color:#fff;font:700 16px system-ui,Arial;cursor:pointer";
-  go.addEventListener("click", () => openOutside(u.url));
+  go.addEventListener("click", () => startUpdate(u, go, card));
   card.appendChild(go);
   if (!u.force) {
     const later = document.createElement("button");
