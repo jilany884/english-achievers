@@ -843,18 +843,51 @@ async function runExam(r, session, me) {
   }
 
   if (stage === "writing" || stage === "writingStarted") {
+    // Writing mode (Admin › Students): typed, on paper, or the student chooses
+    const wmode = ["paper", "choose"].includes(me.writingMode) ? me.writingMode : "type";
+    const pKey = "ea-mockw-" + me.uid + "-" + session.id + "-paper";
     if (stage === "writing") {
-      transition("Part 3 of 3: Writing", [
+      let pick = wmode === "paper";
+      const typeLines = [
         ["✍️", "Task 1 and Task 2 in " + WRITING_MINUTES + " minutes. Spend about 20 minutes on Task 1 and 40 on Task 2."],
         ["📏", "Task 1: at least 150 words. Task 2: at least 250 words."],
         ["⛔", "Type your answers yourself. Copy-paste and autocorrect are off.", true],
         ["✅", "Your writing is submitted automatically when time is up."]
-      ], "▶ Start Writing", async () => {
+      ];
+      const paperLines = [
+        ["✍️", "Task 1 and Task 2 in " + WRITING_MINUTES + " minutes. Spend about 20 minutes on Task 1 and 40 on Task 2."],
+        ["📏", "Task 1: at least 150 words. Task 2: at least 250 words."],
+        ["📝", "Write both tasks on paper with a pen. You do not type in the app.", true],
+        ["✅", "When you finish, give your paper to the teacher and tap \u201cI have handed in my paper\u201d. When the time is up it is handed in automatically."]
+      ];
+      const tbody = transition("Part 3 of 3: Writing", wmode === "paper" ? paperLines : typeLines, "▶ Start Writing", async () => {
+        storageSet(pKey, pick ? "1" : "");
         try { await saveResult(r, { stage: "writingStarted" }); } catch (e) { /* ignore */ }
-        runWriting(r, session, me);
+        runWriting(r, session, me, pick);
       });
+      if (wmode === "choose") {
+        const go = tbody.lastElementChild;
+        const group = document.createElement("div");
+        add(group, "p", "HOW WILL YOU WRITE?",
+          "margin:10px 0 8px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
+        [["type", "⌨️ Type on screen"], ["paper", "📝 Write on paper (give the hard copy to the teacher)"]].forEach(([v, t]) => {
+          const row = add(group, "label", "",
+            "display:flex;gap:10px;align-items:center;padding:10px 12px;margin:0 0 8px;border-radius:12px;" +
+            "background:#F5F7FB;border:1px solid #E6EAF2;font-size:14px;font-weight:bold");
+          const rb = document.createElement("input");
+          rb.type = "radio";
+          rb.name = "eaMockWriteMode";
+          rb.value = v;
+          rb.checked = v === "type";
+          rb.style.cssText = "width:20px;height:20px;margin:0;flex:none";
+          rb.addEventListener("change", () => { if (rb.checked) pick = v === "paper"; });
+          row.appendChild(rb);
+          add(row, "span", t);
+        });
+        tbody.insertBefore(group, go);
+      }
     } else {
-      runWriting(r, session, me);
+      runWriting(r, session, me, storageGet(pKey) === "1" || wmode === "paper");
     }
     return;
   }
@@ -863,7 +896,9 @@ async function runExam(r, session, me) {
 }
 
 
-function runWriting(r, session, me) {
+const MOCK_PAPER_TEXT = "📝 Written on paper – hard copy handed in to the teacher.";
+
+function runWriting(r, session, me, paper = false) {
   stopTimer();
   const content = $("pageContent");
   content.innerHTML = "";
@@ -900,12 +935,13 @@ function runWriting(r, session, me) {
     tabs.innerHTML = "";
     tasks.forEach(([id, name, , min]) => {
       const n = countWords(texts[id]);
-      const b = add(tabs, "button", name + " · " + n + "/" + min);
+      const b = add(tabs, "button", paper ? name : name + " · " + n + "/" + min);
       b.type = "button";
       b.style.cssText = "flex:1;padding:9px 4px;border-radius:8px;font-size:12px;font-weight:bold;" +
         (id === current ? "background:#C9A45C;color:#111A30;border:0" : "background:transparent;color:white;border:1px solid #FFFFFF44");
       b.addEventListener("click", () => { current = id; draw(); });
     });
+    if (paper) { words.textContent = "📝 On paper"; words.style.color = "white"; return; }
     const n = countWords(texts[current]);
     const min = current === "t1" ? 150 : 250;
     words.textContent = n + " words";
@@ -927,25 +963,35 @@ function runWriting(r, session, me) {
       prompt: item.prompt,
       imageUrl: id === "t1" ? item.imageUrl : null
     });
-    const box = document.createElement("textarea");
-    box.rows = 14;
-    box.value = texts[id];
-    box.placeholder = "Write your " + name + " answer here...";
-    box.spellcheck = false;
-    box.setAttribute("autocorrect", "off");
-    box.setAttribute("autocapitalize", "off");
-    box.style.cssText = INPUT + ";line-height:1.7;font-size:15px";
-    box.addEventListener("input", () => { texts[id] = box.value; save(); drawTabs(); });
-    body.appendChild(box);
+    if (paper) {
+      const note = add(body, "div", "",
+        "margin:0 0 12px;padding:14px 16px;border-radius:14px;background:#FFF8EC;border:1.5px dashed #E8C77E;line-height:1.6");
+      add(note, "p", "📝 Write " + name + " on paper.", "margin:0 0 4px;font-size:15px;font-weight:bold;color:#7A5300");
+      add(note, "p", "Use the tabs above to see Task 1 and Task 2. When you finish both, give your paper to the teacher " +
+        "and tap the button below.", "margin:0;font-size:13.5px;color:#5B4A22");
+    } else {
+      const box = document.createElement("textarea");
+      box.rows = 14;
+      box.value = texts[id];
+      box.placeholder = "Write your " + name + " answer here...";
+      box.spellcheck = false;
+      box.setAttribute("autocorrect", "off");
+      box.setAttribute("autocapitalize", "off");
+      box.style.cssText = INPUT + ";line-height:1.7;font-size:15px";
+      box.addEventListener("input", () => { texts[id] = box.value; save(); drawTabs(); });
+      body.appendChild(box);
+    }
 
-    const submit = add(body, "button", "✓ Finish & submit Writing", BTN + ";width:100%;padding:14px;background:#16865B");
+    const submit = add(body, "button", paper ? "✅ I have handed in my paper" : "✓ Finish & submit Writing", BTN + ";width:100%;padding:14px;background:#16865B");
     submit.type = "button";
     submit.addEventListener("click", () => finish(false));
   }
 
   async function finish(timeUp) {
     if (submitting) return;
-    if (!timeUp) {
+    if (!timeUp && paper) {
+      if (!confirm("Have you given your Writing paper (Task 1 and Task 2) to the teacher?")) return;
+    } else if (!timeUp) {
       const short = tasks.filter(([id, , , min]) => countWords(texts[id]) < min).map(t => t[1]);
       if (!confirm((short.length ? short.join(" & ") + " is below the minimum words. " : "") +
         "Submit your Writing now? You cannot change it later.")) return;
@@ -957,7 +1003,15 @@ function runWriting(r, session, me) {
     try {
       await saveResult(r, {
         stage: "done",
-        writing: {
+        writing: paper ? {
+          paper: true,
+          task1: task1 ? MOCK_PAPER_TEXT : "",
+          task2: task2 ? MOCK_PAPER_TEXT : "",
+          words1: 0,
+          words2: 0,
+          task1Title: task1 ? task1.title || "" : "",
+          task2Title: task2 ? task2.title || "" : ""
+        } : {
           task1: (texts.t1 || "").slice(0, 20000),
           task2: (texts.t2 || "").slice(0, 20000),
           words1: countWords(texts.t1),
@@ -971,7 +1025,7 @@ function runWriting(r, session, me) {
       transition("🎉 You finished the Mock Test!", [
         ["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")],
         ["📖", "Reading band: " + (r.reading ? r.reading.band : "–")],
-        ["✍️", "Writing: your examiner will score it."],
+        ["✍️", paper ? "Writing: make sure the teacher has your paper. Your examiner will score it." : "Writing: your examiner will score it."],
         ["🎙️", "Speaking: join the video call at " + (r.slotTime || "your time") + "."]
       ], "Back to Mock Test", () => renderStudentMock());
     } catch (error) {
@@ -1027,7 +1081,11 @@ function readTag(feedback) {
 function writingForm(parent, r, onSaved) {
   const form = add(parent, "div", "", "margin-top:10px;padding:12px;border-radius:12px;background:#F5F7FB");
   const w = r.writing || {};
-  [["Task 1", w.task1Title, w.task1, w.words1], ["Task 2", w.task2Title, w.task2, w.words2]].forEach(([name, title, text, n]) => {
+  if (w.paper) {
+    add(form, "p", "📝 Paper – hard copy. Read the student's paper, then choose the bands below.",
+      "margin:0 0 8px;padding:10px 12px;border-radius:10px;background:#FFF1EB;color:#B0421F;font-size:13px;font-weight:bold");
+  }
+  [["Task 1", w.task1Title, w.task1, w.words1], ["Task 2", w.task2Title, w.task2, w.words2]].filter(() => !w.paper).forEach(([name, title, text, n]) => {
     add(form, "p", name + (title ? " – " + title : "") + "  (" + (n || 0) + " words)", "margin:6px 0 4px;font-weight:bold");
     add(form, "div", text || "(no answer)",
       "white-space:pre-wrap;line-height:1.6;font-size:14px;padding:10px;border-radius:10px;background:white;" +
@@ -1195,7 +1253,7 @@ function resultCard(r, session, options = {}) {
   const btns = add(card, "div", "", "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px");
   const area = add(card, "div");
   if (options.writing && r.stage === "done") {
-    const b = add(btns, "button", typeof r.writingBand === "number" ? "✍️ Writing ✓ (edit)" : "✍️ Score Writing", GREY_BTN + ";flex:1");
+    const b = add(btns, "button", (r.writing && r.writing.paper ? "📝 " : "✍️ ") + (typeof r.writingBand === "number" ? "Writing ✓ (edit)" : "Score Writing"), GREY_BTN + ";flex:1");
     b.type = "button";
     b.addEventListener("click", () => { area.innerHTML = ""; writingForm(area, r, options.onSaved); });
   }
