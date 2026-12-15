@@ -504,6 +504,11 @@ hr {
     min-width: 0;
   }
 
+  /* The success plan card spans two rows, so My tests starts right under the class card */
+  #studentDashboard > .hero-card {
+    grid-row: 1 / span 2;
+  }
+
   #studentDashboard > #clHome {
     grid-column: 2;
     grid-row: 1;
