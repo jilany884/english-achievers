@@ -897,7 +897,7 @@ function renderTestNow(item, me) {
       ["▶️", "The recording starts automatically when you tap Start, together with the timer.", false],
       ["⛔", "You cannot pause, rewind or skip the recording. You will hear it only ONCE.", true],
       ["📄", "Read the questions while the instructions play. Answer while you listen.", false],
-      ["✍️", "Type your answers. Copy-paste is not allowed and spelling counts.", false],
+      ["✍️", "Type your answers. You can copy words from the questions and paste them into the answer boxes. Spelling counts.", false],
       ["🚫", "Leaving this page does NOT stop the timer or the recording.", true],
       ["✅", "The test is submitted automatically when the time is up.", false]
     ],
@@ -1657,11 +1657,6 @@ function renderReview(item, attempt, justFinished) {
       "IELTS Listening scale.", MUTED);
   }
 
-  // Students see only their score after the test – not the questions or answers
-  add(wrap, "div", "🔒 Questions and answers are shown only during the test. Here you can see your score.",
-    "margin:10px 0;padding:12px;border-radius:10px;background:#EEF1F7;color:#1A2270;font-weight:bold;line-height:1.5");
-  return;
-
   sections.forEach((s, k) => {
     if (sections.length > 1) {
       add(wrap, "h3", "Part " + (k + 1) + (s.title ? ": " + s.title : ""),
@@ -1769,7 +1764,7 @@ function resultCard(attempt, item, mode) {
     });
   }
 
-  const view = add(card, "button", mode === "student" ? "See my score  ›" : "See answers  ›",
+  const view = add(card, "button", mode === "student" ? "Review answers  ›" : "See answers  ›",
     "width:100%;margin-top:12px;padding:10px;border:0;border-radius:10px;font-size:13px;" +
     "font-weight:bold;background:#F3F6FF;color:#1746A2");
   view.type = "button";

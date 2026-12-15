@@ -15,6 +15,11 @@
 import { auth, db, doc, getDoc, onAuthStateChanged } from "./firebase.js";
 
 const TEST_PAGES = ["listening", "reading", "writing", "speaking", "mock"];
+// Listening / Reading (and the Mock Test): copying text from the passage or
+// questions into the small answer boxes is allowed, like the computer IELTS.
+// Writing answer boxes stay typing-only (no-paste.js).
+const COPY_PAGES = ["listening", "reading", "mock"];
+let copyOk = false;
 
 let on = false;          // student logged in
 let who = "";            // watermark text
@@ -31,6 +36,8 @@ function css() {
   body.ea-guard #pageContent [contenteditable="true"]{
     -webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   body.ea-guard #pageContent img, body.ea-guard #pageContent video{-webkit-user-drag:none;user-drag:none}
+  body.ea-guard.ea-copyok #pageContent, body.ea-guard.ea-copyok #pageContent *{
+    -webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   #eaWatermark{position:fixed;inset:0;pointer-events:none;z-index:9000;display:none;
     background-repeat:repeat;opacity:.11}
   body.ea-test #eaWatermark{display:block}
@@ -74,6 +81,8 @@ function update() {
   const test = on && TEST_PAGES.includes(page) && contentShown() && !printable;
   document.body.classList.toggle("ea-guard", on);
   document.body.classList.toggle("ea-test", test);
+  copyOk = test && COPY_PAGES.includes(page);
+  document.body.classList.toggle("ea-copyok", copyOk);
   secure(on);
 }
 
@@ -119,6 +128,7 @@ window.addEventListener("popstate", () => setTimeout(update, 60));
 
 function block(e) {
   if (!on || inField(e.target)) return;
+  if (copyOk && e.type !== "dragstart") return;
   e.preventDefault();
 }
 document.addEventListener("copy", block, true);
@@ -135,7 +145,7 @@ document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   const field = inField(e.target);
   // copy / cut / select all outside answer boxes
-  if (mod && !field && ["c", "x", "a"].includes(k)) { e.preventDefault(); return; }
+  if (mod && !field && !copyOk && ["c", "x", "a"].includes(k)) { e.preventDefault(); return; }
   // print, save page, view source
   if (mod && ["p", "s", "u"].includes(k)) { e.preventDefault(); return; }
   // developer tools shortcuts (only slows down casual copying)

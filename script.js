@@ -1582,6 +1582,46 @@ function createStudentCard(student, batches, allowStatusActions = false) {
       ur.disabled = false;
     });
     card.append(uh, ul, ur);
+
+    // How this student writes Writing tests (writing.js)
+    const wh = document.createElement("h4");
+    wh.textContent = "✍️ Writing mode";
+    wh.style.marginTop = "18px";
+    const wrow = document.createElement("div");
+    wrow.style.cssText = "display:flex;gap:8px;align-items:center";
+    const wsel = document.createElement("select");
+    wsel.style.cssText = "flex:1;margin:0";
+    [["type", "⌨️ Type on screen"], ["paper", "📝 Write on paper (hard copy)"], ["choose", "🔀 Student chooses"]].forEach(([v, t]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = t;
+      wsel.appendChild(o);
+    });
+    wsel.value = ["paper", "choose"].includes(student.writingMode) ? student.writingMode : "type";
+    const wsave = document.createElement("button");
+    wsave.type = "button";
+    wsave.className = "auth-submit";
+    wsave.style.cssText = "margin:0;width:auto;padding:10px 16px";
+    wsave.textContent = "Save";
+    const wnote = document.createElement("p");
+    wnote.style.cssText = "margin:6px 0 0;font-size:12px;color:#65718A";
+    wnote.textContent = "Paper: the student writes on paper, hands the hard copy to the teacher, and the teacher gives the band in the app.";
+    wsave.addEventListener("click", async () => {
+      wsave.disabled = true;
+      try {
+        const v = wsel.value;
+        await updateDoc(doc(db, "users", student.uid), { writingMode: v === "type" ? deleteField() : v });
+        student.writingMode = v === "type" ? undefined : v;
+        wnote.style.color = "#16865B";
+        wnote.textContent = "✓ Saved: " + wsel.options[wsel.selectedIndex].textContent;
+      } catch (error) {
+        wnote.style.color = "#D34A4A";
+        wnote.textContent = "Error: " + error.message;
+      }
+      wsave.disabled = false;
+    });
+    wrow.append(wsel, wsave);
+    card.append(wh, wrow, wnote);
   }
 
   return card;

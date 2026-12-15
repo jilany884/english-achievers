@@ -1491,13 +1491,29 @@ async function adminSessions(box) {
   });
   drawSlots();
 
+  // Who can register: all IELTS batches, or tick as many batches as needed
   label(form, "Who can register?");
-  const aud = document.createElement("select");
-  aud.style.cssText = INPUT;
-  [["ALL", "All IELTS batches"], ...batches.filter(b => b.ieltsModule !== "spoken").map(b => [b.id, b.name])].forEach(([v, t]) => {
-    const o = document.createElement("option"); o.value = v; o.textContent = t; aud.appendChild(o);
+  const audBox = add(form, "div", "", "margin:0 0 12px;padding:10px 12px;background:#F5F7FB;border-radius:12px;border:1px solid #E6EAF2");
+  const tickRow = (parent, text, bold) => {
+    const row = add(parent, "label", "", "display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px;font-weight:" + (bold ? "bold" : "normal"));
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.style.cssText = "width:20px;height:20px;margin:0;flex:none";
+    row.appendChild(c);
+    add(row, "span", text);
+    return c;
+  };
+  const audAll = tickRow(audBox, "All IELTS batches", true);
+  audAll.checked = true;
+  const audList = add(audBox, "div", "", "margin:4px 0 0 8px;padding-left:10px;border-left:2px solid #D5DCE8;display:none");
+  const audChecks = batches.filter(b => b.ieltsModule !== "spoken").map(b => {
+    const c = tickRow(audList, b.name || b.id, false);
+    c.value = b.id;
+    return c;
   });
-  form.appendChild(aud);
+  if (!audChecks.length) add(audList, "p", "No IELTS batches yet.", MUTED);
+  audAll.addEventListener("change", () => { audList.style.display = audAll.checked ? "none" : "block"; });
+  const audience = () => audAll.checked ? ["ALL"] : audChecks.filter(c => c.checked).map(c => c.value);
 
   const create = add(form, "button", "✓ Create mock day & open registration", BTN + ";width:100%;padding:14px");
   create.type = "button";
@@ -1510,6 +1526,7 @@ async function adminSessions(box) {
     if (!examDate.value || !startTime.value) errs.push("Choose the exam date and start time.");
     if (!selL.value && !selRA.value && !selT2.value) errs.push("Choose at least one test.");
     if (!slots.length) errs.push("Add Speaking slots.");
+    if (!audience().length) errs.push("Tick at least one batch (or All IELTS batches).");
     if (errs.length) { msg.textContent = errs.join("\n"); return; }
     const get = id => copyItem(items.find(i => i.id === id));
     create.disabled = true;
@@ -1532,7 +1549,7 @@ async function adminSessions(box) {
         startTime: startTime.value,
         lateMinutes: Number(late.value),
         speakingDate: speakDate.value || examDate.value,
-        batchIds: [aud.value],
+        batchIds: audience(),
         ...getRoom(),
         slots,
         registrationOpen: true,
@@ -1559,6 +1576,10 @@ async function adminSessions(box) {
     add(card, "p", "🧑‍🏫 " + ((s.invigilatorNames || []).filter(Boolean).join(", ") || "No invigilator") +
       (s.needStart ? " · ▶ Start button" + (roomMs(s.startedAt) ? " (started)" : "") : "") +
       (s.checkIn ? " · 🪪 Check-in" : "") + (s.venue ? " · 📍 " + s.venue : ""),
+      "margin:0 0 4px;font-size:12.5px;color:#45506A");
+    const ids = s.batchIds || ["ALL"];
+    add(card, "p", "🎓 " + (ids.includes("ALL") ? "All IELTS batches"
+      : ids.map(id => (batches.find(x => x.id === id) || {}).name || "?").join(", ")),
       "margin:0 0 4px;font-size:12.5px;color:#45506A");
     add(card, "p", s.registrationOpen === false ? "🔒 Registration closed" : "🟢 Registration open",
       "margin:0 0 8px;font-size:13px");

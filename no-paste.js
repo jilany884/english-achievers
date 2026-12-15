@@ -1,9 +1,12 @@
 // =====================================================
 // ENGLISH ACHIEVERS
 // STUDENTS MUST TYPE THEIR ANSWERS – LIKE THE REAL EXAM
-// For student accounts, in every answer box (big text boxes
-// and the small answer boxes in Reading / Listening):
-//  - blocks paste, drag-and-drop and keyboard clipboard inserts
+// For student accounts:
+//  - big text boxes (Writing): blocks paste, drag-and-drop and
+//    keyboard clipboard inserts
+//  - small answer boxes in Reading / Listening: copy-paste IS allowed
+//    (like the computer-delivered IELTS), see copy-guard.js
+// In every answer box:
 //  - turns off spell-check, autocorrect, auto-capitals and
 //    suggestions as far as the phone allows
 // Teachers and Admin are not affected.
@@ -41,6 +44,11 @@ function isAnswerField(target) {
 
 function isAnswerBox(target) {
   return isStudent && isAnswerField(target) && !!target.closest("#pageContent");
+}
+
+// Paste is blocked only in the big text boxes (Writing)
+function noPasteBox(target) {
+  return isAnswerBox(target) && target instanceof HTMLTextAreaElement;
 }
 
 // No spell-check, autocorrect or suggestions – spelling counts in IELTS
@@ -95,7 +103,7 @@ function warn() {
 }
 
 function block(event) {
-  if (!isAnswerBox(event.target)) return;
+  if (!noPasteBox(event.target)) return;
   event.preventDefault();
   warn();
 }
@@ -106,7 +114,7 @@ document.addEventListener("drop", block, true);
 
 // Paste through the browser menu or keyboard
 document.addEventListener("beforeinput", event => {
-  if (!isAnswerBox(event.target)) return;
+  if (!noPasteBox(event.target)) return;
 
   const type = event.inputType || "";
   const data = typeof event.data === "string" ? event.data : "";
@@ -148,7 +156,7 @@ document.addEventListener("focusin", event => {
 // If one change adds a large block of text at once, undo it.
 document.addEventListener("input", event => {
   const box = event.target;
-  if (!isAnswerBox(box)) return;
+  if (!noPasteBox(box)) return;
 
   const before = lastValue.has(box) ? lastValue.get(box) : "";
   const added = box.value.length - before.length;

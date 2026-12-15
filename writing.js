@@ -386,6 +386,15 @@ function stopTimer() {
 // EXAM START SCREEN (real-exam style rules before the clock starts)
 // =====================================
 
+// Writing on paper (Admin › Students › Writing mode): the student writes on
+// paper and hands the hard copy to the teacher; the app only records it.
+const PAPER_TEXT = "📝 Written on paper – hard copy handed in to the teacher.";
+function isPaperAnswer(a) { return !!a && String(a.answerText || "") === PAPER_TEXT; }
+function writingModeOf(me) {
+  const m = me && me.writingMode;
+  return m === "paper" || m === "choose" ? m : "type";
+}
+
 function examIntro(options) {
   stopTimer();
 
@@ -432,6 +441,8 @@ function examIntro(options) {
       "font-size:14px;line-height:1.55;color:" + (strong ? "#8B1E1E;font-weight:bold" : "#17233B"));
   });
 
+  if (options.extra) options.extra(body);
+
   const agreeRow = add(body, "label", "",
     "display:flex;gap:10px;align-items:center;margin:14px 0 0;font-size:14px;font-weight:bold");
   const agree = document.createElement("input");
@@ -464,40 +475,72 @@ async function renderWritingScreen(item, me) {
 }
 function renderWritingScreenNow(item, me) {
   const startKey = "ea-writing-start-" + me.uid + "-" + item.id;
+  const paperKey = "ea-writing-paper-" + me.uid + "-" + item.id;
   const limit = (Number(item.minutes) || 40) * 60;
   const saved = Number(storageGet(startKey)) || 0;
+  const mode = writingModeOf(me);
 
   // Already writing (student left and came back): no start screen
   if (saved && Date.now() - saved < limit * 1000 + 6 * 3600 * 1000) {
-    runWriting(item, me);
+    runWriting(item, me, storageGet(paperKey) === "1");
     return;
   }
 
+  const typeRules = [
+    ["⏱", "The timer starts when you tap Start. There is no extra time.", false],
+    ["✍️", "Type your answer yourself. Copy-paste is not allowed.", true],
+    ["🔤", "Spell-check and autocorrect are off, like in the real test.", false],
+    ["📏", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
+    ["🚫", "Leaving this page does NOT stop the timer. Your text is saved on this phone.", true],
+    ["✅", "Your answer is submitted automatically when the time is up.", false]
+  ];
+  const paperRules = [
+    ["⏱", "The timer starts when you tap Start. There is no extra time.", false],
+    ["📝", "Write your answer on paper with a pen. You do not type in the app.", true],
+    ["📏", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
+    ["🚫", "Leaving this page does NOT stop the timer.", true],
+    ["✅", "When you finish, give your paper to the teacher and tap \u201cI have handed in my paper\u201d. When the time is up it is handed in automatically.", false]
+  ];
+
+  let paperPick = mode === "paper";
   examIntro({
     eyebrow: "IELTS WRITING · " + taskLabel(item.task).toUpperCase(),
     title: item.title || "Writing question",
     facts: [
       "⏱ " + (Number(item.minutes) || 40) + " minutes",
-      "✍️ At least " + item.minWords + " words"
+      "✍️ At least " + item.minWords + " words",
+      mode === "paper" ? "📝 On paper" : mode === "choose" ? "⌨️ / 📝 Your choice" : "⌨️ Typed"
     ],
-    rules: [
-      ["⏱", "The timer starts when you tap Start. There is no extra time.", false],
-      ["✍️", "Type your answer yourself. Copy-paste is not allowed.", true],
-      ["🔤", "Spell-check and autocorrect are off, like in the real test.", false],
-      ["📏", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
-      ["🚫", "Leaving this page does NOT stop the timer. Your text is saved on this phone.", true],
-      ["✅", "Your answer is submitted automatically when the time is up.", false]
-    ],
+    rules: mode === "paper" ? paperRules : typeRules,
+    extra: mode !== "choose" ? null : body => {
+      add(body, "p", "HOW WILL YOU WRITE?",
+        "margin:14px 0 8px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
+      [["type", "⌨️ Type on screen"], ["paper", "📝 Write on paper (give the hard copy to the teacher)"]].forEach(([v, t]) => {
+        const row = add(body, "label", "",
+          "display:flex;gap:10px;align-items:center;padding:10px 12px;margin:0 0 8px;border-radius:12px;" +
+          "background:#F5F7FB;border:1px solid #E6EAF2;font-size:14px;font-weight:bold");
+        const r = document.createElement("input");
+        r.type = "radio";
+        r.name = "eaWriteMode";
+        r.value = v;
+        r.checked = v === "type";
+        r.style.cssText = "width:20px;height:20px;margin:0;flex:none";
+        r.addEventListener("change", () => { if (r.checked) paperPick = v === "paper"; });
+        row.appendChild(r);
+        add(row, "span", t);
+      });
+    },
     startText: "▶ Start writing",
     onBack: renderStudentWriting,
     onStart: () => {
       storageSet(startKey, String(Date.now()));
-      runWriting(item, me);
+      storageSet(paperKey, paperPick ? "1" : "");
+      runWriting(item, me, paperPick);
     }
   });
 }
 
-function runWriting(item, me) {
+function runWriting(item, me, paper = false) {
   stopTimer();
 
   const content = $("pageContent");
@@ -506,6 +549,7 @@ function runWriting(item, me) {
 
   const draftKey = "ea-writing-draft-" + me.uid + "-" + item.id;
   const startKey = "ea-writing-start-" + me.uid + "-" + item.id;
+  const paperKey = "ea-writing-paper-" + me.uid + "-" + item.id;
   const limit = (Number(item.minutes) || 40) * 60;
   let startedAt = Number(storageGet(startKey)) || 0;
   if (!startedAt) {
@@ -519,7 +563,7 @@ function runWriting(item, me) {
   const back = add(wrap, "button", "← Back to questions", GREY_BTN);
   back.type = "button";
   back.addEventListener("click", () => {
-    if (!confirm("Leave? The timer keeps running and your text stays saved on this phone.")) return;
+    if (!confirm(paper ? "Leave? The timer keeps running." : "Leave? The timer keeps running and your text stays saved on this phone.")) return;
     stopTimer();
     renderStudentWriting();
   });
@@ -533,7 +577,7 @@ function runWriting(item, me) {
 
   const timerText = add(bar, "strong", "⏱ " + fmtTime(limit),
     "font-size:18px");
-  const wordText = add(bar, "span", "0 words", "font-weight:bold");
+  const wordText = add(bar, "span", paper ? "📝 On paper" : "0 words", "font-weight:bold");
 
   // Looks like the real IELTS question paper
   const isTask1 = String(item.task || "").startsWith("task1");
@@ -545,38 +589,50 @@ function runWriting(item, me) {
     imageUrl: isTask1 ? item.imageUrl : null
   });
 
-  add(wrap, "p",
-    "Type your answer below. Your work is saved on this device as you type.",
-    MUTED + ";margin:14px 0 4px");
+  let answer = null;
+  if (paper) {
+    const box = add(wrap, "div", "",
+      "margin:14px 0;padding:16px;border-radius:14px;background:#FFF8EC;border:1.5px dashed #E8C77E;line-height:1.6");
+    add(box, "p", "📝 Write your answer on paper.", "margin:0 0 6px;font-size:16px;font-weight:bold;color:#7A5300");
+    add(box, "p", "When you finish, give your paper to the teacher, then tap the button below. " +
+      "Your teacher will read it and give your band score in the app.", "margin:0;font-size:14px;color:#5B4A22");
+  } else {
+    add(wrap, "p",
+      "Type your answer below. Your work is saved on this device as you type.",
+      MUTED + ";margin:14px 0 4px");
 
-  const answer = document.createElement("textarea");
-  answer.rows = 16;
-  answer.maxLength = 20000;
-  answer.placeholder = "Start writing your answer here...";
-  answer.spellcheck = false;
-  answer.setAttribute("autocorrect", "off");
-  answer.setAttribute("autocapitalize", "off");
-  answer.setAttribute("autocomplete", "off");
-  answer.style.cssText = INPUT + ";line-height:1.7;font-size:15px";
-  answer.value = storageGet(draftKey) || "";
-  wrap.appendChild(answer);
+    answer = document.createElement("textarea");
+    answer.rows = 16;
+    answer.maxLength = 20000;
+    answer.placeholder = "Start writing your answer here...";
+    answer.spellcheck = false;
+    answer.setAttribute("autocorrect", "off");
+    answer.setAttribute("autocapitalize", "off");
+    answer.setAttribute("autocomplete", "off");
+    answer.style.cssText = INPUT + ";line-height:1.7;font-size:15px";
+    answer.value = storageGet(draftKey) || "";
+    wrap.appendChild(answer);
+  }
 
-  const submit = add(wrap, "button", "Submit for scoring", BTN);
+  const submit = add(wrap, "button", paper ? "✅ I have handed in my paper" : "Submit for scoring", BTN);
   submit.type = "button";
   submit.style.width = "100%";
 
   const message = add(wrap, "p", "", "margin-top:10px;font-size:13px");
 
   function updateWords() {
+    if (paper) return;
     const words = countWords(answer.value);
     wordText.textContent = words + " / " + item.minWords + " words";
     wordText.style.color = words >= item.minWords ? "#7CE0A8" : "#FFD27A";
   }
 
-  answer.addEventListener("input", () => {
-    updateWords();
-    storageSet(draftKey, answer.value);
-  });
+  if (answer) {
+    answer.addEventListener("input", () => {
+      updateWords();
+      storageSet(draftKey, answer.value);
+    });
+  }
 
   updateWords();
 
@@ -592,7 +648,7 @@ function runWriting(item, me) {
     if (left <= 0) {
       timerText.textContent = "⏱ Time's up";
       timerText.style.color = "#FF9A9A";
-      answer.readOnly = true;
+      if (answer) answer.readOnly = true;
       // Handed in automatically, like the real exam
       if (!submitting) doSubmit(true);
     } else {
@@ -605,8 +661,9 @@ function runWriting(item, me) {
 
   async function doSubmit(timeUp) {
     if (submitting) return;
-    const text = answer.value.trim();
-    const words = countWords(text);
+    if (paper && !timeUp && !confirm("Have you given your paper to the teacher?")) return;
+    const text = paper ? PAPER_TEXT : answer.value.trim();
+    const words = paper ? 0 : countWords(text);
 
     message.style.color = "#D34A4A";
 
@@ -621,7 +678,7 @@ function runWriting(item, me) {
       return;
     }
 
-    if (!timeUp && words < item.minWords) {
+    if (!paper && !timeUp && words < item.minWords) {
       const ok = confirm(
         "Your answer has " + words + " words. IELTS requires at least " +
         item.minWords + ". Submit anyway?"
@@ -665,17 +722,20 @@ function runWriting(item, me) {
 
       storageSet(draftKey, "");
       storageSet(startKey, "");
+      storageSet(paperKey, "");
       stopTimer();
-      if (timeUp) alert("⏱ Time's up! Your writing has been submitted.");
+      if (timeUp) alert(paper ? "⏱ Time's up! Please give your paper to the teacher now." : "⏱ Time's up! Your writing has been submitted.");
 
       wrap.innerHTML = "";
       const done = add(wrap, "div", "", CARD + ";text-align:center");
       add(done, "div", "✅", "font-size:44px");
       add(done, "h2", "Submitted!", "margin:10px 0");
-      add(done, "p",
-        words + " words in " +
-        fmtTime(Math.min(limit, (Date.now() - startedAt) / 1000)) +
-        ". Your teacher will score it soon.", MUTED);
+      add(done, "p", paper
+        ? "Written on paper in " + fmtTime(Math.min(limit, (Date.now() - startedAt) / 1000)) +
+          ". Make sure your teacher has your paper. Your band score will appear here."
+        : words + " words in " +
+          fmtTime(Math.min(limit, (Date.now() - startedAt) / 1000)) +
+          ". Your teacher will score it soon.", MUTED);
 
       const again = add(done, "button", "Back to Writing Practice", BTN);
       again.type = "button";
@@ -686,10 +746,10 @@ function runWriting(item, me) {
       console.error("Writing submit error:", error);
       message.textContent =
         "Could not submit: " + error.message +
-        ". Your text is still saved here.";
+        (paper ? "." : ". Your text is still saved here.");
       submitting = false;
       submit.disabled = false;
-      submit.textContent = "Submit for scoring";
+      submit.textContent = paper ? "✅ I have handed in my paper" : "Submit for scoring";
       if (timeUp) alert("Time's up, but your writing could not be submitted: " +
         error.message + ". Tap Submit when your internet is back.");
     }
@@ -740,14 +800,17 @@ function buildAttemptCard(a, options) {
     badge(card, "Waiting for score", "#FFF3DC", "#9A6A00");
   }
 
+  const paper = isPaperAnswer(a);
+  if (paper) badge(card, "📝 Paper – hard copy", "#FFF1EB", "#B0421F");
+
   add(card, "p",
     "Submitted " + fmtDate(a.submittedAt) + "  |  " +
-    (a.wordCount || 0) + " words  |  " +
+    (paper ? "" : (a.wordCount || 0) + " words  |  ") +
     fmtTime(a.timeSpentSeconds || 0) + " spent",
     MUTED);
 
   // Writing speed check, shown to teachers and Admin only.
-  if (options.mode !== "student") {
+  if (options.mode !== "student" && !paper) {
     const minutesSpent = (a.timeSpentSeconds || 0) / 60;
     const speed = minutesSpent > 0
       ? Math.round((a.wordCount || 0) / minutesSpent)
@@ -764,8 +827,12 @@ function buildAttemptCard(a, options) {
     }
   }
 
-  // Students see only their score and feedback after the test, not the question or answer
-  if (options.mode !== "student") {
+  if (paper) {
+    add(card, "p", options.mode === "student"
+      ? "📝 You wrote this on paper. Your teacher has the hard copy."
+      : "📝 Written on paper – check the student's hard copy, then give the band score.",
+      "margin:8px 0;padding:10px 12px;border-radius:8px;background:#FFF8EC;color:#7A5300;font-size:13px;font-weight:bold");
+  } else {
     const answer = add(card, "div", a.answerText || "",
       "white-space:pre-wrap;line-height:1.6;padding:12px;margin:8px 0;" +
       "background:rgba(128,128,128,.08);border-radius:8px;" +
