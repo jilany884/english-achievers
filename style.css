@@ -477,3 +477,111 @@ hr {
   border: 0;
   border-top: 1px solid #E6E9F0;
 }
+
+/* ===== Laptop and tablet layout (wide screens) ===== */
+/* Phones are not touched: every rule below needs a screen 1000px or wider. */
+@media (min-width: 1000px) {
+  body:not(.ea-auth-on) .container,
+  body:not(.ea-auth-on) .bottom-nav {
+    max-width: 1160px;
+  }
+
+  .skills-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  /* Student home: two columns.
+     Left: success plan, skills, More. Right: next class, My tests. */
+  #studentDashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    column-gap: 22px;
+    align-items: start;
+  }
+
+  #studentDashboard > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  #studentDashboard > #clHome {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  #studentDashboard > #eaMyTests {
+    grid-column: 2;
+    grid-row: 2 / span 30;
+  }
+
+  #studentDashboard:not(:has(> #clHome)) > #eaMyTests {
+    grid-row: 1 / span 30;
+  }
+
+  /* Reading test: passage on the left, questions on the right */
+  .ea-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .ea-split-left {
+    position: sticky;
+    top: 150px;
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
+  }
+}
+
+/* Wide laptop screens: the bottom menu moves up into the header */
+@media (min-width: 1180px) {
+  body:not(.ea-auth-on) #bottomNav {
+    position: absolute;
+    top: 21px;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    max-width: none;
+    background: transparent;
+    border-top: 0;
+    padding: 0;
+    gap: 8px;
+    z-index: 50;
+  }
+
+  body #bottomNav button {
+    flex-direction: row;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.10);
+    color: #FFFFFF;
+    cursor: pointer;
+  }
+
+  body #bottomNav button small {
+    font-size: 14px;
+    font-weight: bold;
+    color: inherit;
+  }
+
+  body #bottomNav button .ea-nav-ic {
+    margin: 0;
+  }
+
+  body #bottomNav button.ea-active {
+    background: #FFFFFF;
+    color: #1A2270;
+  }
+
+  body #bottomNav button.ea-active small {
+    color: #1A2270;
+  }
+
+  /* No bar at the bottom any more, so the footer needs no extra room */
+  body footer {
+    padding-bottom: 24px !important;
+  }
+}

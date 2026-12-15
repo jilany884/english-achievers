@@ -983,6 +983,10 @@ function runTest(item, me) {
 
   const body = add(wrap, "div");
 
+  // Laptop / tablet: passage and questions side by side
+  const wideScreen = window.matchMedia("(min-width: 1000px)");
+  wideScreen.addEventListener("change", () => { if (body.isConnected) draw(); });
+
   let current = 0;
   let view = "p";
 
@@ -1048,17 +1052,29 @@ function runTest(item, me) {
     const qs = s.questions || [];
     const first = starts[current];
 
-    if (view === "p") {
+    const split = wideScreen.matches;
+    toggle.style.display = split ? "none" : "flex";
+    let pBox = body;
+    let qBox = body;
+    if (split) {
+      const grid = add(body, "div");
+      grid.className = "ea-split";
+      pBox = add(grid, "div");
+      pBox.className = "ea-split-left";
+      qBox = add(grid, "div");
+    }
+
+    if (view === "p" || split) {
       if (sections.length > 1 && !questions.some((q, i) =>
           answers[i] !== undefined && answers[i] !== "")) {
-        add(body, "p",
+        add(pBox, "p",
           "💡 You can start with any passage – tap P1, P2 or P3 above. " +
           "One timer runs for the whole test and it is submitted automatically when time is up.",
           "margin:0 0 10px;padding:10px 12px;border-radius:10px;" +
           "background:#FFF6E3;color:#7A5A12;font-size:13px;line-height:1.5");
       }
 
-      const pCard = add(body, "div", "", CARD);
+      const pCard = add(pBox, "div", "", CARD);
 
       if (sections.length > 1) {
         add(pCard, "p", "READING PASSAGE " + (current + 1),
@@ -1075,16 +1091,18 @@ function runTest(item, me) {
         p.appendChild(document.createTextNode(para.trim()));
       });
 
-      const go = add(body, "button", "Go to questions " + (first + 1) + "–" +
-        (first + qs.length) + " →", BTN);
-      go.type = "button";
-      go.style.width = "100%";
-      go.addEventListener("click", () => { view = "q"; draw(); });
-      return;
+      if (!split) {
+        const go = add(body, "button", "Go to questions " + (first + 1) + "–" +
+          (first + qs.length) + " →", BTN);
+        go.type = "button";
+        go.style.width = "100%";
+        go.addEventListener("click", () => { view = "q"; draw(); });
+        return;
+      }
     }
 
     // Questions – laid out like an exam paper
-    const paper = add(body, "div", "",
+    const paper = add(qBox, "div", "",
       "background:#fff;border:1px solid #E1E6EF;border-radius:12px;" +
       "padding:6px 16px 16px;color:#17233B");
 
@@ -1231,7 +1249,7 @@ function runTest(item, me) {
     });
 
     // Bottom navigation
-    const nav = add(body, "div", "", "display:flex;gap:8px;margin-top:14px");
+    const nav = add(qBox, "div", "", "display:flex;gap:8px;margin-top:14px");
 
     if (current < sections.length - 1) {
       const next = add(nav, "button", "Next: Passage " + (current + 2) + " →", BTN);
@@ -1244,14 +1262,14 @@ function runTest(item, me) {
       });
     }
 
-    const submit = add(body, "button", "✓ Submit test",
+    const submit = add(qBox, "button", "✓ Submit test",
       BTN + ";background:#16865B");
     submit.type = "button";
     submit.style.cssText += ";width:100%;margin-top:10px;padding:14px";
     submit.addEventListener("click", () => submitTest(false));
     submitButton = submit;
 
-    message = add(body, "p", "", "margin-top:10px;font-size:13px");
+    message = add(qBox, "p", "", "margin-top:10px;font-size:13px");
   }
 
   let submitButton = null;
