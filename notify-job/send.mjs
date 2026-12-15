@@ -14,7 +14,7 @@
 
 import admin from "firebase-admin";
 
-const SITE = process.env.SITE_URL || "https://jilany884.github.io/english-achievers/";
+const SITE = process.env.SITE_URL || "https://app.englishachievers.com/";
 const TZ_OFFSET = 6 * 3600 * 1000;           // Bangladesh, UTC+6 all year
 const REMIND_MIN = 20;                       // class reminder: starts within 20 minutes
 const DUE_HOUR = 18;                         // "due tomorrow" reminder after 6 pm

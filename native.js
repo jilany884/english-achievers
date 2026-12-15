@@ -46,7 +46,7 @@ const P = name => {
 };
 window.eaPlugin = P;
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-const WEB_HOME = "https://jilany884.github.io/english-achievers/";
+const WEB_HOME = "https://app.englishachievers.com/";
 
 window.eaNative = { isNative };
 
@@ -395,7 +395,7 @@ async function openAbout() {
     el("span", "color:#C8D0E4;font-size:22px", "›", r);
     r.addEventListener("click", onClick);
   };
-  row("🌐", "Website", "jilany884.github.io/english-achievers", () => openOutside(WEB_HOME));
+  row("🌐", "Website", "app.englishachievers.com", () => openOutside(WEB_HOME));
   if (isNative) row("📦", "Download latest app", "Share the newest APK with friends", () => openOutside(APK_DEFAULT));
   else row("📲", "Download Android app", "Install English Achievers on your Android phone", () => {
     const a = document.createElement("a");
