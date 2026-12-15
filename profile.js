@@ -758,6 +758,7 @@ function drawProfile(wrap) {
     const sw = add(dm, "button", "", "flex:none;position:relative;width:52px;height:30px;border-radius:15px;border:0;padding:0;cursor:pointer");
     sw.type = "button";
     sw.setAttribute("role", "switch");
+    sw.setAttribute("data-ea-nodark", "");   // keep the switch colours as they are
     sw.setAttribute("aria-label", "Dark mode");
     const knob = add(sw, "span", "", "position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#FDFDFF;transition:left .2s");
     const show = () => {

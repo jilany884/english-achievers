@@ -24,41 +24,6 @@
     okTile: "#16352A", ok: "#7CE0A8"
   };
 
-  // Light colours set inside pages, as the browser writes them in style=""
-  var rgb = function (h) {
-    h = h.replace("#", "");
-    if (h.length === 3) h = h.split("").map(function (c) { return c + c; }).join("");
-    return "rgb(" + parseInt(h.slice(0, 2), 16) + ", " + parseInt(h.slice(2, 4), 16) + ", " + parseInt(h.slice(4, 6), 16) + ")";
-  };
-  // Some pages write style="" as plain text (background:#fff;...), so both forms are matched
-  function bgSel(list) {
-    var out = [];
-    list.forEach(function (h) {
-      [h].concat(h === "#fff" ? ["#ffffff", "white"] : []).forEach(function (raw) {
-        out.push('html.ea-dark [style*="background:' + raw + ';" i]');
-        out.push('html.ea-dark [style$="background:' + raw + '" i]');
-      });
-      out.push('html.ea-dark [style*="background: ' + rgb(h) + '"]');
-      out.push('html.ea-dark [style*="background-color: ' + rgb(h) + '"]');
-    });
-    return out.join(",\n");
-  }
-  function colorSel(list) {
-    var out = [];
-    list.forEach(function (h) {
-      out.push('html.ea-dark [style^="color:' + h + '" i]');
-      out.push('html.ea-dark [style*=";color:' + h + '" i]');
-      out.push('html.ea-dark [style^="color: ' + rgb(h) + '"]');
-      out.push('html.ea-dark [style*=" color: ' + rgb(h) + '"]');
-    });
-    return out.join(",\n");
-  }
-  function lineSel(list) {
-    var out = [];
-    list.forEach(function (h) { out.push('html.ea-dark [style*="solid ' + rgb(h) + '"]'); });
-    return out.join(",\n");
-  }
-
   var CSS = [
     "html.ea-dark{color-scheme:dark}",
     "html.ea-dark body{background:" + C.bg + "!important;color:" + C.text + "}",
@@ -89,24 +54,7 @@
     "@media (max-width:1179px){html.ea-dark #bottomNav button.ea-active,html.ea-dark #bottomNav button.ea-active small{color:" + C.blue + "!important}}",
     "@media (min-width:1180px){html.ea-dark body:not(.ea-auth-on) #bottomNav{background:transparent!important}}",
     // Report button
-    "html.ea-dark #eaBugBtn{background:" + C.card + "!important;border-color:#5A2A3A!important;color:" + C.red + "!important}",
-    // Colours set inside pages
-    bgSel(["#fff", "#FAFBFD"]) + "{background:" + C.card + "!important}",
-    bgSel(["#F5F7FB", "#F6F7FB", "#F7F8FC", "#F5F6FB", "#F1F3F8", "#F7F8FD", "#F8F9FD", "#F3F6FF", "#F4F6FA"]) + "{background:" + C.panel + "!important}",
-    bgSel(["#ECEEFB", "#E8EDFF", "#EEF1F7", "#E6EEFF", "#EEF2FF", "#E5E8F2", "#E9EBF3", "#EEF0FA", "#E1E6EF"]) + "{background:" + C.blueTile + "!important}",
-    bgSel(["#FDE8EB", "#FDECEC", "#FFF1EB"]) + "{background:" + C.redTile + "!important}",
-    bgSel(["#FFF6E3", "#FFF8EC", "#FFF4E0", "#FFFCF4", "#FFF5E2"]) + "{background:" + C.warnTile + "!important}",
-    bgSel(["#E7F8EF", "#EAF7F0", "#E4F5EC"]) + "{background:" + C.okTile + "!important}",
-    colorSel(["#111A30", "#10173A", "#17233B", "#202941", "#1A2270", "#141C5E", "#000"]) + "{color:" + C.text + "!important}",
-    colorSel(["#5A6482", "#65718A", "#3A4560", "#45506A", "#8992A5", "#4A5175", "#8A94AA", "#888"]) + "{color:" + C.muted + "!important}",
-    colorSel(["#283593", "#1746A2", "#344A9A"]) + "{color:" + C.blue + "!important}",
-    colorSel(["#C8102E", "#C0392B", "#A30D25", "#9B1C1C", "#B0421F"]) + "{color:" + C.red + "!important}",
-    colorSel(["#7A5A12", "#9A6A00", "#7A5300", "#B7791F"]) + "{color:" + C.warn + "!important}",
-    colorSel(["#16865B", "#17724B", "#17603F"]) + "{color:" + C.ok + "!important}",
-    lineSel(["#E1E6EF", "#E5E8F2", "#E6EAF2", "#D9DDEA", "#EEF0F6", "#F0F2F6", "#DDD", "#F0F2F7", "#EEF1F6",
-      "#D5DCE8", "#E7E9F4", "#D5DAE5", "#C9D1E0", "#E3E7EF", "#EBEDF2", "#EEF0F8", "#E6E9F0"]) + "{border-color:" + C.line + "!important}",
-    lineSel(["#F5C2C2", "#F3C4CC"]) + "{border-color:#5A2A3A!important}",
-    lineSel(["#CFC4A8"]) + "{border-color:#5A4A2A!important}"
+    "html.ea-dark #eaBugBtn{background:" + C.card + "!important;border-color:#5A2A3A!important;color:" + C.red + "!important}"
   ].join("\n");
 
   function inject() {
@@ -117,8 +65,157 @@
     (document.head || root).appendChild(s);
   }
 
+
+  // ---------- Colours set by each page and module ----------
+  // The app sets many colours inside its pages and in small stylesheets of
+  // its own. While dark mode is on, every light background is turned dark,
+  // and dark text that ends up on a dark background is made light.
+  // Strong colours (blue and red buttons, the gold Part button) stay as they are.
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var SKIP = ".rc-wrap,.ct-wrap,.am-wrap,#bottomNav,.topbar,[data-ea-nodark]";
+  var KEEP_BG = '[class*="logo"],.brand-icon,#eaBetaBadge,img,video,canvas,iframe';
+  var savedProps = new WeakMap();
+  var observer = null;
+  var queue = new Set();
+  var scheduled = false;
+
+  function parse(v) {
+    var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(v || "");
+    return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
+  }
+  function lum(c) {
+    var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+  function hsl(c) {
+    var r = c.r / 255, g = c.g / 255, b = c.b / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, h = 0, s = 0, d = max - min;
+    if (d) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h = Math.round(h * 60); if (h < 0) h += 360;
+    }
+    return { h: h, s: s, l: l };
+  }
+  function darkBg(c) {
+    var x = hsl(c);
+    if (x.s < 0.25 || x.l > 0.96) return x.l > 0.99 ? C.card : C.panel;
+    return "hsl(" + x.h + "," + Math.round(Math.min(x.s, 0.42) * 100) + "%,22%)";
+  }
+  function lightText(c) {
+    var x = hsl(c);
+    if (x.l < 0.22) return C.text;
+    if (x.s < 0.2) return C.muted;
+    return "hsl(" + x.h + "," + Math.round(Math.min(x.s, 0.9) * 100) + "%,78%)";
+  }
+
+  function setProp(el, prop, val) {
+    var rec = savedProps.get(el) || {};
+    if (!rec[prop]) rec[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    el.style.setProperty(prop, val, "important");
+    rec[prop][2] = el.style.getPropertyValue(prop);
+    savedProps.set(el, rec);
+    el.setAttribute("data-ea-dk", "");
+  }
+  function restore(el) {
+    var rec = savedProps.get(el);
+    if (rec) {
+      Object.keys(rec).forEach(function (prop) {
+        var r = rec[prop];
+        if (el.style.getPropertyValue(prop) !== r[2]) return;   // the page changed it since
+        if (r[0]) el.style.setProperty(prop, r[0], r[1]); else el.style.removeProperty(prop);
+      });
+      savedProps.delete(el);
+    }
+    el.removeAttribute("data-ea-dk");
+  }
+
+  function skip(el) {
+    return el.namespaceURI === SVG_NS || el === root || el === document.body || !!el.closest(SKIP);
+  }
+
+  // background behind an element (its own or the nearest parent's)
+  function behind(el, cache) {
+    var chain = [], node = el, found = null;
+    while (node && node.nodeType === 1) {
+      if (cache.has(node)) { found = cache.get(node); break; }
+      chain.push(node);
+      var cs = getComputedStyle(node);
+      var c = parse(cs.backgroundColor);
+      if (c && c.a > 0.5) { found = c; break; }
+      if (cs.backgroundImage && cs.backgroundImage.indexOf("gradient") >= 0) {
+        found = parse(cs.backgroundImage.slice(cs.backgroundImage.indexOf("rgb")));
+        if (found) break;
+      }
+      node = node.parentElement;
+    }
+    if (!found) found = { r: 14, g: 18, b: 38, a: 1 };
+    chain.forEach(function (n) { cache.set(n, found); });
+    return found;
+  }
+
+  function paintBg(el) {
+    var cs = getComputedStyle(el);
+    if (!el.matches(KEEP_BG) && cs.backgroundImage === "none") {
+      var c = parse(cs.backgroundColor);
+      if (c && c.a > 0.5 && lum(c) > 0.7) setProp(el, "background-color", darkBg(c));
+    }
+    ["top", "right", "bottom", "left"].forEach(function (side) {
+      if (!(parseFloat(cs["border-" + side + "-width"]) > 0)) return;
+      var b = parse(cs["border-" + side + "-color"]);
+      if (b && b.a > 0.3 && lum(b) > 0.55) setProp(el, "border-" + side + "-color", C.line);
+    });
+  }
+  function paintText(el, cache) {
+    var c = parse(getComputedStyle(el).color);
+    if (c && lum(c) < 0.3 && lum(behind(el, cache)) < 0.12) setProp(el, "color", lightText(c));
+  }
+
+  function flush() {
+    scheduled = false;
+    if (!root.classList.contains("ea-dark")) { queue.clear(); return; }
+    var list = [], seen = new Set();
+    queue.forEach(function (start) {
+      if (!start.isConnected) return;
+      [start].concat(Array.prototype.slice.call(start.querySelectorAll("*"))).forEach(function (el) {
+        if (!seen.has(el) && !skip(el)) { seen.add(el); list.push(el); }
+      });
+    });
+    queue.clear();
+    list.forEach(paintBg);
+    var cache = new Map();
+    list.forEach(function (el) { paintText(el, cache); });
+    if (observer) observer.takeRecords();   // our own changes
+  }
+  function later(el) {
+    queue.add(el);
+    if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
+  }
+
+  function startWatching() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(function (records) {
+      records.forEach(function (m) {
+        if (m.type === "childList") {
+          m.addedNodes.forEach(function (n) { if (n.nodeType === 1) later(n); });
+        } else if (m.target.nodeType === 1 && m.target !== root) {
+          if (m.target.hasAttribute("data-ea-dk")) restore(m.target);
+          later(m.target);
+        }
+      });
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    later(document.body);
+  }
+  function stopWatching() {
+    if (observer) { observer.disconnect(); observer = null; }
+    queue.clear();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ea-dk]"), restore);
+  }
+
   function apply(on) {
     root.classList.toggle("ea-dark", !!on);
+    if (on) startWatching(); else stopWatching();
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", on ? "#0B0F2A" : "#1A2270");
   }
