@@ -746,6 +746,30 @@ function drawProfile(wrap) {
       });
   }
 
+  // ---------- dark mode (kept on this device)
+  if (window.eaDark) {
+    const dm = add(wrap, "div", "", CARD + ";display:flex;justify-content:space-between;align-items:center;gap:12px");
+    const dmText = add(dm, "div");
+    const dmHead = add(dmText, "h3", "", "margin:0 0 4px;display:flex;align-items:center;gap:8px");
+    const moon = add(dmHead, "span", "", "display:inline-flex;color:#283593");
+    moon.innerHTML = icon("moon", 18, 2);
+    add(dmHead, "span", "Dark mode");
+    add(dmText, "p", "Easier on the eyes at night.", MUTED + ";margin:0;font-size:13px");
+    const sw = add(dm, "button", "", "flex:none;position:relative;width:52px;height:30px;border-radius:15px;border:0;padding:0;cursor:pointer");
+    sw.type = "button";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-label", "Dark mode");
+    const knob = add(sw, "span", "", "position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#FDFDFF;transition:left .2s");
+    const show = () => {
+      const on = window.eaDark.on();
+      sw.setAttribute("aria-checked", on ? "true" : "false");
+      sw.style.background = on ? "#C8102E" : "#C9CEDB";
+      knob.style.left = on ? "25px" : "3px";
+    };
+    sw.addEventListener("click", () => { window.eaDark.set(!window.eaDark.on()); show(); });
+    show();
+  }
+
   // ---------- password
   const pw = add(wrap, "div", "", CARD);
   add(pw, "h3", "🔒 Change password", "margin:0 0 8px");

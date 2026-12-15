@@ -88,18 +88,23 @@ function addReportButton() {
   const b = document.createElement("button");
   b.id = "eaBugBtn";
   b.type = "button";
-  b.textContent = "🐞";
+  // Small "Report" pill in the bottom-right corner, out of the way of the page
+  b.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M3 13h5M16 13h5M4 7l4 2M20 7l-4 2M4 19l4-2M20 19l-4-2"/></svg>';
+  b.appendChild(document.createTextNode("Report"));
   b.title = "Report a problem";
   b.setAttribute("aria-label", "Report a problem");
-  b.style.cssText = "position:fixed;left:12px;bottom:84px;z-index:60;width:46px;height:46px;border-radius:50%;" +
-    "border:0;background:#111A30;color:white;font-size:22px;box-shadow:0 6px 16px rgba(0,0,0,.3);display:none";
+  b.style.cssText = "position:fixed;right:12px;bottom:84px;z-index:60;height:32px;padding:0 12px;border-radius:16px;" +
+    "border:1px solid #F3C4CC;background:#FFFFFF;color:#C8102E;font:inherit;font-size:12px;font-weight:bold;" +
+    "align-items:center;gap:6px;cursor:pointer;box-shadow:0 3px 10px rgba(17,26,48,.10);display:none";
   b.addEventListener("click", openReport);
   document.body.appendChild(b);
 }
 
 function showButton(on) {
   const b = $("eaBugBtn");
-  if (b) b.style.display = on ? "block" : "none";
+  if (b) b.style.display = on ? "inline-flex" : "none";
 }
 
 async function shrinkImage(file) {

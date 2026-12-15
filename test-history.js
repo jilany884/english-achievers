@@ -8,8 +8,18 @@
 
 import { auth, db, doc, getDoc, getDocs, collection, query, where, onAuthStateChanged } from "./firebase.js";
 import { quotaFor, usageOf, QUOTA_NAMES } from "./quota.js";
+import { icon } from "./theme.js";
 
-const ICON = { mock: "📝", listening: "🎧", reading: "📖", writing: "✍️", speaking: "🎙️" };
+const ICON = { mock: "award", listening: "headphones", reading: "book", writing: "pen", speaking: "mic" };
+// Line icon on a small coloured tile (blue and red take turns, like the skill tiles)
+function iconTile(name, i, parent, dark) {
+  const t = el("span", "flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px", null, parent);
+  t.className = "ea-ic-tile " + (dark ? "ea-ic-deep" : i % 2 ? "ea-ic-red" : "ea-ic-blue");
+  t.style.background = dark ? "#1A2270" : i % 2 ? "#FDE8EB" : "#ECEEFB";
+  t.style.color = dark ? "#FFFFFF" : i % 2 ? "#C8102E" : "#283593";
+  t.innerHTML = icon(name, 18, 2);
+  return t;
+}
 const PAGE_KIND = { listening: "listening", reading: "reading", writing: "writing", speaking: "speaking" };
 let me = null;
 let cache = null;           // { t, info }
@@ -79,24 +89,28 @@ function drawCard(info) {
   card = el("div", "background:#fff;border:1px solid #E6EAF2;border-radius:18px;padding:16px;margin:0 0 18px;box-shadow:0 6px 18px rgba(17,26,48,.06)");
   card.id = "eaMyTests";
   const head = el("div", "display:flex;justify-content:space-between;align-items:center;margin-bottom:10px", null, card);
-  el("strong", "font-size:17px;color:#111A30", "🎟️ My tests", head);
+  const title = el("div", "display:flex;align-items:center;gap:10px", null, head);
+  iconTile("clipboard", 0, title, true);
+  el("strong", "font-size:17px;color:#111A30;white-space:nowrap", "My tests", title);
   el("span", "font-size:12px;color:#65718A", "Used and left", head);
 
-  Object.keys(QUOTA_NAMES).forEach(k => {
+  Object.keys(QUOTA_NAMES).forEach((k, n) => {
     const x = info[k];
-    const row = el("button", "width:100%;display:block;text-align:left;border:0;background:#F6F7FB;border-radius:12px;padding:10px 12px;margin:6px 0;cursor:pointer;font:inherit;color:#111A30", null, card);
+    const row = el("button", "width:100%;display:flex;align-items:flex-start;gap:12px;text-align:left;border:0;background:#F6F7FB;border-radius:12px;padding:10px 12px;margin:6px 0;cursor:pointer;font:inherit;color:#111A30", null, card);
     row.type = "button";
-    const top = el("div", "display:flex;justify-content:space-between;gap:8px;font-size:14px", null, row);
-    el("span", "font-weight:bold", ICON[k] + " " + QUOTA_NAMES[k], top);
+    iconTile(ICON[k] || "clipboard", n, row).style.marginTop = "8px";
+    const info1 = el("div", "flex:1;min-width:0", null, row);
+    const top = el("div", "display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px", null, info1);
+    el("span", "font-weight:bold", QUOTA_NAMES[k], top);
     const left = isFinite(x.limit) ? Math.max(0, x.limit - x.used) : null;
     el("span", "flex:none;font-size:13px;font-weight:bold;color:" + (left === 0 ? "#C0392B" : left === 1 ? "#B7791F" : "#16865B"),
       left === null ? x.used + " taken" : left + " left", top);
     if (isFinite(x.limit) && x.limit > 0) {
-      const bar = el("div", "height:6px;border-radius:3px;background:#E1E6EF;margin-top:6px;overflow:hidden", null, row);
+      const bar = el("div", "height:6px;border-radius:3px;background:#E1E6EF;margin-top:6px;overflow:hidden", null, info1);
       el("div", "height:6px;border-radius:3px;background:" + (left === 0 ? "#C0392B" : "#1A2270") + ";width:" + Math.min(100, Math.round(x.used / x.limit * 100)) + "%", null, bar);
     }
-    el("div", "font-size:12px;color:#65718A;margin-top:4px", leftText(x), row);
-    const hist = el("div", "display:none;margin-top:8px;border-top:1px solid #E1E6EF;padding-top:6px", null, row);
+    el("div", "font-size:12px;color:#65718A;margin-top:4px", leftText(x), info1);
+    const hist = el("div", "display:none;margin-top:8px;border-top:1px solid #E1E6EF;padding-top:6px", null, info1);
     if (!x.list.length) el("div", "font-size:12px;color:#65718A", "No tests taken yet.", hist);
     x.list.forEach((h, i) => {
       el("div", "font-size:12px;color:#45506A;padding:3px 0",

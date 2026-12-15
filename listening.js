@@ -939,6 +939,7 @@ function runTest(item, me, fromStart) {
   try { answers = JSON.parse(storageGet(draftKey) || "{}"); } catch (e) { answers = {}; }
 
   const wrap = add(content, "div", "", "padding:5px");
+  wrap.className = "ea-listen-run";   // laptop: player on the left, questions on the right (style.css)
 
   const back = add(wrap, "button", hooks ? "← Back to Mock Test" : "← Back to Listening", GREY_BTN);
   back.type = "button";
@@ -955,6 +956,7 @@ function runTest(item, me, fromStart) {
     "position:sticky;top:0;z-index:5;background:#111A30;color:white;" +
     "padding:10px 12px;border-radius:14px;margin:14px 0 10px;" +
     "box-shadow:0 8px 20px rgba(17,26,48,.25)");
+  bar.className = "ea-listen-bar";
 
   const barTop = add(bar, "div", "",
     "display:flex;justify-content:space-between;align-items:center;gap:10px");
@@ -967,6 +969,7 @@ function runTest(item, me, fromStart) {
     "display:" + (sections.length > 1 ? "flex" : "none") + ";gap:6px;margin-top:10px");
 
   const body = add(wrap, "div");
+  body.className = "ea-listen-body";
 
   let current = 0;
   let view = "q";
