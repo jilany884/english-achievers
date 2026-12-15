@@ -109,13 +109,40 @@
     return "hsl(" + x.h + "," + Math.round(Math.min(x.s, 0.9) * 100) + "%,78%)";
   }
 
+  // An element whose colours the page keeps changing back is left alone
+  // after a few rounds, so the two never fight without end.
+  var fights = new WeakMap();
+  var gaveUp = new WeakSet();
+  function fought(el) {
+    var now = Date.now(), f = fights.get(el);
+    if (!f || now - f.t > 5000) f = { n: 0, t: now };
+    f.n += 1;
+    fights.set(el, f);
+    if (f.n >= 4) gaveUp.add(el);
+  }
+
   function setProp(el, prop, val) {
+    if (gaveUp.has(el)) return;
     var rec = savedProps.get(el) || {};
     if (!rec[prop]) rec[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    var before = el.style.getPropertyValue(prop), beforeP = el.style.getPropertyPriority(prop);
     el.style.setProperty(prop, val, "important");
-    rec[prop][2] = el.style.getPropertyValue(prop);
+    var after = el.style.getPropertyValue(prop);
+    if (after === before && beforeP === "important" && rec[prop][2] === after) return;   // already ours
+    rec[prop][2] = after;
     savedProps.set(el, rec);
-    el.setAttribute("data-ea-dk", "");
+    if (!el.hasAttribute("data-ea-dk")) el.setAttribute("data-ea-dk", "");
+  }
+  // The page changed an element we coloured. Anything the page wrote over
+  // now belongs to the page; the rest stays as we set it.
+  function pageChanged(el) {
+    var rec = savedProps.get(el);
+    if (!rec) return;
+    var lost = false;
+    Object.keys(rec).forEach(function (prop) {
+      if (el.style.getPropertyValue(prop) !== rec[prop][2]) { delete rec[prop]; lost = true; }
+    });
+    if (lost) fought(el);
   }
   function restore(el) {
     var rec = savedProps.get(el);
@@ -199,7 +226,8 @@
         if (m.type === "childList") {
           m.addedNodes.forEach(function (n) { if (n.nodeType === 1) later(n); });
         } else if (m.target.nodeType === 1 && m.target !== root) {
-          if (m.target.hasAttribute("data-ea-dk")) restore(m.target);
+          if (gaveUp.has(m.target)) return;
+          if (m.attributeName === "style") pageChanged(m.target);
           later(m.target);
         }
       });
