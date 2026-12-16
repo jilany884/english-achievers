@@ -938,6 +938,17 @@ function runTest(item, me, fromStart) {
   let answers = {};
   try { answers = JSON.parse(storageGet(draftKey) || "{}"); } catch (e) { answers = {}; }
 
+  // "All questions" sheet and "Review later" flags (ea-testkit.js).
+  // Kept on this phone only, for this test; removed when it is handed in.
+  const kit = window.eaTestKit ? window.eaTestKit.create({
+    key: draftKey + "-" + startedAt,
+    total: questions.length,
+    labels: sections.map((s, k) => ({ name: "Part " + (k + 1), from: starts[k],
+      to: starts[k] + (s.questions || []).length - 1 })),
+    isAnswered: i => answers[i] !== undefined && answers[i] !== "",
+    go: i => goTo(i)
+  }) : null;
+
   const wrap = add(content, "div", "", "padding:5px");
   wrap.className = "ea-listen-run";   // laptop: player on the left, questions on the right (style.css)
 
@@ -961,7 +972,13 @@ function runTest(item, me, fromStart) {
   const barTop = add(bar, "div", "",
     "display:flex;justify-content:space-between;align-items:center;gap:10px");
   const timerText = add(barTop, "strong", "⏱ " + fmtTime(limit), "font-size:18px");
-  const doneText = add(barTop, "span", "", "font-weight:bold;font-size:14px");
+  const doneBtn = add(barTop, "button", "");
+  doneBtn.type = "button";
+  doneBtn.className = "ea-allq";
+  doneBtn.setAttribute("aria-label", "All questions");
+  add(doneBtn, "span", "⊞", "font-size:15px;line-height:1;color:white");
+  const doneText = add(doneBtn, "span", "", "font-weight:bold;font-size:14px");
+  doneBtn.addEventListener("click", () => { if (kit) kit.openGrid(); });
 
   const playerBox = add(bar, "div", "", "margin-top:10px");
 
@@ -1237,7 +1254,8 @@ function runTest(item, me, fromStart) {
   function updateBar() {
     const count = questions.filter((q, i) =>
       answers[i] !== undefined && answers[i] !== "").length;
-    doneText.textContent = count + " / " + questions.length + " answered";
+    doneText.textContent = count + " / " + questions.length + " answered" +
+      (kit && kit.count() ? " · ⚑" + kit.count() : "");
     doneText.style.color = count === questions.length ? "#7CE0A8" : "#FFD27A";
 
     pillButtons.forEach((b, k) => {
@@ -1252,8 +1270,19 @@ function runTest(item, me, fromStart) {
     });
   }
 
+  // Open the part that holds question i and scroll to it
+  function goTo(i) {
+    let k = sections.findIndex((s, n) => i >= starts[n] && i < starts[n] + (s.questions || []).length);
+    if (k < 0) k = 0;
+    current = k;
+    view = "q";
+    draw();
+    if (kit) kit.show(body, i);
+  }
+
   function save(i, value) {
     answers[i] = value;
+    if (kit) kit.seen(i);
     storageSet(draftKey, JSON.stringify(answers));
     updateBar();
   }
@@ -1348,6 +1377,8 @@ function runTest(item, me, fromStart) {
         "display:flex;gap:10px;padding:10px 0;border-top:1px solid #F0F2F6");
       add(item, "strong", (i + 1) + ".", "min-width:26px;font-size:15px;line-height:1.7");
       const main = add(item, "div", "", "flex:1;min-width:0");
+      item.dataset.q = String(i);
+      if (kit) main.appendChild(kit.flagButton(i));   // floats top right, text wraps round it
 
       // Fill in the blank: the box goes inside the sentence
       if (q.type === "GAP") {
@@ -1469,8 +1500,11 @@ function runTest(item, me, fromStart) {
     const unanswered = questions.filter((q, i) =>
       answers[i] === undefined || answers[i] === "").length;
 
-    if (!timeUp && unanswered && !(await eaConfirm(unanswered +
-        " question(s) are not answered. Submit anyway?"))) {
+    const flagged = kit ? kit.count() : 0;
+    if (!timeUp && (unanswered || flagged) && !(await eaConfirm(
+        (unanswered ? unanswered + " question(s) are not answered. " : "") +
+        (flagged ? flagged + " question(s) are marked Review later. " : "") +
+        "Submit anyway?"))) {
       return;
     }
     if (submitting) return;                                         // submitted while the box was open
@@ -1483,6 +1517,7 @@ function runTest(item, me, fromStart) {
       submitting = true;
       stopTimer();
       storageSet(draftKey, "");
+      if (kit) kit.clear();
       storageSet(startKey, "");
       storageSet(audioKey, "");
       hooks.onDone({
@@ -1528,6 +1563,7 @@ function runTest(item, me, fromStart) {
       }, answers, mark), 25000);
 
       storageSet(draftKey, "");
+      if (kit) kit.clear();
       storageSet(startKey, "");
       storageSet(audioKey, "");
       stopTimer();
@@ -1609,6 +1645,40 @@ function scoreBanner(parent, correct, total, extra) {
   return banner;
 }
 
+// =====================================
+// WELL DONE: shown after handing in, when the band is higher than the
+// student's best earlier Listening band. Nothing shows otherwise.
+// =====================================
+
+async function celebrate(box, item, data) {
+  try {
+    const user = auth.currentUser;
+    if (!user || !data.total) return;
+    const bandOf = (correct, total) => bandEstimate(correct, total);
+    const now = bandOf(data.correct, data.total);
+    const list = await fetchList(query(collection(db, "practiceAttempts"),
+      where("studentId", "==", user.uid)));
+    let best = null;
+    list.forEach(a => {
+      if (a.skill !== "listening" || (item && a.practiceId === item.id)) return;
+      const d = readAttempt(a);
+      if (d.pending || !d.total) return;
+      const b = bandOf(d.correct, d.total);
+      if (b !== null && b !== undefined && (best === null || b > best)) best = b;
+    });
+    if (best === null || now === null || now === undefined || now <= best || !box.isConnected) return;
+    box.className = "ea-cele";
+    const bits = add(box, "div", "");
+    bits.className = "ea-cele-bits";
+    for (let n = 0; n < 9; n++) add(bits, "i");
+    add(box, "div", "🎉", "font-size:26px;line-height:1.2");
+    add(box, "b", "Up from " + best.toFixed(1) + " to " + now.toFixed(1) + "!");
+    add(box, "p", "Your best Listening band so far. Keep going.");
+  } catch (e) {
+    // no banner if the results can't be read
+  }
+}
+
 function renderReview(item, attempt, justFinished) {
   const content = $("pageContent");
   content.innerHTML = "";
@@ -1631,6 +1701,9 @@ function renderReview(item, attempt, justFinished) {
       CARD + ";background:#EAF7F0;border-color:#BFE5D0;color:#17603F;font-weight:bold;line-height:1.5");
     return;
   }
+
+  // a small "well done" when this beats the best earlier band
+  if (justFinished) celebrate(add(wrap, "div"), item, data);
 
   scoreBanner(wrap, data.correct, data.total,
     fmtTime(attempt.timeSpentSeconds || 0) + " spent");

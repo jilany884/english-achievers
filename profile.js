@@ -389,6 +389,7 @@ function drawHome() {
   }
 
   drawGoal(dash, hero, spoken);
+  maybeTour(spoken);
 
   // Latest band on each skill card
   if (!spoken) {
@@ -456,6 +457,84 @@ function drawGoal(dash, hero, spoken) {
       if (card) card.click();
     });
   }
+}
+
+// Welcome tour: 3 short pages for a new student (no practice yet).
+// Shown once on this phone; "App tour" in Profile shows it again.
+function maybeTour(spoken) {
+  if (!me || !me.uid || !progress) return;
+  const done = Object.values(progress.counts || {}).reduce((x, n) => x + (n || 0), 0);
+  const key = "ea-tour-" + me.uid;
+  let seen = false;
+  try { seen = !!localStorage.getItem(key); } catch (e) { seen = true; }
+  if (done || seen) return;
+  try { localStorage.setItem(key, "1"); } catch (e) { /* blocked */ }
+  showTour(spoken);
+}
+
+function showTour(spoken) {
+  if (document.querySelector(".ea-tour-shade")) return;
+  const first = String((me && me.name) || "").trim().split(/\s+/)[0] || "";
+  const pages = [
+    {
+      icons: spoken ? ["mic", "grammar", "library"] : ["headphones", "book", "pen", "mic"],
+      title: "Welcome" + (first ? ", " + first : "") + "!",
+      text: spoken
+        ? "Practise speaking, grammar and vocabulary here. Tap a card on the home page to start."
+        : "Practise all four IELTS skills here. Tap a skill card to start. Your teacher checks your Writing."
+    },
+    {
+      icons: ["flame", "calendar"],
+      title: "Your daily goal",
+      text: "Do one practice a day. The card at the top of the home page shows your week " +
+        "and how many days in a row you have practised."
+    },
+    {
+      icons: ["chart", "award"],
+      title: "Your results",
+      text: "After each test you see your score and the right answers. " +
+        "Your progress over time is in Profile."
+    }
+  ];
+
+  const shade = document.createElement("div");
+  shade.className = "ea-tour-shade";
+  const box = add(shade, "div", "", "");
+  box.className = "ea-tour";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "Welcome");
+  const skip = add(box, "button", "Skip", "");
+  skip.type = "button";
+  skip.className = "skip";
+  const icons = add(box, "div", "", "");
+  icons.className = "icons";
+  const h = add(box, "h3", "", "");
+  const t = add(box, "p", "", "");
+  const dots = add(box, "div", "", "");
+  dots.className = "dots";
+  const marks = pages.map(() => add(dots, "i", "", ""));
+  const next = add(box, "button", "", "");
+  next.type = "button";
+  next.className = "next";
+
+  let n = 0;
+  const close = () => { shade.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") close(); };
+  const draw = () => {
+    const pg = pages[n];
+    icons.innerHTML = pg.icons.map(name => "<span>" + icon(name, 24, 2) + "</span>").join("");
+    h.textContent = pg.title;
+    t.textContent = pg.text;
+    marks.forEach((m, k) => { m.className = k === n ? "on" : ""; });
+    next.textContent = n < pages.length - 1 ? "Next" : "Let's start";
+  };
+  skip.addEventListener("click", close);
+  next.addEventListener("click", () => { if (n < pages.length - 1) { n++; draw(); } else close(); });
+  shade.addEventListener("click", e => { if (e.target === shade) close(); });
+  document.addEventListener("keydown", esc);
+  draw();
+  document.body.appendChild(shade);
+  next.focus({ preventScroll: true });
 }
 
 // =====================================
@@ -830,6 +909,18 @@ function drawProfile(wrap) {
     };
     sw.addEventListener("click", () => { window.eaDark.set(!window.eaDark.on()); show(); });
     show();
+  }
+
+  // ---------- welcome tour again (students)
+  if (me.role === "student") {
+    const tr = add(wrap, "div", "", CARD + ";display:flex;justify-content:space-between;align-items:center;gap:12px");
+    const trText = add(tr, "div");
+    add(trText, "h3", "👋 App tour", "margin:0 0 4px");
+    add(trText, "p", "See the short welcome again.", MUTED + ";margin:0;font-size:13px");
+    const trBtn = add(tr, "button", "Show", "flex:none;padding:9px 16px;border-radius:10px;border:0;" +
+      "background:#ECEEFB;color:#283593;font-weight:bold;font-size:14px");
+    trBtn.type = "button";
+    trBtn.addEventListener("click", () => showTour(course === "spoken"));
   }
 
   // ---------- password

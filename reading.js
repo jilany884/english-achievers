@@ -947,6 +947,19 @@ function runTest(item, me) {
   let answers = {};
   try { answers = JSON.parse(storageGet(draftKey) || "{}"); } catch (e) { answers = {}; }
 
+  // "All questions" sheet and "Review later" flags (ea-testkit.js).
+  // Kept on this phone only, for this test; removed when it is handed in.
+  const kit = window.eaTestKit ? window.eaTestKit.create({
+    key: draftKey + "-" + startedAt,
+    total: questions.length,
+    labels: sections.map((s, k) => ({ name: "Passage " + (k + 1), from: starts[k],
+      to: starts[k] + (s.questions || []).length - 1 })),
+    isAnswered: i => answers[i] !== undefined && answers[i] !== "",
+    go: i => goTo(i)
+  }) : null;
+  // Highlight words in the passage, like the computer IELTS
+  const marker = window.eaTestKit ? window.eaTestKit.highlighter(draftKey + "-" + startedAt) : null;
+
   const wrap = add(content, "div", "", "padding:5px");
 
   const back = add(wrap, "button", hooks ? "← Back to Mock Test" : "← Back to Reading", GREY_BTN);
@@ -967,7 +980,13 @@ function runTest(item, me) {
   const barTop = add(bar, "div", "",
     "display:flex;justify-content:space-between;align-items:center;gap:10px");
   const timerText = add(barTop, "strong", "⏱ " + fmtTime(limit), "font-size:18px");
-  const doneText = add(barTop, "span", "", "font-weight:bold;font-size:14px");
+  const doneBtn = add(barTop, "button", "");
+  doneBtn.type = "button";
+  doneBtn.className = "ea-allq";
+  doneBtn.setAttribute("aria-label", "All questions");
+  add(doneBtn, "span", "⊞", "font-size:15px;line-height:1;color:white");
+  const doneText = add(doneBtn, "span", "", "font-weight:bold;font-size:14px");
+  doneBtn.addEventListener("click", () => { if (kit) kit.openGrid(); });
 
   // Section pills (full tests only)
   const pills = add(bar, "div", "",
@@ -1018,7 +1037,8 @@ function runTest(item, me) {
   function updateBar() {
     const count = questions.filter((q, i) =>
       answers[i] !== undefined && answers[i] !== "").length;
-    doneText.textContent = count + " / " + questions.length + " answered";
+    doneText.textContent = count + " / " + questions.length + " answered" +
+      (kit && kit.count() ? " · ⚑" + kit.count() : "");
     doneText.style.color = count === questions.length ? "#7CE0A8" : "#FFD27A";
 
     pillButtons.forEach((b, k) => {
@@ -1040,8 +1060,19 @@ function runTest(item, me) {
     tabQ.style.cssText = view === "q" ? on : off;
   }
 
+  // Open the part that holds question i and scroll to it
+  function goTo(i) {
+    let k = sections.findIndex((s, n) => i >= starts[n] && i < starts[n] + (s.questions || []).length);
+    if (k < 0) k = 0;
+    current = k;
+    view = "q";
+    draw();
+    if (kit) kit.show(body, i);
+  }
+
   function save(i, value) {
     answers[i] = value;
+    if (kit) kit.seen(i);
     storageSet(draftKey, JSON.stringify(answers));
     updateBar();
   }
@@ -1090,9 +1121,11 @@ function runTest(item, me) {
 
       (s.passage || "").split(/\n\s*\n/).filter(p => p.trim()).forEach((para, i) => {
         const p = add(pCard, "p", "", "line-height:1.8;margin:0 0 14px;font-size:15px");
+        p.dataset.hl = current + "-" + i;
         add(p, "strong", String.fromCharCode(65 + i) + "  ", "color:#B18A42");
         p.appendChild(document.createTextNode(para.trim()));
       });
+      if (marker) marker.apply(pCard);
 
       if (!split) {
         const go = add(body, "button", "Go to questions " + (first + 1) + "–" +
@@ -1163,6 +1196,8 @@ function runTest(item, me) {
         "display:flex;gap:10px;padding:10px 0;border-top:1px solid #F0F2F6");
       add(item, "strong", (i + 1) + ".", "min-width:26px;font-size:15px;line-height:1.7");
       const main = add(item, "div", "", "flex:1;min-width:0");
+      item.dataset.q = String(i);
+      if (kit) main.appendChild(kit.flagButton(i));   // floats top right, text wraps round it
 
       // Fill in the blank: the box goes inside the sentence
       if (q.type === "GAP") {
@@ -1285,8 +1320,11 @@ function runTest(item, me) {
     const unanswered = questions.filter((q, i) =>
       answers[i] === undefined || answers[i] === "").length;
 
-    if (!timeUp && unanswered && !(await eaConfirm(unanswered +
-        " question(s) are not answered. Submit anyway?"))) {
+    const flagged = kit ? kit.count() : 0;
+    if (!timeUp && (unanswered || flagged) && !(await eaConfirm(
+        (unanswered ? unanswered + " question(s) are not answered. " : "") +
+        (flagged ? flagged + " question(s) are marked Review later. " : "") +
+        "Submit anyway?"))) {
       return;
     }
     if (submitting) return;                                         // submitted while the box was open
@@ -1299,6 +1337,8 @@ function runTest(item, me) {
       submitting = true;
       stopTimer();
       storageSet(draftKey, "");
+      if (kit) kit.clear();
+      if (marker) { marker.clear(); marker.stop(); }
       storageSet(startKey, "");
       hooks.onDone({
         answers, correct: r.correct, total: r.total,
@@ -1343,6 +1383,8 @@ function runTest(item, me) {
       }, answers, mark), 25000);
 
       storageSet(draftKey, "");
+      if (kit) kit.clear();
+      if (marker) { marker.clear(); marker.stop(); }
       storageSet(startKey, "");
       stopTimer();
 
@@ -1418,6 +1460,41 @@ function scoreBanner(parent, correct, total, extra, module = "academic") {
   return banner;
 }
 
+// =====================================
+// WELL DONE: shown after handing in, when the band is higher than the
+// student's best earlier Reading band. Nothing shows otherwise.
+// =====================================
+
+async function celebrate(box, item, data) {
+  try {
+    const user = auth.currentUser;
+    if (!user || !data.total) return;
+    const module = bandModuleFor(item);
+    const bandOf = (correct, total) => bandEstimate(correct, total, module);
+    const now = bandOf(data.correct, data.total);
+    const list = await fetchList(query(collection(db, "practiceAttempts"),
+      where("studentId", "==", user.uid)));
+    let best = null;
+    list.forEach(a => {
+      if (a.skill !== "reading" || (item && a.practiceId === item.id)) return;
+      const d = readAttempt(a);
+      if (d.pending || !d.total) return;
+      const b = bandOf(d.correct, d.total);
+      if (b !== null && b !== undefined && (best === null || b > best)) best = b;
+    });
+    if (best === null || now === null || now === undefined || now <= best || !box.isConnected) return;
+    box.className = "ea-cele";
+    const bits = add(box, "div", "");
+    bits.className = "ea-cele-bits";
+    for (let n = 0; n < 9; n++) add(bits, "i");
+    add(box, "div", "🎉", "font-size:26px;line-height:1.2");
+    add(box, "b", "Up from " + best.toFixed(1) + " to " + now.toFixed(1) + "!");
+    add(box, "p", "Your best Reading band so far. Keep going.");
+  } catch (e) {
+    // no banner if the results can't be read
+  }
+}
+
 function renderReview(item, attempt, justFinished) {
   const content = $("pageContent");
   content.innerHTML = "";
@@ -1440,6 +1517,9 @@ function renderReview(item, attempt, justFinished) {
       CARD + ";background:#EAF7F0;border-color:#BFE5D0;color:#17603F;font-weight:bold;line-height:1.5");
     return;
   }
+
+  // a small "well done" when this beats the best earlier band
+  if (justFinished) celebrate(add(wrap, "div"), item, data);
 
   scoreBanner(wrap, data.correct, data.total,
     fmtTime(attempt.timeSpentSeconds || 0) + " spent", bandModuleFor(item));

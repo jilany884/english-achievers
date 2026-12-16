@@ -706,3 +706,81 @@ html.ea-dark .ea-goal button{background:#3B47B8;color:#fff}
 @media (prefers-reduced-motion:reduce){.ea-skel::before,.ea-skel::after{animation:none}}
 html.ea-dark .ea-skel::before,html.ea-dark .ea-skel::after{background-color:#1A2040;border-color:#2A3158;
   background-image:linear-gradient(#2A3158,#2A3158),linear-gradient(#2A3158,#2A3158),linear-gradient(#2A3158,#2A3158),linear-gradient(#2A3158,#2A3158)}
+
+/* ===== Well done banner after a test (reading.js, listening.js) ===== */
+.ea-cele {
+  position: relative;
+  overflow: hidden;
+  margin: 12px 0 4px;
+  padding: 18px 14px 14px;
+  text-align: center;
+  background: #FFF6E0;
+  border: 1px solid #F2D58A;
+  border-radius: 14px;
+  color: #10173A;
+  animation: eaCelePop .45s ease-out;
+}
+.ea-cele b { display: block; font-size: 17px; margin-top: 2px; }
+.ea-cele p { margin: 4px 0 0; font-size: 13px; color: #7A5A12; }
+.ea-cele-bits i {
+  position: absolute;
+  top: -10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  animation: eaCeleFall 1.6s ease-in forwards;
+}
+.ea-cele-bits i:nth-child(1) { left: 6%;  background: #F5C46B; animation-delay: .05s; }
+.ea-cele-bits i:nth-child(2) { left: 17%; background: #C8102E; animation-delay: .3s; }
+.ea-cele-bits i:nth-child(3) { left: 29%; background: #7CE0A8; animation-delay: .15s; }
+.ea-cele-bits i:nth-child(4) { left: 41%; background: #9DB4FF; animation-delay: .4s; }
+.ea-cele-bits i:nth-child(5) { left: 53%; background: #F5C46B; animation-delay: .1s; }
+.ea-cele-bits i:nth-child(6) { left: 65%; background: #C8102E; animation-delay: .35s; }
+.ea-cele-bits i:nth-child(7) { left: 76%; background: #7CE0A8; animation-delay: .2s; }
+.ea-cele-bits i:nth-child(8) { left: 87%; background: #9DB4FF; animation-delay: .45s; }
+.ea-cele-bits i:nth-child(9) { left: 95%; background: #F5C46B; animation-delay: .25s; }
+@keyframes eaCelePop { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes eaCeleFall {
+  0%   { transform: translateY(0) rotate(0); opacity: 1; }
+  100% { transform: translateY(70px) rotate(220deg); opacity: .9; }
+}
+html.ea-dark .ea-cele { background: #2E2714 !important; border-color: #6B5620 !important; color: #F3E7C4; }
+html.ea-dark .ea-cele p { color: #E8C77E; }
+@media (prefers-reduced-motion: reduce) {
+  .ea-cele, .ea-cele-bits i { animation: none; }
+  .ea-cele-bits i { top: auto; bottom: 8px; }
+}
+
+/* ===== Welcome tour for new students (profile.js) ===== */
+.ea-tour-shade {
+  position: fixed; inset: 0; z-index: 10040;
+  background: rgba(10, 14, 35, .45);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.ea-tour {
+  width: 100%; max-width: 520px;
+  background: #fff; color: #10173A;
+  border-radius: 22px 22px 0 0;
+  padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .25);
+  text-align: center;
+  animation: eaTourUp .25s ease-out;
+}
+@keyframes eaTourUp { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.ea-tour .skip { display: block; margin-left: auto; background: transparent; border: 0; color: #65718A; font-weight: bold; font-size: 14px; padding: 4px 0; }
+.ea-tour .icons { display: flex; justify-content: center; gap: 8px; margin: 6px 0 12px; }
+.ea-tour .icons span { width: 48px; height: 48px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 24px; background: #ECEEFB; color: #283593; }
+.ea-tour .icons span:nth-child(even) { background: #FDE8EB; color: #C8102E; }
+.ea-tour h3 { margin: 0; font-size: 20px; color: #10173A; }
+.ea-tour p { margin: 6px 4px 14px; font-size: 14px; line-height: 1.55; color: #5D667A; }
+.ea-tour .dots { display: flex; justify-content: center; gap: 5px; margin-bottom: 14px; }
+.ea-tour .dots i { width: 6px; height: 6px; border-radius: 3px; background: #D5D9E6; transition: width .2s; }
+.ea-tour .dots i.on { width: 18px; background: #1A2270; }
+.ea-tour .next { width: 100%; border: 0; border-radius: 12px; padding: 13px; font-weight: bold; font-size: 15px; background: #1A2270; color: #fff; }
+html.ea-dark .ea-tour { background: #1A2040 !important; color: #EEF0FA; }
+html.ea-dark .ea-tour h3 { color: #EEF0FA; }
+html.ea-dark .ea-tour p { color: #C9CEDB; }
+html.ea-dark .ea-tour .icons span { background: #232A50; color: #9DB4FF; }
+html.ea-dark .ea-tour .icons span:nth-child(even) { background: #3A1B2A; color: #FF9AAA; }
+html.ea-dark .ea-tour .next { background: #5B6BE0; }
+@media (prefers-reduced-motion: reduce) { .ea-tour { animation: none; } }
