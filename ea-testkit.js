@@ -5,6 +5,7 @@
 //     marked "Review later"; tap a number to go to that question
 //   - a "Review later" flag on every question
 //   - Reading: highlight words in the passage (yellow)
+//   - a notice when 10 and 5 minutes are left (all timed tests)
 // Flags and highlights stay only on this phone and only for this
 // test; they are removed when the test is handed in. They never
 // change the answers or the score.
@@ -53,6 +54,17 @@
 .ea-qgrid .cells button.now{box-shadow:0 0 0 3px #F5C46B}
 .ea-qgrid .key{font-size:12px;color:#5D667A;margin-top:12px;display:flex;flex-wrap:wrap;gap:12px}
 .ea-qgrid .key i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+.ea-tnote{position:fixed;z-index:10030;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;
+  max-width:520px;margin:0 auto;display:flex;align-items:center;gap:10px;background:#C8102E;color:#fff;
+  border-radius:12px;padding:11px 12px;box-shadow:0 8px 22px rgba(200,16,46,.35);animation:eaTDown .25s ease-out}
+.ea-tnote .ic{font-size:22px;line-height:1}
+.ea-tnote .tx{flex:1;min-width:0}
+.ea-tnote .tx b{display:block;font-size:15px}
+.ea-tnote .tx span{display:block;font-size:13px;color:#FFE1E6;margin-top:1px}
+.ea-tnote button{background:transparent;border:0;color:#fff;font-weight:bold;font-size:14px;
+  text-decoration:underline;padding:8px 4px;cursor:pointer}
+@keyframes eaTDown{from{transform:translateY(-20px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.ea-tnote{animation:none}}
 mark.ea-hl{background:#FFE680;color:#111A30;border-radius:2px;padding:0;cursor:pointer}
 .ea-hlpop{position:fixed;z-index:9500;display:none;background:#10173A;color:#fff;border-radius:10px;
   padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.3);font-size:13px;font-weight:bold}
@@ -381,5 +393,57 @@ html.ea-dark .ea-qgrid .cells button.flag{background:#161C2E;color:#FF9AAA;borde
   }
   let active = null;
 
-  window.eaTestKit = { create, highlighter };
+  // ---------------- Time notice: 10 and 5 minutes left ----------------
+  // check(secondsLeft, detail) is called every second by the test timer.
+  // detail() gives the second line (e.g. "9 questions not answered yet").
+  let tbox = null;
+  let ttimer = null;
+  function hideNotice() {
+    clearTimeout(ttimer);
+    if (tbox) { tbox.remove(); tbox = null; }
+  }
+  function showNotice(title, detail) {
+    css();
+    hideNotice();
+    tbox = document.createElement("div");
+    tbox.className = "ea-tnote";
+    tbox.setAttribute("role", "alert");
+    const ic = document.createElement("span");
+    ic.className = "ic";
+    ic.textContent = "⏱";
+    const tx = document.createElement("div");
+    tx.className = "tx";
+    const b = document.createElement("b");
+    b.textContent = title;
+    tx.appendChild(b);
+    if (detail) {
+      const d = document.createElement("span");
+      d.textContent = detail;
+      tx.appendChild(d);
+    }
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.addEventListener("click", hideNotice);
+    tbox.append(ic, tx, ok);
+    document.body.appendChild(tbox);
+    try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) { /* not allowed */ }
+    ttimer = setTimeout(hideNotice, 6000);
+  }
+  function timeNotice(marks) {
+    const list = (marks || [600, 300]).slice().sort((a, b) => b - a);
+    const shown = new Set();
+    return function check(left, detail) {
+      if (!(left > 0)) { hideNotice(); return; }
+      const due = list.filter(m => left <= m && !shown.has(m));
+      if (!due.length) return;
+      due.forEach(m => shown.add(m));
+      const mins = Math.max(1, Math.ceil(left / 60));
+      let line = "";
+      try { line = typeof detail === "function" ? detail() : (detail || ""); } catch (e) { line = ""; }
+      showNotice(mins + (mins === 1 ? " minute left" : " minutes left"), line);
+    };
+  }
+
+  window.eaTestKit = { create, highlighter, timeNotice };
 })();

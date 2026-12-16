@@ -683,6 +683,7 @@ function runWriting(item, me, paper = false) {
   updateWords();
 
   document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
+  const tnote = window.eaTestKit ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
   timerHandle = setInterval(() => {
     if (!document.body.contains(timerText)) {
       stopTimer();
@@ -700,6 +701,13 @@ function runWriting(item, me, paper = false) {
     } else {
       timerText.textContent = "⏱ " + fmtTime(left);
       timerText.style.color = left < 300 ? "#FFD27A" : "white";
+      if (tnote) tnote(left, () => {
+        if (!answer) return "Finish writing on your paper.";
+        const n = countWords(answer.value);
+        return n < item.minWords
+          ? "You have " + n + " words. Write at least " + item.minWords + "."
+          : "You have " + n + " words. Check your writing.";
+      });
     }
   }, 1000);
 

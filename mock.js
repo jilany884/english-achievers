@@ -1038,11 +1038,15 @@ function runWriting(r, session, me, paper = false) {
   }
 
   document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
+  const tnote = window.eaTestKit ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
   timerHandle = setInterval(() => {
     if (!document.body.contains(clock)) { stopTimer(); return; }
     const left = limit - (Date.now() - startedAt) / 1000;
     clock.textContent = "⏱ " + fmtTime(left);
     clock.style.color = left < 300 ? "#FFD27A" : "white";
+    if (tnote) tnote(left, () => paper
+      ? "Finish writing on your paper."
+      : tasks.map(([id, name]) => name + ": " + countWords(texts[id]) + " words").join(" · "));
     if (left <= 0) finish(true);
   }, 1000);
 

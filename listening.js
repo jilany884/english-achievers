@@ -1593,6 +1593,7 @@ function runTest(item, me, fromStart) {
   }
 
   document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
+  const tnote = window.eaTestKit ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
   timerHandle = setInterval(() => {
     if (!document.body.contains(timerText)) {
       stopTimer();
@@ -1607,6 +1608,10 @@ function runTest(item, me, fromStart) {
     } else {
       timerText.textContent = "⏱ " + fmtTime(left);
       timerText.style.color = left < 300 ? "#FFD27A" : "white";
+      if (tnote) tnote(left, () => {
+        const n = questions.filter((q, i) => answers[i] === undefined || answers[i] === "").length;
+        return n ? n + (n === 1 ? " question" : " questions") + " not answered yet" : "All questions answered. Check your answers.";
+      });
     }
   }, 1000);
 
