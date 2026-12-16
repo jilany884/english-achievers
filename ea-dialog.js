@@ -36,6 +36,12 @@
     ".ea-dlg-alt{background:#fff;color:#1B2070;border-color:#D8DCEB}",
     ".ea-dlg-alt.ea-dlg-red{color:#C8102E;border-color:#F2C2CB}",
     ".ea-dlg-btn:focus-visible{outline:3px solid #8EA0FF;outline-offset:2px}",
+    ".ea-dlg-btn:disabled{opacity:.4;cursor:not-allowed}",
+    ".ea-dlg-label{display:block;margin:0 0 4px;font-size:14px;font-weight:700;color:#111A30}",
+    ".ea-dlg-input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px 12px;border:2px solid #C8102E;",
+    "border-radius:10px;font-size:16px;font-weight:700;letter-spacing:1px;font-family:inherit;color:#111A30;background:#fff}",
+    "html.ea-dark .ea-dlg-label{color:#EEF0FA}",
+    "html.ea-dark .ea-dlg-input{background:#141936;color:#EEF0FA;border-color:#FF7A8E}",
     "html.ea-dark .ea-dlg-sheet{background:#1A2040}",
     "html.ea-dark .ea-dlg-title{color:#EEF0FA}",
     "html.ea-dark .ea-dlg-body{color:#9AA3C7}",
@@ -121,6 +127,17 @@
       return btn;
     }
 
+    // "Type DELETE to confirm": the main button works only once the word is typed
+    var typed = null;
+    if (o.typeWord) {
+      var lab = document.createElement("label"); lab.className = "ea-dlg-label";
+      lab.textContent = "Type " + o.typeWord + " to confirm";
+      typed = document.createElement("input"); typed.className = "ea-dlg-input";
+      typed.type = "text"; typed.autocomplete = "off"; typed.spellcheck = false;
+      typed.setAttribute("autocapitalize", "characters");
+      lab.appendChild(typed); sheet.appendChild(lab);
+    }
+
     var first;
     if (item.kind === "alert") {
       first = button(okText, "ea-dlg-main", true);
@@ -131,6 +148,16 @@
     } else {
       first = button(okText, "ea-dlg-main" + (danger ? " ea-dlg-red" : ""), true);
       button(cancelText, "ea-dlg-alt", false);
+    }
+
+    if (typed) {
+      var okBtn = sheet.querySelector(".ea-dlg-main");
+      var match = function () { return typed.value.trim().toUpperCase() === String(o.typeWord).toUpperCase(); };
+      var sync = function () { okBtn.disabled = !match(); };
+      typed.addEventListener("input", sync);
+      typed.addEventListener("keydown", function (e) { if (e.key === "Enter" && match()) { e.preventDefault(); close(true); } });
+      sync();
+      first = typed;
     }
 
     // a tap on the dark area outside = Cancel
@@ -179,7 +206,7 @@
   var skipOnce = false;
 
   window.eaConfirm = function (message, opts) {
-    if (skipOnce) { skipOnce = false; return Promise.resolve(true); }
+    if (skipOnce && !(opts && opts.typeWord)) { skipOnce = false; return Promise.resolve(true); }
     return open("confirm", message, opts);
   };
   window.eaAlert = function (message, opts) { return open("alert", message, opts); };

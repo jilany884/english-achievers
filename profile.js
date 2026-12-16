@@ -98,6 +98,10 @@ function localToday() {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 function fmt(b) { return b == null ? "–" : Number(b).toFixed(1); }
+function dayKey(t) {
+  const d = new Date(t);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
 
 function bandFrom(correct, total, table) {
   if (!total) return null;
@@ -193,6 +197,7 @@ async function progressOf(uid, course, batchId) {
     if (!out[skill]) return;
     out.counts[skill] = (out.counts[skill] || 0) + 1;
     const t = toMillis(a.submittedAt);
+    if (t) (out.days || (out.days = new Set())).add(dayKey(t));   // days with practice (daily goal)
     if (t >= Date.now() - 7 * 864e5) out.week = (out.week || 0) + 1;
     let band = null;
     if (skill === "listening" || skill === "reading") {
@@ -383,6 +388,8 @@ function drawHome() {
     hero.appendChild(go);
   }
 
+  drawGoal(dash, hero, spoken);
+
   // Latest band on each skill card
   if (!spoken) {
     SKILLS.forEach(([k]) => {
@@ -393,6 +400,60 @@ function drawHome() {
       if (v == null) { if (b) b.remove(); return; }
       if (!b) { b = document.createElement("em"); b.className = "ea-band"; b.style.fontStyle = "normal"; card.appendChild(b); }
       b.textContent = "Band " + fmt(v);
+    });
+  }
+}
+
+// Today's goal on the student home: 1 practice a day, the last 7 days
+// and how many days in a row. Any Listening, Reading, Writing or
+// Speaking practice handed in counts for that day.
+function drawGoal(dash, hero, spoken) {
+  let box = dash.querySelector(".ea-goal");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "ea-goal";
+    hero.insertAdjacentElement("afterend", box);
+  }
+  const days = progress.days || new Set();
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const key = n => dayKey(today.getTime() - n * 864e5);
+  const doneToday = days.has(key(0));
+  let streak = 0;
+  for (let n = doneToday ? 0 : 1; n < 400 && days.has(key(n)); n++) streak++;
+
+  box.innerHTML = "";
+  const top = add(box, "div", "", "");
+  top.className = "ea-goal-top";
+  const left = add(top, "div", "", "");
+  add(left, "small", "TODAY'S GOAL");
+  add(left, "b", doneToday ? "1 practice · done ✓" : "1 practice · 0 of 1 done");
+  const right = add(top, "div", "", "");
+  right.className = "ea-goal-streak";
+  add(right, "b", "🔥 " + streak);
+  add(right, "small", streak === 1 ? "day in a row" : "days in a row");
+
+  const week = add(box, "div", "", "");
+  week.className = "ea-goal-week";
+  for (let n = 6; n >= 0; n--) {
+    const t = today.getTime() - n * 864e5;
+    const did = days.has(dayKey(t));
+    const d = add(week, "div", "", "");
+    const dot = add(d, "span", did ? "✓" : "", "");
+    dot.className = did ? "on" : (n === 0 ? "today" : "");
+    add(d, "small", new Date(t).toLocaleDateString("en-GB", { weekday: "short" }));
+  }
+
+  if (doneToday) {
+    add(box, "p", "Well done! Come back tomorrow to keep your streak.", "");
+  } else {
+    // opens the skill practised least so far
+    const skills = spoken ? ["speaking"] : ["listening", "reading", "writing", "speaking"];
+    const pick = skills.slice().sort((a, b) => (progress.counts[a] || 0) - (progress.counts[b] || 0))[0];
+    const go = add(box, "button", "Start today's practice →", "");
+    go.type = "button";
+    go.addEventListener("click", () => {
+      const card = dash.querySelector('.skill-card[data-page="' + pick + '"]');
+      if (card) card.click();
     });
   }
 }

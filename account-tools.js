@@ -82,9 +82,11 @@ window.eaAccountTools = async (container, user, opts = {}) => {
       const what = who === "student"
         ? "the login, profile, homework answers, practice and mock test results, attendance and notifications"
         : "the login and profile (homework the teacher gave stays)";
-      if (!(await eaConfirm("Delete " + name + " for ever?\n\nThis removes " + what + ". It cannot be undone."))) return;
-      const typed = prompt('To confirm, type DELETE');
-      if (!typed || typed.trim().toUpperCase() !== "DELETE") { msg.style.color = "#5A6482"; msg.textContent = "Not deleted."; return; }
+      // one box: the question, then type DELETE (the red button works only after that)
+      if (!(await eaConfirm("Delete " + name + " for ever?\n\nThis removes " + what + ". It cannot be undone.",
+        { typeWord: "DELETE", ok: "Delete for ever", danger: true }))) {
+        msg.style.color = "#5A6482"; msg.textContent = "Not deleted."; return;
+      }
       del.disabled = true;
       try {
         await setDoc(doc(db, "deleteRequests", user.uid), {
