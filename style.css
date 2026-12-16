@@ -479,8 +479,10 @@ hr {
 }
 
 /* ===== Laptop and tablet layout (wide screens) ===== */
-/* Phones are not touched: every rule below needs a screen 1000px or wider. */
-@media (min-width: 1000px) {
+/* Also used when a phone is turned sideways (landscape), and in the
+   phone browser's desktop mode (about 980px wide).
+   A phone held upright in normal mode is not touched. */
+@media (min-width: 960px), (orientation: landscape) and (min-width: 640px) and (max-height: 560px) {
   body:not(.ea-auth-on) .container,
   body:not(.ea-auth-on) .bottom-nav {
     max-width: 1160px;
@@ -562,6 +564,45 @@ hr {
     grid-column: 2;
     grid-row: 2;
     margin-top: 14px;
+  }
+}
+
+/* Phone turned sideways: the screen is short, so keep the two parts compact */
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 560px) and (max-width: 959px) {
+  .skills-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  #studentDashboard {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    column-gap: 14px;
+  }
+
+  .bottom-nav {
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  /* Reading: the timer bar stays on top, the passage scrolls in its own box */
+  .ea-read-bar {
+    padding: 6px 10px !important;
+    margin: 6px 0 8px !important;
+  }
+
+  .ea-split {
+    gap: 12px;
+  }
+
+  .ea-split-left {
+    top: 84px;
+    max-height: calc(100vh - 150px);
+  }
+
+  /* Listening: the audio and timer column stays in view on the left */
+  .ea-listen-run > .ea-listen-bar {
+    top: 6px !important;
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
   }
 }
 

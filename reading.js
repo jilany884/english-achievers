@@ -962,6 +962,7 @@ function runTest(item, me) {
   const bar = add(wrap, "div", "",
     "position:sticky;top:0;z-index:5;background:#111A30;color:white;" +
     "padding:10px 12px;border-radius:12px;margin:14px 0 10px");
+  bar.className = "ea-read-bar";
 
   const barTop = add(bar, "div", "",
     "display:flex;justify-content:space-between;align-items:center;gap:10px");
@@ -984,7 +985,9 @@ function runTest(item, me) {
   const body = add(wrap, "div");
 
   // Laptop / tablet: passage and questions side by side
-  const wideScreen = window.matchMedia("(min-width: 1000px)");
+  // A phone turned sideways, or in desktop mode, also gets the two parts
+  const wideScreen = window.matchMedia(
+    "(min-width: 960px), (orientation: landscape) and (min-width: 640px) and (max-height: 560px)");
   wideScreen.addEventListener("change", () => { if (body.isConnected) draw(); });
 
   let current = 0;
