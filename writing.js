@@ -355,7 +355,10 @@ async function renderStudentWriting() {
         questionsBox.appendChild(card);
       });
 
-      renderAttemptList(attemptsBox, attempts, { mode: "student" });
+      // Only Writing answers here. Reading and Listening attempts are kept in
+      // the same place, but they have their own lists.
+      renderAttemptList(attemptsBox,
+        attempts.filter(a => !a.skill || a.skill === "writing"), { mode: "student" });
 
     } catch (error) {
       console.error("Student writing error:", error);

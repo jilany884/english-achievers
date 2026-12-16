@@ -135,7 +135,9 @@ function textBits(root) {
     if (el.children.length) return;
     const txt = el.textContent.trim();
     if (!txt) return;
-    if (PAIRS.test(txt)) {
+    // A clock time such as "12:33:39 AM" or "0:09" is not a "Label: value" pair
+    const clockFirst = txt.split("|").some(part => /^[^:]*\d:\d/.test(part));
+    if (PAIRS.test(txt) && !clockFirst) {
       el.dataset.eaSkin = "1";
       el.classList.add("ea-chips");
       el.textContent = "";
