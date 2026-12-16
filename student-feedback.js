@@ -103,8 +103,8 @@ function style() {
   .sf-tt small{display:block;font-size:12px;color:#5A6482;margin-top:3px}
   .sf-band{flex:none;text-align:center;min-width:58px;border-radius:14px;padding:6px 8px;background:#1A2270;color:#fff}
   .sf-band b{display:block;font-size:22px;line-height:1.1}
-  .sf-band small{font-size:10px;color:#C9CEF0;font-weight:700;letter-spacing:.5px}
-  .sf-new{display:inline-block;background:#C8102E;color:#fff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:2px}
+  .sf-band small{font-size:12px;color:#C9CEF0;font-weight:700;letter-spacing:.5px}
+  .sf-new{display:inline-block;background:#C8102E;color:#fff;font-size:12px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:2px}
   .sf-tags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
   .sf-tags span{background:#F1F3F8;border-radius:8px;padding:5px 9px;font-size:12px;color:#3A4560}
   .sf-tags b{color:#10173A}
@@ -286,10 +286,10 @@ function drawPage(body, seen) {
       const r = add(w, "div", null, "sf-wait");
       const [kName, bg, ink] = KIND[x.kind];
       const p = add(r, "span", kName);
-      p.style.cssText = "font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;flex:none;background:" + bg + ";color:" + ink;
+      p.style.cssText = "font-size:12px;font-weight:800;padding:4px 9px;border-radius:999px;flex:none;background:" + bg + ";color:" + ink;
       const t = add(r, "span", x.title);
       t.style.cssText = "flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-      add(r, "small", "sent " + when(x.sent).toLowerCase()).style.cssText = "font-size:11.5px;color:#5A6482;white-space:nowrap";
+      add(r, "small", "sent " + when(x.sent).toLowerCase()).style.cssText = "font-size:12.5px;color:#5A6482;white-space:nowrap";
     });
   }
 

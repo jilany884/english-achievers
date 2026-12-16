@@ -283,7 +283,7 @@ async function renderAdminReports(filter = "open") {
     add(card, "p", r.message || "", "white-space:pre-wrap;line-height:1.6;margin:8px 0");
     add(card, "p", "👤 " + (r.reporterName || "") + " (" + (r.reporterRole || "") + ")  ·  📍 " + (r.page || "") +
       "  ·  🕑 " + (toMillis(r.createdAt) ? new Date(toMillis(r.createdAt)).toLocaleString() : ""), MUTED);
-    add(card, "p", "📱 " + (r.device || ""), "color:#8A93A8;font-size:11px;word-break:break-all");
+    add(card, "p", "📱 " + (r.device || ""), "color:#8A93A8;font-size:12px;word-break:break-all");
     if (r.screenshot) {
       const img = add(card, "img", "", "max-width:100%;max-height:260px;border:1px solid #E1E6EF;border-radius:8px;cursor:zoom-in;display:block;margin:6px 0");
       img.src = r.screenshot;
@@ -301,7 +301,7 @@ async function renderAdminReports(filter = "open") {
     const del = add(btns, "button", "🗑 Delete", DANGER_BTN);
     del.type = "button";
     del.addEventListener("click", async () => {
-      if (!confirm("Delete this report?")) return;
+      if (!(await eaConfirm("Delete this report?"))) return;
       try { await deleteDoc(doc(db, "betaReports", r.id)); renderAdminReports(filter); } catch (e) { alert(e.message); }
     });
   });

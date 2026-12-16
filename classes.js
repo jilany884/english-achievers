@@ -239,7 +239,7 @@ function style() {
   .cl-rt{flex:1;min-width:0}
   .cl-rt b{display:block;font-size:14px}
   .cl-rt small{display:block;font-size:12px;color:#5A6482}
-  .cl-pill{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .cl-pill{font-size:12px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;flex:none}
   .cl-btn{border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;background:#283593;color:#fff}
   .cl-red{background:#C8102E}
   .cl-grey{border:0;border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:#ECEEFB;color:#283593}
@@ -459,7 +459,7 @@ export async function openClass(batchId, date, back) {
     go.style.cssText += ";width:100%;margin-bottom:6px";
     go.addEventListener("click", () => joinClass(b, c));
     const l = add(wrap, "p", classLink(b), "cl-sub");
-    l.style.cssText = "word-break:break-all;font-size:11.5px";
+    l.style.cssText = "word-break:break-all;font-size:12.5px";
   }
 
   if (canManage(batchId)) {
@@ -492,7 +492,7 @@ export async function openClass(batchId, date, back) {
       const cancel = add(row, "button", c.extra ? "Delete extra class" : "Cancel class", "cl-btn cl-red");
       cancel.type = "button";
       cancel.addEventListener("click", async () => {
-        if (!confirm(c.extra ? "Delete this extra class?" : "Cancel this class? It will not be counted, and the course ends one class later.")) return;
+        if (!(await eaConfirm(c.extra ? "Delete this extra class?" : "Cancel this class? It will not be counted, and the course ends one class later."))) return;
         if (c.extra) {
           try { await deleteDoc(doc(db, "classChanges", c.id)); toast("Extra class deleted"); if (back) back(); }
           catch (e) { msg.style.color = "#C8102E"; msg.textContent = "Could not delete: " + e.message; }
@@ -937,7 +937,7 @@ function routineForm(box, b, batches, teacherOf) {
   sv.addEventListener("click", async () => {
     m.style.color = "#C8102E";
     if (!days.length) { m.textContent = "Choose the class days."; return; }
-    if (days.length !== 3 && !confirm("You chose " + days.length + " days, not 3. Save anyway?")) return;
+    if (days.length !== 3 && !(await eaConfirm("You chose " + days.length + " days, not 3. Save anyway?"))) return;
     if (!start.value || !sd.value) { m.textContent = "Choose the start time and first date."; return; }
     const tot = Number(total.value);
     if (!tot || tot < 1 || tot > 200) { m.textContent = "Total classes must be between 1 and 200."; return; }
@@ -948,7 +948,7 @@ function routineForm(box, b, batches, teacherOf) {
     const mine = teacherOf(b.id);
     const clash = batches.filter(o => o.id !== b.id && o.routine && o.routine.days.some(d => routine.days.includes(d)) && overlap(routine, o.routine) &&
       teacherOf(o.id).some(t => mine.includes(t)));
-    if (clash.length && !confirm("Same teacher, same time:\n" + clash.map(o => "• " + o.name + " – " + routineText(o.routine)).join("\n") + "\n\nSave anyway?")) return;
+    if (clash.length && !(await eaConfirm("Same teacher, same time:\n" + clash.map(o => "• " + o.name + " – " + routineText(o.routine)).join("\n") + "\n\nSave anyway?"))) return;
     sv.disabled = true;
     try {
       await updateDoc(doc(db, "batches", b.id), { routine });

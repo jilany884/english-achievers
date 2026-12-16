@@ -64,7 +64,7 @@ window.eaAccountTools = async (container, user, opts = {}) => {
       BTN + (blocked ? "border:0;background:#17724B;color:#fff" : "border:1.5px solid #E8A0A0;background:#fff;color:#A30D25"));
     bl.type = "button";
     bl.addEventListener("click", async () => {
-      if (!blocked && !confirm("Block " + name + "? They will not be able to use the app until you unblock them.")) return;
+      if (!blocked && !(await eaConfirm("Block " + name + "? They will not be able to use the app until you unblock them."))) return;
       bl.disabled = true;
       try {
         await updateDoc(doc(db, "users", user.uid), { status: blocked ? "active" : "blocked", statusChangedAt: serverTimestamp() });
@@ -82,7 +82,7 @@ window.eaAccountTools = async (container, user, opts = {}) => {
       const what = who === "student"
         ? "the login, profile, homework answers, practice and mock test results, attendance and notifications"
         : "the login and profile (homework the teacher gave stays)";
-      if (!confirm("Delete " + name + " for ever?\n\nThis removes " + what + ". It cannot be undone.")) return;
+      if (!(await eaConfirm("Delete " + name + " for ever?\n\nThis removes " + what + ". It cannot be undone."))) return;
       const typed = prompt('To confirm, type DELETE');
       if (!typed || typed.trim().toUpperCase() !== "DELETE") { msg.style.color = "#5A6482"; msg.textContent = "Not deleted."; return; }
       del.disabled = true;

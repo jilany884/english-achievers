@@ -136,7 +136,7 @@ footer{padding-bottom:104px!important}
 .ux-strip > div{padding:11px 4px 10px;text-align:center;border-left:1px solid rgba(255,255,255,.14);min-width:0}
 .ux-strip > div:first-child{border-left:0}
 .ux-strip b{display:block;font-size:20px;line-height:1.15;color:#fff;white-space:nowrap}
-.ux-strip small{display:block;margin-top:3px;font-size:10px;font-weight:bold;color:#C9CEF0;letter-spacing:.3px}
+.ux-strip small{display:block;margin-top:3px;font-size:11px;font-weight:bold;color:#C9CEF0;letter-spacing:.3px}
 .ux-hero-btn{position:relative;z-index:2;margin-top:12px;display:inline-flex;align-items:center;gap:4px;border:0;
   border-radius:20px;padding:8px 12px 8px 14px;background:#fff;color:#1A2270;font-weight:bold;font-size:12px}
 #studentDashboard .hero-card > p{display:none}
@@ -147,7 +147,7 @@ footer{padding-bottom:104px!important}
 /* Round quick actions */
 .ux-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 20px}
 .ux-q{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:7px;padding:2px;
-  font-size:11.5px;font-weight:bold;color:#10173A;-webkit-tap-highlight-color:transparent}
+  font-size:12.5px;font-weight:bold;color:#10173A;-webkit-tap-highlight-color:transparent}
 .ux-q i{position:relative;width:58px;height:58px;border-radius:50%;background:#fff;color:#283593;display:grid;place-items:center;
   line-height:0;box-shadow:0 6px 16px rgba(26,34,112,.10);border:1px solid #EEF0F8}
 .ux-q:nth-child(even) i{color:#C8102E}
@@ -500,7 +500,7 @@ export const PALETTE = {
       .ea-head-logo img{height:42px;width:auto;display:block}
       .topbar .brand h2{font-size:0!important;line-height:0;margin:0}
       .topbar .brand small{display:none!important}
-      #eaBetaBadge{margin-left:0!important;background:#C8102E!important;color:#fff!important;font-size:11px!important;line-height:1.6}
+      #eaBetaBadge{margin-left:0!important;background:#C8102E!important;color:#fff!important;font-size:12px!important;line-height:1.6}
       @media (max-width:380px){.ea-head-logo{height:46px;padding:4px 8px}.ea-head-logo img{height:37px}}
       `;
       document.head.appendChild(s);

@@ -533,7 +533,7 @@ async function renderStudentReading() {
       "padding:10px 6px;border-radius:12px;background:#FFFFFF12;text-align:center;" +
       "border:1px solid #FFFFFF1A");
     const value = add(box, "div", "–", "font-size:20px;font-weight:bold;color:white");
-    add(box, "div", labelText, "font-size:11px;color:#AEB8D0;margin-top:2px");
+    add(box, "div", labelText, "font-size:12px;color:#AEB8D0;margin-top:2px");
     return value;
   }
 
@@ -693,7 +693,7 @@ function emptyState(parent, icon, title, text) {
 function bandPill(parent, best, dark) {
   if (!best) {
     return add(parent, "span", "NEW",
-      "flex:none;align-self:flex-start;padding:5px 10px;border-radius:20px;font-size:11px;font-weight:bold;" +
+      "flex:none;align-self:flex-start;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:bold;" +
       "letter-spacing:1px;" + (dark ? "background:#C9A45C;color:#111A30" : "background:#E6EEFF;color:#1746A2"));
   }
   const [bg, fg] = bandColour(best.band);
@@ -951,8 +951,8 @@ function runTest(item, me) {
 
   const back = add(wrap, "button", hooks ? "← Back to Mock Test" : "← Back to Reading", GREY_BTN);
   back.type = "button";
-  back.addEventListener("click", () => {
-    if (!confirm("Leave the test? The timer keeps running.")) return;
+  back.addEventListener("click", async () => {
+    if (!(await eaConfirm("Leave the test? The timer keeps running."))) return;
     stopTimer();
     if (hooks) hooks.onBack();
     else renderStudentReading();
@@ -1280,14 +1280,16 @@ function runTest(item, me) {
 
   async function submitTest(timeUp) {
     if (submitting) return;
+    if (timeUp && window.eaDialogClose) window.eaDialogClose();   // time is up: close an open "Submit anyway?" box
 
     const unanswered = questions.filter((q, i) =>
       answers[i] === undefined || answers[i] === "").length;
 
-    if (!timeUp && unanswered && !confirm(unanswered +
-        " question(s) are not answered. Submit anyway?")) {
+    if (!timeUp && unanswered && !(await eaConfirm(unanswered +
+        " question(s) are not answered. Submit anyway?"))) {
       return;
     }
+    if (submitting) return;                                         // submitted while the box was open
 
     if (hooks) {
       // Mock Test: give the answers back to mock.js
@@ -1520,7 +1522,7 @@ function resultCard(attempt, item, mode) {
     add(name, "strong", attempt.studentName || "Student", "font-size:15px");
     add(name, "div", attempt.studentEmail || "", MUTED + ";overflow:hidden;text-overflow:ellipsis");
     add(who, "span", attempt.batchName || attempt.batchId || "",
-      "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:11px;" +
+      "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:12px;" +
       "font-weight:bold;background:#EEF1F7;color:#45506A");
   }
 
@@ -1559,7 +1561,7 @@ function resultCard(attempt, item, mode) {
       const p = s.total ? s.correct / s.total * 100 : 0;
       const box = add(parts, "div", "");
       const label = add(box, "div", "",
-        "display:flex;justify-content:space-between;font-size:11px;color:#65718A;margin-bottom:4px");
+        "display:flex;justify-content:space-between;font-size:12px;color:#65718A;margin-bottom:4px");
       add(label, "span", "Passage " + (k + 1));
       add(label, "strong", s.correct + "/" + s.total, "color:#17233B");
       const bar = add(box, "div", "", "height:6px;border-radius:6px;background:#EEF1F7;overflow:hidden");
@@ -1845,8 +1847,8 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 
       const del = add(tools, "button", "🗑", small + ";background:#FDECEC;color:#C0392B");
       del.type = "button";
-      del.addEventListener("click", () => {
-        if (q.text && !confirm("Remove question " + (first + i) + "?")) return;
+      del.addEventListener("click", async () => {
+        if (q.text && !(await eaConfirm("Remove question " + (first + i) + "?"))) return;
         questions.splice(i, 1);
         draw();
       });
@@ -2276,8 +2278,8 @@ function testForm(parent, batches, item, onSave) {
     if (k > 0) {
       const remove = add(head, "button", "Remove", DANGER_BTN + ";padding:7px 10px;font-size:12px");
       remove.type = "button";
-      remove.addEventListener("click", () => {
-        if (!confirm("Remove Passage " + (k + 1) + " and its questions?")) return;
+      remove.addEventListener("click", async () => {
+        if (!(await eaConfirm("Remove Passage " + (k + 1) + " and its questions?"))) return;
         const index = sections.indexOf(entry);
         sections.splice(index, 1);
         rebuild();
@@ -2567,7 +2569,7 @@ async function renderAdminTests(box) {
           "cannot be deleted. Edit it and choose \"Hidden (draft)\" instead.");
         return;
       }
-      if (!confirm("Delete \"" + item.title + "\" permanently?")) return;
+      if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
 
       delBtn.disabled = true;
       try {

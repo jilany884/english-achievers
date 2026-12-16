@@ -323,6 +323,36 @@ async function renderStudentWriting() {
           "No writing questions available yet. Please check back later.";
       }
 
+      // Filter chips: All / Task 1 / Task 2 (only when both kinds are here)
+      const kindOf = item => String(item.task || "").startsWith("task1") ? "t1"
+        : item.task === "task2" ? "t2" : "other";
+      const cards = [];
+      const n1 = items.filter(i => kindOf(i) === "t1").length;
+      const n2 = items.filter(i => kindOf(i) === "t2").length;
+      if (n1 && n2) {
+        const chips = add(questionsBox, "div", "", "");
+        chips.className = "ea-wchips";
+        const btns = [];
+        const pick = key => {
+          btns.forEach(([k, b]) => {
+            b.classList.toggle("on", k === key);
+            b.setAttribute("aria-pressed", String(k === key));
+          });
+          cards.forEach(([it, c]) => {
+            c.style.display = key === "all" || kindOf(it) === key ? "" : "none";
+          });
+        };
+        [["all", "All · " + items.length], ["t1", "Task 1 · " + n1], ["t2", "Task 2 · " + n2]]
+          .forEach(([k, label]) => {
+            const b = add(chips, "button", label, "");
+            b.type = "button";
+            b.className = "ea-wchip" + (k === "all" ? " on" : "");
+            b.setAttribute("aria-pressed", String(k === "all"));
+            b.addEventListener("click", () => pick(k));
+            btns.push([k, b]);
+          });
+      }
+
       items.forEach(item => {
         const done = attempts.filter(a => a.practiceId === item.id);
 
@@ -339,9 +369,18 @@ async function renderStudentWriting() {
           "⏱ " + item.minutes + " minutes   ✍️ At least " +
           item.minWords + " words", MUTED);
 
-        add(card, "div", item.prompt || "",
-          "white-space:pre-wrap;line-height:1.6;margin:10px 0;" +
-          "max-height:90px;overflow:hidden;color:#45506A");
+        // the question shows in two lines; "See more" opens the rest
+        const prompt = add(card, "div", item.prompt || "",
+          "white-space:pre-wrap;line-height:1.6;margin:10px 0 4px;color:#45506A");
+        prompt.className = "ea-wprompt";
+        const more = add(card, "button", "See more ▾", "");
+        more.type = "button";
+        more.className = "ea-wmore";
+        more.hidden = true;
+        more.addEventListener("click", () => {
+          const open = prompt.classList.toggle("open");
+          more.textContent = open ? "See less ▴" : "See more ▾";
+        });
 
         const start = add(card, "button",
           done.length ? "✓ Done – see your result" : "Start writing", BTN);
@@ -353,6 +392,10 @@ async function renderStudentWriting() {
         });
 
         questionsBox.appendChild(card);
+        cards.push([item, card]);
+        requestAnimationFrame(() => {               // "See more" only when the text is longer than two lines
+          more.hidden = prompt.scrollHeight <= prompt.clientHeight + 2;
+        });
       });
 
       // Only Writing answers here. Reading and Listening attempts are kept in
@@ -565,8 +608,8 @@ function runWriting(item, me, paper = false) {
 
   const back = add(wrap, "button", "← Back to questions", GREY_BTN);
   back.type = "button";
-  back.addEventListener("click", () => {
-    if (!confirm(paper ? "Leave? The timer keeps running." : "Leave? The timer keeps running and your text stays saved on this phone.")) return;
+  back.addEventListener("click", async () => {
+    if (!(await eaConfirm(paper ? "Leave? The timer keeps running." : "Leave? The timer keeps running and your text stays saved on this phone."))) return;
     stopTimer();
     renderStudentWriting();
   });
@@ -664,7 +707,9 @@ function runWriting(item, me, paper = false) {
 
   async function doSubmit(timeUp) {
     if (submitting) return;
-    if (paper && !timeUp && !confirm("Have you given your paper to the teacher?")) return;
+    if (timeUp && window.eaDialogClose) window.eaDialogClose();   // time is up: close an open "Submit anyway?" box
+    if (paper && !timeUp && !(await eaConfirm("Have you given your paper to the teacher?"))) return;
+    if (submitting) return;                                         // submitted while the box was open
     const text = paper ? PAPER_TEXT : answer.value.trim();
     const words = paper ? 0 : countWords(text);
 
@@ -682,11 +727,12 @@ function runWriting(item, me, paper = false) {
     }
 
     if (!paper && !timeUp && words < item.minWords) {
-      const ok = confirm(
+      const ok = (await eaConfirm(
         "Your answer has " + words + " words. IELTS requires at least " +
         item.minWords + ". Submit anyway?"
-      );
+      ));
       if (!ok) return;
+      if (submitting) return;                                         // submitted while the box was open
     }
 
     if (!me.batchId) {
@@ -1410,7 +1456,7 @@ async function renderAdminQuestions(box) {
       const batchIds = getAudience();
 
       if (!batchIds.length && !getAudience.isMock() &&
-          !confirm("No batches selected. Save as hidden draft?")) {
+          !(await eaConfirm("No batches selected. Save as hidden draft?"))) {
         return;
       }
 
@@ -1613,7 +1659,7 @@ async function renderAdminQuestions(box) {
         return;
       }
 
-      if (!confirm("Delete \"" + item.title + "\" permanently?")) return;
+      if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
 
       delBtn.disabled = true;
 

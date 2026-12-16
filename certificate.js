@@ -414,7 +414,7 @@ async function openAdmin() {
       const all = add(h, "button", "Publish all ready (" + ready.length + ")", "cp-btn red");
       all.type = "button";
       all.addEventListener("click", async () => {
-        if (!confirm("Publish " + ready.length + " certificate(s)? Students will see them and get a notification.")) return;
+        if (!(await eaConfirm("Publish " + ready.length + " certificate(s)? Students will see them and get a notification."))) return;
         all.disabled = true;
         for (const r of ready) await publish(r, true).catch(() => {});
         openAdmin();

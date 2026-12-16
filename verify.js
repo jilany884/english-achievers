@@ -261,7 +261,7 @@ async function showVerify(user) {
   const other = add(card, "button", "Wrong email? Cancel and register again", BTN + "background:none;color:#5A6482;text-decoration:underline;font-weight:600;font-size:13px");
   other.type = "button";
   other.addEventListener("click", async () => {
-    if (!confirm("Cancel this registration? You can register again with the right email.")) return;
+    if (!(await eaConfirm("Cancel this registration? You can register again with the right email."))) return;
     try { await deleteDoc(doc(db, "pendingSignups", user.uid)); } catch (e) { /* ignore */ }
     try { await user.delete(); } catch (e) { /* needs a fresh login – just log out */ }
     const l = $("logoutBtn");
@@ -483,7 +483,7 @@ onAuthStateChanged(auth, async user => {
     b.type = "button";
     b.innerHTML = G_ICON;
     add(b, "span", "Continue with Google");
-    add(wrap, "p", "Have a Gmail / Google account? One tap – no password, no email check. Other emails: use the form above.", "margin:6px 0 0;font-size:11.5px;color:#5A6482;text-align:center");
+    add(wrap, "p", "Have a Gmail / Google account? One tap – no password, no email check. Other emails: use the form above.", "margin:6px 0 0;font-size:12.5px;color:#5A6482;text-align:center");
     msgEl.before(wrap);
 
     b.addEventListener("click", async () => {
@@ -600,7 +600,7 @@ onAuthStateChanged(auth, async user => {
     .ea-safe{display:flex;align-items:center;gap:12px;margin:16px 0 0;padding:12px 14px;border-radius:14px;background:#EEF0FA}
     .ea-safe b{display:block;font-size:14px;color:#141C5E}
     .ea-safe small{display:block;font-size:12.5px;color:#3A4560}
-    #authSection .secure-text{font-size:11.5px;color:#5A6482;margin:12px 0 0;text-align:center}
+    #authSection .secure-text{font-size:12.5px;color:#5A6482;margin:12px 0 0;text-align:center}
     .ea-auth-foot{text-align:center;color:#FFD5DB;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
     `;
     document.head.appendChild(s);

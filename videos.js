@@ -132,11 +132,11 @@ function style() {
   .vl-th .vl-play{position:absolute;inset:0;display:grid;place-items:center}
   .vl-th .vl-play i{width:48px;height:48px;border-radius:50%;background:rgba(200,16,46,.92);display:grid;place-items:center}
   .vl-th .vl-play i::after{content:"";border-left:16px solid #fff;border-top:10px solid transparent;border-bottom:10px solid transparent;margin-left:4px}
-  .vl-th .vl-done{position:absolute;top:8px;right:8px;background:#17724B;color:#fff;font-size:11px;font-weight:800;padding:3px 8px;border-radius:8px}
-  .vl-th .vl-new{position:absolute;top:8px;left:8px;background:#C8102E;color:#fff;font-size:10px;font-weight:800;padding:3px 7px;border-radius:6px}
+  .vl-th .vl-done{position:absolute;top:8px;right:8px;background:#17724B;color:#fff;font-size:12px;font-weight:800;padding:3px 8px;border-radius:8px}
+  .vl-th .vl-new{position:absolute;top:8px;left:8px;background:#C8102E;color:#fff;font-size:12px;font-weight:800;padding:3px 7px;border-radius:6px}
   .vl-cb{padding:10px 12px 12px}
   .vl-cb b{display:block;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .vl-pill{display:inline-block;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;margin-top:6px}
+  .vl-pill{display:inline-block;font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;margin-top:6px}
   .vl-player{position:relative;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;margin:0 0 12px}
   .vl-player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   .vl-btn{border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;background:#283593;color:#fff}
@@ -151,7 +151,7 @@ function style() {
   .vl-row img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:#10173A}
   .vl-rt{flex:1;min-width:0}
   .vl-rt b{display:block;font-size:13.5px;line-height:1.3}
-  .vl-rt small{display:block;font-size:11.5px;color:#5A6482;margin-top:2px}
+  .vl-rt small{display:block;font-size:12.5px;color:#5A6482;margin-top:2px}
   .vl-msg{font-size:13px;margin:6px 0 0}
   .vl-empty{text-align:center;color:#5A6482;font-size:14px;padding:24px 8px}
   `;
@@ -485,7 +485,7 @@ async function openManage() {
         } catch (err) { em.style.color = "#C8102E"; em.textContent = "Could not save: " + err.message; }
       });
       del.addEventListener("click", async () => {
-        if (!confirm("Delete “" + (v.title || "this video") + "” from the app? (It stays on YouTube.)")) return;
+        if (!(await eaConfirm("Delete “" + (v.title || "this video") + "” from the app? (It stays on YouTube.)"))) return;
         try { await deleteDoc(doc(db, "videoLessons", v.id)); toast("Video removed"); openManage(); }
         catch (err) { em.style.color = "#C8102E"; em.textContent = "Could not delete: " + err.message; }
       });
@@ -511,8 +511,8 @@ function catEditor(box) {
       const up = add(r, "button", "↑", "vl-grey"); up.type = "button"; up.disabled = i === 0;
       up.addEventListener("click", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; draw(); });
       const rm = add(r, "button", "✕", "vl-grey vl-red"); rm.type = "button";
-      rm.addEventListener("click", () => {
-        if (!confirm("Remove “" + c.name + "”? Its videos will show under “Video” until you move them.")) return;
+      rm.addEventListener("click", async () => {
+        if (!(await eaConfirm("Remove “" + c.name + "”? Its videos will show under “Video” until you move them."))) return;
         items.splice(i, 1); draw();
       });
     });

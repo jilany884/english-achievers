@@ -408,9 +408,9 @@ async function renderAdminAssignments() {
     toggleBtn.addEventListener("click", async () => {
       const newStatus = item.status === "active" ? "completed" : "active";
 
-      const ok = confirm(newStatus === "completed"
+      const ok = (await eaConfirm(newStatus === "completed"
         ? "Close this assignment? Students will no longer see it or be able to submit."
-        : "Reopen this assignment for students?");
+        : "Reopen this assignment for students?"));
 
       if (!ok) return;
 
@@ -440,10 +440,10 @@ async function renderAdminAssignments() {
         return;
       }
 
-      const ok = confirm(
+      const ok = (await eaConfirm(
         "Delete \"" + (item.title || "this assignment") +
         "\" permanently? This cannot be undone."
-      );
+      ));
       if (!ok) return;
 
       deleteBtn.disabled = true;

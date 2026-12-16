@@ -756,7 +756,7 @@ async function renderNoticePage() {
       const del = add(row, "button", "🗑 Delete", DANGER_BTN + ";padding:8px 12px");
       del.type = "button";
       del.addEventListener("click", async () => {
-        if (!confirm("Delete this notice permanently?")) return;
+        if (!(await eaConfirm("Delete this notice permanently?"))) return;
         del.disabled = true;
         try {
           for (let k = 0; k < ((n.attachment && n.attachment.chunks) || 0); k++) {

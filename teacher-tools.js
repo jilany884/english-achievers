@@ -614,11 +614,11 @@ function buildManageCard(item, submissionCount, reload) {
   toggleBtn.addEventListener("click", async () => {
     const newStatus = item.status === "active" ? "completed" : "active";
 
-    const ok = confirm(
+    const ok = (await eaConfirm(
       newStatus === "completed"
         ? "Close this assignment? Students will no longer see it or be able to submit."
         : "Reopen this assignment for students?"
-    );
+    ));
 
     if (!ok) return;
 
@@ -671,10 +671,10 @@ function buildManageCard(item, submissionCount, reload) {
         return;
       }
 
-      const ok = confirm(
+      const ok = (await eaConfirm(
         "Delete \"" + (item.title || "this assignment") +
         "\" permanently? This cannot be undone."
-      );
+      ));
 
       if (!ok) {
         resetDelete();

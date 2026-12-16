@@ -1033,7 +1033,7 @@ function attemptCard(attempt, item, mode) {
     add(name, "strong", attempt.studentName || "Student", "font-size:15px");
     add(name, "div", attempt.studentEmail || "", MUTED);
     add(who, "span", attempt.batchName || "",
-      "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:11px;" +
+      "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:12px;" +
       "font-weight:bold;background:#EEF1F7;color:#45506A");
   }
 
@@ -1056,7 +1056,7 @@ function attemptCard(attempt, item, mode) {
     const grid = add(card, "div", "", "display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px");
     CRITERIA.forEach(([key, name]) => {
       const box = add(grid, "div", "", "padding:7px 4px;border-radius:10px;background:#F5F7FB;text-align:center");
-      add(box, "div", key, "font-size:10px;font-weight:bold;color:#65718A");
+      add(box, "div", key, "font-size:12px;font-weight:bold;color:#65718A");
       add(box, "div", scores[key] !== undefined ? String(scores[key]) : "–", "font-size:16px;font-weight:bold");
       box.title = name;
     });
@@ -1667,7 +1667,7 @@ async function renderAdminTests(box) {
           "Edit it and choose \"Hidden (draft)\" instead.");
         return;
       }
-      if (!confirm("Delete \"" + item.title + "\" permanently?")) return;
+      if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
       delBtn.disabled = true;
       try {
         await withTimeout(deleteDoc(doc(db, "practiceItems", item.id)));

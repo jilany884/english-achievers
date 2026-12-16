@@ -209,7 +209,7 @@ function bandGrid(parent, r) {
     const box = add(grid, "div", "",
       "padding:8px 2px;border-radius:12px;text-align:center;background:" + (i === 4 ? "#111A30" : bg));
     add(box, "div", icon + " " + name,
-      "font-size:10px;font-weight:bold;color:" + (i === 4 ? "#E8C77E" : fg));
+      "font-size:11px;font-weight:bold;color:" + (i === 4 ? "#E8C77E" : fg));
     add(box, "div", typeof band === "number" ? String(band) : "⏳",
       "font-size:" + (i === 4 ? "20px" : "17px") + ";font-weight:bold;margin-top:2px;color:" +
       (i === 4 ? "white" : fg));
@@ -360,7 +360,7 @@ function registerCard(session, me, course) {
       if (!slot) return;
       const missing = picker.check();
       if (missing) { message.style.color = "#C0392B"; message.textContent = missing; return; }
-      if (!confirm("Register for " + (session.title || "this mock") + "?\nSpeaking time: " + slot.time)) return;
+      if (!(await eaConfirm("Register for " + (session.title || "this mock") + "?\nSpeaking time: " + slot.time))) return;
       btn.disabled = true;
       btn.textContent = "Booking...";
       message.textContent = "";
@@ -488,7 +488,7 @@ function myCard(r, session, me, course, mine = []) {
           "margin-top:10px;padding:9px 12px;border-radius:8px;border:1px solid #FFFFFF33;background:transparent;color:#C8D0E4;font-size:12px");
         cancel.type = "button";
         cancel.addEventListener("click", async () => {
-          if (!confirm("Cancel your registration and free your Speaking time?")) return;
+          if (!(await eaConfirm("Cancel your registration and free your Speaking time?"))) return;
           try {
             // give the mock test back to the student's counter in the same write
             try {
@@ -552,9 +552,9 @@ function myCard(r, session, me, course, mine = []) {
         "background:transparent;color:#E8C77E;border:1px dashed #E8C77E88");
       sw.type = "button";
       sw.addEventListener("click", async () => {
-        if (!confirm(to === "video"
+        if (!(await eaConfirm(to === "video"
           ? "Take your Speaking test by video call instead of coming to the room?\nYour time stays " + (r.slotTime || "") + "."
-          : "Come to the test room for a face-to-face Speaking test?\nYour time stays " + (r.slotTime || "") + ".")) return;
+          : "Come to the test room for a face-to-face Speaking test?\nYour time stays " + (r.slotTime || "") + "."))) return;
         sw.disabled = true;
         try {
           await updateDoc(doc(db, "mockResults", r.id), { speakingMode: to, speakingModeAt: serverTimestamp() });
@@ -592,7 +592,7 @@ function myCard(r, session, me, course, mine = []) {
         "background:transparent;color:#C8D0E4;border:1px dashed #FFFFFF44");
       sw.type = "button";
       sw.addEventListener("click", async () => {
-        if (!confirm("Come to the test room for a face-to-face Speaking test?")) return;
+        if (!(await eaConfirm("Come to the test room for a face-to-face Speaking test?"))) return;
         sw.disabled = true;
         try {
           await updateDoc(doc(db, "mockResults", r.id), { speakingMode: "room", speakingModeAt: serverTimestamp() });
@@ -642,7 +642,7 @@ function resultDetails(res, r, me, mine) {
   if (typeof overall === "number") {
     const top = add(box, "div", "", "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px");
     add(top, "b", "Overall " + overall.toFixed(1), "font-size:15px;color:#fff");
-    add(top, "span", "CEFR " + cefrOf(overall), "padding:2px 9px;border-radius:10px;background:#C8102E;color:#fff;font-size:11px;font-weight:bold");
+    add(top, "span", "CEFR " + cefrOf(overall), "padding:2px 9px;border-radius:10px;background:#C8102E;color:#fff;font-size:12px;font-weight:bold");
     // change since the previous finished mock
     const t = x => at(x.examDate, x.startTime);
     const prev = (mine || []).filter(x => x.id !== r.id && t(x) < t(r))
@@ -989,13 +989,15 @@ function runWriting(r, session, me, paper = false) {
 
   async function finish(timeUp) {
     if (submitting) return;
+    if (timeUp && window.eaDialogClose) window.eaDialogClose();   // time is up: close an open "Submit anyway?" box
     if (!timeUp && paper) {
-      if (!confirm("Have you given your Writing paper (Task 1 and Task 2) to the teacher?")) return;
+      if (!(await eaConfirm("Have you given your Writing paper (Task 1 and Task 2) to the teacher?"))) return;
     } else if (!timeUp) {
       const short = tasks.filter(([id, , , min]) => countWords(texts[id]) < min).map(t => t[1]);
-      if (!confirm((short.length ? short.join(" & ") + " is below the minimum words. " : "") +
-        "Submit your Writing now? You cannot change it later.")) return;
+      if (!(await eaConfirm((short.length ? short.join(" & ") + " is below the minimum words. " : "") +
+        "Submit your Writing now? You cannot change it later."))) return;
     }
+    if (submitting) return;                                         // submitted while the box was open
     submitting = true;
     stopTimer();
     const msg = transition(timeUp ? "⏱ Time's up – Writing submitted" : "✓ Writing submitted",
@@ -1245,7 +1247,7 @@ function resultCard(r, session, options = {}) {
   const stageText = { registered: "Registered", listening: "In Listening", reading: "Reading next",
     readingStarted: "In Reading", writing: "Writing next", writingStarted: "In Writing", done: "Finished L/R/W" };
   add(head, "span", stageText[r.stage] || r.stage || "",
-    "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:11px;font-weight:bold;background:#EEF1F7;color:#45506A");
+    "flex:none;align-self:flex-start;padding:4px 9px;border-radius:20px;font-size:12px;font-weight:bold;background:#EEF1F7;color:#45506A");
   add(card, "p", (r.sessionTitle || "") + " · " + (speakingModeOf(r, session) === "room" ? "👤 Face-to-face " : "🎥 Video ") + (r.slotTime || "") +
     (r.speakingExaminerName ? " · " + r.speakingExaminerName : ""), MUTED + ";margin:6px 0 0");
   bandGrid(card, r);
@@ -1672,7 +1674,7 @@ async function adminSessions(box) {
       const del = add(b, "button", "🗑 Delete", DANGER_BTN);
       del.type = "button";
       del.addEventListener("click", async () => {
-        if (!confirm("Delete this mock day?")) return;
+        if (!(await eaConfirm("Delete this mock day?"))) return;
         try { await deleteDoc(doc(db, "mockSessions", s.id)); await dropMock(s.id); renderAdminMock("sessions"); } catch (error) { alert(error.message); }
       });
     }
@@ -1708,7 +1710,7 @@ async function adminResults(box) {
     [["L", r => r.listening?.band], ["R", r => r.reading?.band], ["W", r => r.writingBand], ["S", r => r.speakingBand],
      ["All", r => r.overall ?? overallOf(r)]].forEach(([n, k]) => {
       const b = add(grid, "div", "", "padding:8px 2px;border-radius:10px;background:#111A30;color:white;text-align:center");
-      add(b, "div", "Avg " + n, "font-size:10px;color:#E8C77E;font-weight:bold");
+      add(b, "div", "Avg " + n, "font-size:12px;color:#E8C77E;font-weight:bold");
       add(b, "div", String(avg(k)), "font-size:17px;font-weight:bold");
     });
     add(summary, "p", shown.length + " student(s) · " + done.length + " with overall band · " +

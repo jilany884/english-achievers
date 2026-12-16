@@ -130,7 +130,7 @@ function style() {
   .ta-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
   .ta-sum button{border:1px solid #E5E8F2;background:#fff;border-radius:14px;padding:10px 4px;text-align:center;color:#10173A}
   .ta-sum b{display:block;font-size:22px}
-  .ta-sum small{display:block;font-size:11px;color:#5A6482;font-weight:600}
+  .ta-sum small{display:block;font-size:12px;color:#5A6482;font-weight:600}
   .ta-sum button.on{background:#141C5E;border-color:#141C5E;color:#fff}
   .ta-sum button.on small{color:#C9CEF0}
   .ta-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
@@ -145,7 +145,7 @@ function style() {
   .ta-tt{flex:1;min-width:0}
   .ta-tt b{display:block;font-size:15px;line-height:1.3}
   .ta-tt small{display:block;font-size:12px;color:#5A6482;margin-top:2px}
-  .ta-pill{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;display:inline-block}
+  .ta-pill{font-size:12px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;display:inline-block}
   .ta-stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#5A6482}
   .ta-stats b{color:#10173A;font-size:13px}
   .ta-more{margin-top:12px;padding-top:12px;border-top:1px solid #EEF0F6}
@@ -372,7 +372,7 @@ function actions(box, item, batches, st, body) {
   const copy = add(acts, "button", "📄 Make a copy", "ta-btn");
   copy.type = "button";
   copy.addEventListener("click", async () => {
-    if (!confirm("Make a copy of “" + (item.title || "this test") + "”? The copy is hidden until you choose who can see it.")) return;
+    if (!(await eaConfirm("Make a copy of “" + (item.title || "this test") + "”? The copy is hidden until you choose who can see it."))) return;
     copy.disabled = true;
     try {
       const data = { ...item };
@@ -408,7 +408,7 @@ function actions(box, item, batches, st, body) {
   }
   del.addEventListener("click", async () => {
     if (used) return;
-    if (!confirm("Delete “" + (item.title || "this test") + "” for ever? Mock days already created keep their own copy.")) return;
+    if (!(await eaConfirm("Delete “" + (item.title || "this test") + "” for ever? Mock days already created keep their own copy."))) return;
     del.disabled = true;
     try {
       await deleteDoc(doc(db, "practiceItems", item.id));

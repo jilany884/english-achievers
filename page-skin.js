@@ -25,7 +25,7 @@ const CSS = `
 #pageContent .ea-refresh:active{transform:scale(.97)}
 #pageContent .ea-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 16px;
   padding:12px;background:#fff;border:1px solid #E5E8F2;border-radius:16px}
-#pageContent .ea-fld label{display:block;margin:0 0 6px!important;font-size:11.5px!important;font-weight:800;letter-spacing:.6px;
+#pageContent .ea-fld label{display:block;margin:0 0 6px!important;font-size:12.5px!important;font-weight:800;letter-spacing:.6px;
   text-transform:uppercase;color:#5A6482!important}
 #pageContent .ea-fld select{margin:0!important;height:44px;padding:0 12px!important;font-size:14px!important}
 #pageContent .ea-count{margin:4px 2px 10px!important;font-size:13px!important;font-weight:800!important;color:#5A6482!important;
@@ -34,12 +34,12 @@ const CSS = `
 #pageContent .ea-chips span{display:inline-flex;flex-direction:column;min-width:86px;padding:10px 14px;border-radius:14px;
   background:#fff;border:1px solid #E5E8F2;box-shadow:0 2px 8px rgba(26,34,112,.05)}
 #pageContent .ea-chips b{font-size:20px;color:#283593;line-height:1.1}
-#pageContent .ea-chips small{font-size:11px;font-weight:700;color:#5A6482;margin-top:2px;text-transform:uppercase;letter-spacing:.4px}
+#pageContent .ea-chips small{font-size:12px;font-weight:700;color:#5A6482;margin-top:2px;text-transform:uppercase;letter-spacing:.4px}
 #pageContent .ea-card .ea-chips{display:flex;flex-wrap:wrap;margin:8px 0!important;gap:6px}
 #pageContent .ea-card .ea-chips span{flex-direction:row;align-items:baseline;gap:5px;min-width:0;padding:5px 10px;border-radius:999px;
   background:#F5F6FB;border:0;box-shadow:none}
 #pageContent .ea-card .ea-chips b{font-size:13px;order:2}
-#pageContent .ea-card .ea-chips small{font-size:11.5px;margin:0;text-transform:none;letter-spacing:0;order:1}
+#pageContent .ea-card .ea-chips small{font-size:12.5px;margin:0;text-transform:none;letter-spacing:0;order:1}
 #pageContent .ea-card{background:#fff!important;border:1px solid #E5E8F2!important;border-radius:18px!important;
   box-shadow:0 6px 18px rgba(26,34,112,.06)!important;padding:16px!important}
 #pageContent .ea-card h3,#pageContent .ea-card h4{color:#10173A}

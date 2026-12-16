@@ -546,7 +546,7 @@ function renderAdminOnlineUsers() {
     role.textContent = (user.role || "user").toUpperCase();
     role.style.cssText = `
       background:#E8EDFF;color:#344A9A;padding:6px 9px;
-      border-radius:7px;font-size:10px;font-weight:bold;
+      border-radius:7px;font-size:12px;font-weight:bold;
       white-space:nowrap;
     `;
 
@@ -1085,7 +1085,7 @@ async function renderAdminAcademicOverview() {
         const date = document.createElement("p");
         date.textContent = dateText;
         date.style.cssText =
-          "margin:5px 0 0;color:#8992A5;font-size:11px";
+          "margin:5px 0 0;color:#8992A5;font-size:12px";
 
         card.append(name, email, batch, status, date);
         recentList.appendChild(card);
@@ -1345,7 +1345,7 @@ function decisionBox(student) {
   note.style.cssText = "margin:8px 0 0;font-size:12px;color:#65718A";
 
   async function decide(button, status, confirmText) {
-    if (confirmText && !confirm(confirmText)) return;
+    if (confirmText && !(await eaConfirm(confirmText))) return;
     box.querySelectorAll("button").forEach(b => { b.disabled = true; });
     button.textContent = "Saving...";
     await setStatus(student.uid, status);
@@ -1496,9 +1496,9 @@ function createStudentCard(student, batches, allowStatusActions = false) {
 
   assignButton.addEventListener("click", async () => {
     const batch = batches.find(item => item.id === select.value);
-    if (!allowStatusActions && batch && !confirm(
+    if (!allowStatusActions && batch && !(await eaConfirm(
       "Enrol " + (student.name || "this student") + " in " + batch.name +
-      "?\n\nAfter this, only Admin can change the batch.")) {
+      "?\n\nAfter this, only Admin can change the batch."))) {
       return;
     }
     await assignStudentBatch(student, batch, feedback, assignButton);
@@ -1571,7 +1571,7 @@ function createStudentCard(student, batches, allowStatusActions = false) {
       .then(snap => show(snap.exists() ? snap.data() : {}))
       .catch(() => { ul.textContent = "Could not read the counter."; });
     ur.addEventListener("click", async () => {
-      if (!confirm("Reset this student's test counters to 0? They can then take new tests again (up to the batch limits).")) return;
+      if (!(await eaConfirm("Reset this student's test counters to 0? They can then take new tests again (up to the batch limits)."))) return;
       ur.disabled = true;
       try {
         await setDoc(doc(db, "testUsage", student.uid), { listening: 0, reading: 0, writing: 0, speaking: 0, mock: 0 });

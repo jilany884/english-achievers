@@ -200,12 +200,12 @@ function style() {
   .sp-ctrl button{width:58px;height:58px;border-radius:50%;border:0;display:grid;place-items:center;background:rgba(255,255,255,.14);color:#fff}
   .sp-ctrl button.on{background:#fff;color:#283593}
   .sp-ctrl button.end{background:#C8102E}
-  .sp-ctrl small{display:block;font-size:11px;color:#C9CEF0;margin-top:4px}
+  .sp-ctrl small{display:block;font-size:12px;color:#C9CEF0;margin-top:4px}
   .sp-q{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:16px;margin:0 0 14px}
   .sp-q .sp-tabs{display:flex;gap:6px;margin:0 0 12px}
   .sp-q .sp-tabs button{flex:1;border:1px solid #E5E8F2;background:#fff;border-radius:10px;padding:8px 4px;font-size:13px;font-weight:700;color:#10173A}
   .sp-q .sp-tabs button.on{background:#283593;border-color:#283593;color:#fff}
-  .sp-role{display:inline-block;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:#FDE8EB;color:#C8102E;margin-bottom:8px}
+  .sp-role{display:inline-block;font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:#FDE8EB;color:#C8102E;margin-bottom:8px}
   .sp-q h4{margin:0 0 6px;font-size:16px}
   .sp-q ul{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.7}
   .sp-row{display:flex;gap:8px;margin-top:12px}
@@ -554,7 +554,7 @@ function drawCall() {
     drawCall();
   });
   btn('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg>',
-    "Report", "", () => { if (confirm("End the call and report this student?")) endCall("report"); });
+    "Report", "", async () => { if ((await eaConfirm("End the call and report this student?"))) endCall("report"); });
   btn('<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.39.39.39 1.02 0 1.41l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85a.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>',
     "End", "end", () => endCall("me"));
   drawCard();
@@ -779,7 +779,7 @@ function feedbackPage(roomId, r, side, why) {
     } catch (e) { rm.style.color = "#C8102E"; rm.textContent = "Could not send: " + e.message; rep.disabled = false; }
   });
   blk.addEventListener("click", async () => {
-    if (!confirm("Block " + (otherName || "this student") + "? You will not be matched again.")) return;
+    if (!(await eaConfirm("Block " + (otherName || "this student") + "? You will not be matched again."))) return;
     try { await block(otherId); rm.style.color = "#17724B"; rm.textContent = "✓ Blocked."; } catch (e) { rm.style.color = "#C8102E"; rm.textContent = "Could not block: " + e.message; }
   });
 }
@@ -867,7 +867,7 @@ async function openAdmin() {
       ban.type = "button";
       ban.style.cssText += ";background:#FDE8EB;color:#C8102E";
       ban.addEventListener("click", async () => {
-        if (!confirm("Stop " + (x.aboutName || "this student") + " from using Speaking Partner?")) return;
+        if (!(await eaConfirm("Stop " + (x.aboutName || "this student") + " from using Speaking Partner?"))) return;
         const banned = [...new Set([...(settings.banned || []), x.about])];
         await R.setDoc(R.doc(db, "appSettings", "partner"), { ...settings, banned, updatedAt: Date.now() });
         settings.banned = banned;
@@ -895,7 +895,7 @@ async function openAdmin() {
             del.type = "button";
             del.style.marginTop = "6px";
             del.addEventListener("click", async () => {
-              if (!confirm("Delete this recording for ever?")) return;
+              if (!(await eaConfirm("Delete this recording for ever?"))) return;
               const s3 = await R.getDocs(R.query(R.collection(db, "partnerClips"), R.where("report", "==", x.id)));
               for (const d of s3.docs) await R.deleteDoc(d.ref || R.doc(db, "partnerClips", d.id));
               await R.updateDoc(R.doc(db, "partnerReports", x.id), { clipChunks: 0 });

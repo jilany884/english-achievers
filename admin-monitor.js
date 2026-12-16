@@ -48,7 +48,7 @@ function badge(parent, text, colors) {
   return add(
     parent, "span", text,
     "display:inline-block;padding:4px 9px;border-radius:20px;" +
-    "font-size:11px;font-weight:bold;margin-right:6px;" +
+    "font-size:12px;font-weight:bold;margin-right:6px;" +
     "background:" + colors[0] + ";color:" + colors[1]
   );
 }

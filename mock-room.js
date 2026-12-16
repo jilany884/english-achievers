@@ -172,14 +172,14 @@ function style() {
   const s = document.createElement("style");
   s.id = "eaRoomCss";
   s.textContent = `
-.er-chip{display:inline-block;padding:4px 9px;border-radius:20px;font-size:11.5px;font-weight:800;margin:0 4px 4px 0}
+.er-chip{display:inline-block;padding:4px 9px;border-radius:20px;font-size:12.5px;font-weight:800;margin:0 4px 4px 0}
 .er-card{padding:14px;border-radius:16px;background:#fff;border:1px solid #E1E6EF;margin:10px 0;box-shadow:0 4px 14px rgba(17,26,48,.05)}
 .er-row{display:flex;gap:10px;align-items:center;padding:10px;border-radius:14px;background:#fff;border:1px solid #E6EAF2;margin:6px 0}
 .er-ph{flex:none;width:52px;height:52px;border-radius:12px;background:#E8EDFF center/cover no-repeat;display:grid;place-items:center;font-weight:800;color:#344A9A}
 .er-btn{padding:10px 12px;border-radius:10px;border:0;font-weight:800;font-size:13px;cursor:pointer}
 .er-big{width:100%;padding:16px;border:0;border-radius:14px;font-size:17px;font-weight:800;cursor:pointer}
 .er-stat{flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:#F5F7FB}
-.er-stat b{display:block;font-size:20px;color:#10173A}.er-stat small{font-size:11px;color:#5A6482}
+.er-stat b{display:block;font-size:20px;color:#10173A}.er-stat small{font-size:12px;color:#5A6482}
 /* admit card */
 .am-wrap{position:fixed;inset:0;z-index:9500;background:#E9EBF3;overflow:auto;-webkit-overflow-scrolling:touch}
 .am-bar{position:sticky;top:0;display:flex;gap:8px;padding:10px 12px;background:#1A2270;z-index:2}
@@ -427,7 +427,7 @@ export function openAdmit(a, session, onChange) {
     save.addEventListener("click", async () => {
       const err = pk.check();
       if (err) { msg.textContent = err; return; }
-      if (!confirm("Save this photo? You cannot change it later.")) return;
+      if (!(await eaConfirm("Save this photo? You cannot change it later."))) return;
       save.disabled = true;
       try {
         const v = pk.value();
@@ -632,7 +632,7 @@ export async function openRoom(session, opts = {}) {
     }
     go.addEventListener("click", async () => {
       const notIn = s.checkIn ? people.length - checked : 0;
-      if (!confirm("Start the mock test for everyone now?" + (notIn ? "\n\n" + notIn + " student(s) are not checked in yet. They can begin after you check them in." : ""))) return;
+      if (!(await eaConfirm("Start the mock test for everyone now?" + (notIn ? "\n\n" + notIn + " student(s) are not checked in yet. They can begin after you check them in." : "")))) return;
       go.disabled = true;
       go.textContent = "Starting...";
       try {
@@ -712,10 +712,10 @@ export async function openRoom(session, opts = {}) {
         c2.className = "er-chip"; c2.style.background = "#FDE8EB"; c2.style.color = "#A30D25";
       } else if (isAdmin && !p.checkedIn) {
         // Admin: wrong photo → the student can upload a new one
-        const rs = add(mid, "button", "Reset photo", "border:0;background:none;color:#A30D25;font-size:11.5px;font-weight:800;padding:2px 0;cursor:pointer");
+        const rs = add(mid, "button", "Reset photo", "border:0;background:none;color:#A30D25;font-size:12.5px;font-weight:800;padding:2px 0;cursor:pointer");
         rs.type = "button";
         rs.addEventListener("click", async () => {
-          if (!confirm("Remove " + (p.name || "this student") + "'s photo? They will upload a new one.")) return;
+          if (!(await eaConfirm("Remove " + (p.name || "this student") + "'s photo? They will upload a new one."))) return;
           try { await updateDoc(doc(db, "mockAdmit", p.id), { photo: null }); p.photo = null; drawList(); }
           catch (e) { alert("Not saved: " + e.message); }
         });
@@ -726,9 +726,9 @@ export async function openRoom(session, opts = {}) {
         b.className = "er-btn";
         b.style.cssText += p.checkedIn ? ";background:#EAF7F0;color:#17603F" : ";background:#1746A2;color:#fff";
         b.addEventListener("click", async () => {
-          if (p.checkedIn && !confirm("Undo check-in for " + (p.name || "this student") + "?")) return;
-          if (!p.checkedIn && !confirm("Check in " + (p.name || "this student") + "?\n\nCandidate: " + (p.candidateNo || "") +
-            "\nMatch the face with the photo, and check the ID document: " + (p.idType || "ID") + " " + (p.idNumber || "(none)"))) return;
+          if (p.checkedIn && !(await eaConfirm("Undo check-in for " + (p.name || "this student") + "?"))) return;
+          if (!p.checkedIn && !(await eaConfirm("Check in " + (p.name || "this student") + "?\n\nCandidate: " + (p.candidateNo || "") +
+            "\nMatch the face with the photo, and check the ID document: " + (p.idType || "ID") + " " + (p.idNumber || "(none)")))) return;
           b.disabled = true;
           const on = !p.checkedIn;
           try {

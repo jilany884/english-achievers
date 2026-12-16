@@ -281,7 +281,7 @@ function injectStyle() {
   #studentDashboard .tools-list.ea-more .tool-item span{flex:none;font-size:12px;line-height:1.3}
   #studentDashboard .skill-card{position:relative}
   #studentDashboard .skill-card .ea-band{position:absolute;top:12px;right:12px;padding:3px 8px;border-radius:10px;
-    background:#EEF3FF;color:#1746A2;font-size:11px;font-weight:bold}
+    background:#EEF3FF;color:#1746A2;font-size:12px;font-weight:bold}
   `;
   document.head.appendChild(s);
 }
@@ -497,7 +497,7 @@ function drawProfile(wrap) {
   if (me.phone) add(info, "p", "📞 " + me.phone, "margin:0 0 4px;font-size:12px;color:#E4E9F5");
   if (me.address) add(info, "p", "📍 " + me.address, "margin:0 0 8px;font-size:12px;color:#E4E9F5;word-break:break-word");
   add(info, "span", me.status === "active" ? "✅ Active student" : "⌛ " + (me.status || "pending"),
-    "display:inline-block;padding:4px 10px;border-radius:12px;background:#FFFFFF1F;font-size:11px;font-weight:bold");
+    "display:inline-block;padding:4px 10px;border-radius:12px;background:#FFFFFF1F;font-size:12px;font-weight:bold");
 
   const file = document.createElement("input");
   file.type = "file";
@@ -538,7 +538,7 @@ function drawProfile(wrap) {
     }
   });
   if (removeBtn) removeBtn.addEventListener("click", async () => {
-    if (!confirm("Remove your photo?")) return;
+    if (!(await eaConfirm("Remove your photo?"))) return;
     try {
       await withTimeout(updateRaw(doc(db, "users", me.uid), { photo: "", profileUpdatedAt: serverTimestamp() }));
       me.photo = "";
@@ -558,7 +558,7 @@ function drawProfile(wrap) {
     const r = add(view, "div", "", "display:flex;gap:10px;padding:9px 0;border-top:1px solid #EEF1F6;font-size:14px");
     add(r, "span", icon, "width:22px;flex:none");
     const c = add(r, "div", "", "min-width:0");
-    add(c, "div", k, "font-size:11px;color:#65718A");
+    add(c, "div", k, "font-size:12px;color:#65718A");
     add(c, "div", v || "Not added yet", "font-weight:bold;word-break:break-word;color:" + (v ? "#17233B" : "#A0A8BA"));
   };
   vRow("👤", "Full name", me.name);
@@ -633,7 +633,7 @@ function drawProfile(wrap) {
     const box = (title, value, colour) => {
       const b = add(top, "div", "", "flex:1;padding:12px;border-radius:14px;background:" + colour + ";text-align:center");
       add(b, "div", value, "font-size:28px;font-weight:bold;color:#111A30");
-      add(b, "div", title, "font-size:11px;font-weight:bold;color:#3A4560");
+      add(b, "div", title, "font-size:12px;font-weight:bold;color:#3A4560");
       return b;
     };
     box("Estimated now" + (est.band != null && !est.complete ? "*" : ""), fmt(est.band), "#EEF3FF");
@@ -646,7 +646,7 @@ function drawProfile(wrap) {
         "margin:0 0 10px;font-size:13px;font-weight:bold;color:" + (gap <= 0 ? "#16865B" : "#9A6A00"));
     }
     if (est.band != null && !est.complete) {
-      add(card, "p", "* Estimated from the skills you have done so far.", MUTED + ";font-size:11px;margin:0 0 10px");
+      add(card, "p", "* Estimated from the skills you have done so far.", MUTED + ";font-size:12px;margin:0 0 10px");
     }
 
     // target select
@@ -684,7 +684,7 @@ function drawProfile(wrap) {
       add(row, "strong", fmt(latest(list)), "font-size:20px;color:#1746A2");
       sparkline(tile, list);
       add(tile, "div", (list.length ? "Best " + fmt(best(list)) + " · " : "") +
-        (progress.counts[k] || 0) + " practice", "font-size:11px;color:#65718A;margin-top:4px");
+        (progress.counts[k] || 0) + " practice", "font-size:12px;color:#65718A;margin-top:4px");
     });
 
     // Mock results
@@ -938,13 +938,13 @@ function teacherStyle() {
     background-size:cover;background-position:center;font-size:15px}
   .ea-rt{flex:1;min-width:0}
   .ea-rt b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ea-rt small{display:block;font-size:11px;color:#8992A5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ea-rt small{display:block;font-size:12px;color:#8992A5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ea-rr{text-align:right;flex:none}
-  .ea-pill{display:inline-block;font-size:11px;font-weight:bold}
-  .ea-rr small{display:block;font-size:10px;color:#A0A8BA;margin-top:2px}
+  .ea-pill{display:inline-block;font-size:12px;font-weight:bold}
+  .ea-rr small{display:block;font-size:12px;color:#A0A8BA;margin-top:2px}
   .ea-time{width:52px;flex:none;text-align:center;border-left:3px solid #C8102E;background:#ECEEFB;border-radius:8px;padding:6px 0;
     font-size:12px;font-weight:bold;color:#283593;line-height:1.3}
-  .ea-tag{padding:4px 8px;border-radius:8px;background:#ECEEFB;color:#283593;font-size:11px;font-weight:bold;flex:none}
+  .ea-tag{padding:4px 8px;border-radius:8px;background:#ECEEFB;color:#283593;font-size:12px;font-weight:bold;flex:none}
   .ea-empty{color:#8992A5;font-size:13px;padding:10px 0}
   @media (min-width:760px){
     .ea-two{grid-template-columns:1fr 1fr}
@@ -955,9 +955,9 @@ function teacherStyle() {
   .ea-tcard .ea-ti{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;line-height:0;margin-bottom:4px}
   .ea-tcard .ea-tgo{position:absolute;right:12px;top:14px;color:#B6BCD3;line-height:0}
   .ea-tcard strong{font-size:14px}
-  .ea-tcard small{font-size:11px;color:#5D6780;line-height:1.4}
+  .ea-tcard small{font-size:12px;color:#5D6780;line-height:1.4}
   .ea-tcard .ea-tbadge{position:absolute;top:12px;right:12px;min-width:22px;padding:3px 8px;border-radius:12px;
-    background:#C0392B;color:#fff;font-size:11px;font-weight:bold;text-align:center}
+    background:#C0392B;color:#fff;font-size:12px;font-weight:bold;text-align:center}
   .ea-tcard,.ea-tsheet .tool-item,#studentDashboard .tool-item,#studentDashboard .skill-card{-webkit-tap-highlight-color:transparent;outline:none}
   .ea-tsheet{position:fixed;inset:0;z-index:9000;background:rgba(17,26,48,.12);display:flex;align-items:flex-end;
     justify-content:center;animation:eaFade .18s ease-out}
@@ -1630,11 +1630,30 @@ document.addEventListener("click", event => {
     if (skipNext) { skipNext = false; return; }
     if (!loggedIn()) return;
 
+    // an open "Are you sure?" box of the app closes first (as Cancel)
+    if (window.eaDialogClose && window.eaDialogClose()) { push(onPage() ? "page" : "home"); return; }
     if (closeTopLayer()) { push(onPage() ? "page" : "home"); return; }
 
     if (onPage()) {
-      if (testRunning() && !confirm("Leave this test? The timer keeps running and your answers stay saved on this phone.")) {
+      if (testRunning()) {
+        // ask first; stay on the test page while the box is open
         push("page");
+        const ask = window.eaConfirm
+          ? window.eaConfirm("Leave this test? The timer keeps running and your answers stay saved on this phone.")
+          : Promise.resolve(confirm("Leave this test? The timer keeps running and your answers stay saved on this phone."));
+        ask.then(ok => {
+          if (!ok || !onPage()) return;
+          const skip = on => { if (window.eaConfirmSkipOnce) window.eaConfirmSkipOnce(on); };
+          skip(true);                     // the test's own Back button must not ask a second time
+          try {
+            const inner = innerBack();
+            if (inner) inner.click();
+            else if (!pageBack()) {
+              const back = $("backBtn");
+              if (back) back.click();
+            }
+          } finally { skip(false); }
+        });
         return;
       }
       // a "← Back to …" button on the page goes one step back first
@@ -1797,7 +1816,7 @@ async function openStudentList(filterText = "") {
       add(tx, "div", ((batches[st.batchId] && batches[st.batchId].name) || st.batchName || "No batch") + " · " +
         (COURSE_TEXT[courseOf(st, batches)] || ""), "font-size:12px;color:#8992A5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
       const stt = STATUS[st.status] || [st.status || "", "#8992A5"];
-      add(r, "span", stt[0], "font-size:11px;font-weight:bold;color:" + stt[1]);
+      add(r, "span", stt[0], "font-size:12px;font-weight:bold;color:" + stt[1]);
       const arrow = add(r, "span", "", "color:#B6BCD3;line-height:0");
       arrow.innerHTML = icon("arrow", 18);
       r.addEventListener("click", () => openStudentView(st, batches, search.value));
@@ -1842,7 +1861,7 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
   add(info, "h2", st.name || "Student", "margin:0 0 4px;font-size:20px;color:#fff");
   add(info, "p", st.email || "", "margin:0 0 4px;font-size:12px;color:#C9CEF0;word-break:break-all");
   add(info, "span", st.status === "active" ? "Active student" : (st.status || "pending"),
-    "display:inline-block;margin-top:4px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.16);font-size:11px;font-weight:bold");
+    "display:inline-block;margin-top:4px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.16);font-size:12px;font-weight:bold");
 
   const rep = add(wrap, "button", "📄 Report card", "display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:10px 0 0;padding:13px;border:0;border-radius:14px;" +
     "background:linear-gradient(135deg,#C8102E,#A30D25);color:#fff;font-weight:800;font-size:15px;box-shadow:0 8px 18px rgba(200,16,46,.25);margin:12px 0 0");
@@ -1858,7 +1877,7 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
     const i = add(r, "span", "", "color:#283593;line-height:0;flex:none");
     i.innerHTML = icon(ic, 18);
     const c = add(r, "div", "", "min-width:0");
-    add(c, "div", k, "font-size:11px;color:#65718A");
+    add(c, "div", k, "font-size:12px;color:#65718A");
     add(c, "div", v || "Not added yet", "font-weight:bold;word-break:break-word;color:" + (v ? "#10173A" : "#A0A8BA"));
   };
   row("phone", "Phone", st.phone);
@@ -1917,7 +1936,7 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
    [String(prog.week || 0), "This week", "#F1F3F8"]].forEach(([v, k, bg]) => {
     const x = add(top, "div", "", "flex:1;padding:12px 6px;border-radius:14px;text-align:center;background:" + bg);
     add(x, "div", v, "font-size:24px;font-weight:bold;color:#10173A");
-    add(x, "div", k, "font-size:11px;font-weight:bold;color:#3A4560");
+    add(x, "div", k, "font-size:12px;font-weight:bold;color:#3A4560");
   });
 
   const grid = add(pc, "div", "", "display:grid;grid-template-columns:1fr 1fr;gap:10px");
@@ -1931,7 +1950,7 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
     add(r, "strong", fmt(latest(list)), "font-size:20px;color:#283593");
     sparkline(tile, list);
     add(tile, "div", (list.length ? "Best " + fmt(best(list)) + " · " : "") + (prog.counts[k] || 0) + " practice",
-      "font-size:11px;color:#65718A;margin-top:4px");
+      "font-size:12px;color:#65718A;margin-top:4px");
   });
 
   const mc = add(wrap, "div", "", CARD);

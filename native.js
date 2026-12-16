@@ -463,7 +463,7 @@ async function addAboutEntry() {
       const line = document.createElement("button");
       line.type = "button";
       line.id = "eaVersionLine";
-      line.style.cssText = "display:block;margin:6px auto 0;border:0;background:none;color:inherit;opacity:.8;font-size:11px;cursor:pointer;text-decoration:underline";
+      line.style.cssText = "display:block;margin:6px auto 0;border:0;background:none;color:inherit;opacity:.8;font-size:12px;cursor:pointer;text-decoration:underline";
       line.textContent = (isNative && info.version ? "App version " + info.version + (info.build ? " (" + info.build + ")" : "") : "Web version") +
         " · Developed by " + DEVELOPER;
       line.addEventListener("click", openAbout);

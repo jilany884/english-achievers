@@ -129,7 +129,7 @@ function style() {
   .tp-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
   .tp-sum button{border:1px solid #E5E8F2;background:#fff;border-radius:14px;padding:10px 6px;text-align:center;color:#10173A}
   .tp-sum button b{display:block;font-size:20px}
-  .tp-sum button small{display:block;font-size:11px;color:#5A6482;font-weight:600}
+  .tp-sum button small{display:block;font-size:12px;color:#5A6482;font-weight:600}
   .tp-sum button.on{background:#141C5E;border-color:#141C5E;color:#fff}
   .tp-sum button.on small{color:#C9CEF0}
   .tp-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border:0;border-top:1px solid #EEF0F6;background:none;
@@ -138,14 +138,14 @@ function style() {
   .tp-rt{flex:1;min-width:0}
   .tp-rt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tp-rt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tp-pill{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .tp-pill{font-size:12px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;flex:none}
   .tp-wait{font-size:12px;font-weight:700;white-space:nowrap;text-align:right;flex:none;min-width:56px}
   .tp-empty{color:#5A6482;font-size:14px;padding:16px 4px;text-align:center}
   .tp-head{border-radius:22px;padding:20px 18px;background:#1A2270;color:#fff;display:flex;gap:14px;align-items:center;margin:0 0 12px}
   .tp-head h2{margin:0 0 4px;font-size:20px;color:#fff}
   .tp-head p{margin:0 0 3px;font-size:12.5px;color:#C9CEF0;word-break:break-word}
   .tp-head .tp-av{border:3px solid #fff;cursor:pointer}
-  .tp-badge{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:12px;background:#C8102E;font-size:11px;font-weight:800}
+  .tp-badge{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:12px;background:#C8102E;font-size:12px;font-weight:800}
   .tp-btn{border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;background:#283593;color:#fff}
   .tp-grey{border:0;border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:#ECEEFB;color:#283593}
   .tp input,.tp textarea{width:100%;padding:12px;margin:5px 0 12px;font-size:15px;border:1px solid #D9DDEA;border-radius:10px;font-family:inherit}
@@ -157,7 +157,7 @@ function style() {
   .tp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
   .tp-stats div{background:#fff;border:1px solid #E5E8F2;border-radius:14px;padding:10px;text-align:center}
   .tp-stats b{display:block;font-size:20px}
-  .tp-stats small{font-size:11px;color:#5A6482;font-weight:600}
+  .tp-stats small{font-size:12px;color:#5A6482;font-weight:600}
   `;
   document.head.appendChild(s);
 }
@@ -471,7 +471,7 @@ function drawTeacherProfile(wrap, batches, editing) {
     const rm = add(pr, "button", "Remove", "tp-grey");
     rm.type = "button";
     rm.addEventListener("click", async () => {
-      if (!confirm("Remove your photo?")) return;
+      if (!(await eaConfirm("Remove your photo?"))) return;
       try {
         await withTimeout(updateRaw(doc(db, "users", me.uid), { photo: "", profileUpdatedAt: serverTimestamp() }));
         teacher.photo = "";
@@ -1188,7 +1188,7 @@ async function openBatch(id, msg) {
     go.type = "button";
     go.style.padding = "8px 14px";
     go.addEventListener("click", async () => {
-      if (!confirm("Add " + (s.name || "this student") + " to " + (b.name || "this batch") + "?")) return;
+      if (!(await eaConfirm("Add " + (s.name || "this student") + " to " + (b.name || "this batch") + "?"))) return;
       go.disabled = true;
       go.textContent = "…";
       try {

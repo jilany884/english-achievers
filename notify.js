@@ -85,7 +85,7 @@ const CSS = `
 .nt-t{min-width:0;flex:1;padding-right:12px}
 .nt-t b{display:block;font-size:14px;line-height:1.3}
 .nt-t span{display:block;font-size:13px;color:#3A4560;margin-top:2px;line-height:1.4}
-.nt-t small{display:block;font-size:11.5px;color:#8A92AD;margin-top:4px}
+.nt-t small{display:block;font-size:12.5px;color:#8A92AD;margin-top:4px}
 .nt-empty{text-align:center;color:#5A6482;padding:40px 10px;font-size:14px}
 .nt-toast{position:fixed;left:12px;right:12px;top:12px;z-index:9600;max-width:440px;margin:0 auto;background:#1A2270;color:#fff;border-radius:16px;
   padding:12px 14px;box-shadow:0 12px 30px rgba(16,23,58,.35);display:flex;gap:10px;align-items:center;animation:ntIn .2s ease-out;cursor:pointer}

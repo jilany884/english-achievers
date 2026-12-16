@@ -328,7 +328,7 @@ async function showDefinition(box, word, localWords = []) {
       "border-left:4px solid #C9A45C;color:#17233B");
 
     add(card, "p", "📚 From your lesson" + (w.set ? ": " + w.set : ""),
-      "margin:0 0 6px;font-size:11px;font-weight:bold;color:#9A6A00");
+      "margin:0 0 6px;font-size:12px;font-weight:bold;color:#9A6A00");
 
     const top = add(card, "div", "",
       "display:flex;align-items:center;gap:8px");
@@ -370,7 +370,7 @@ async function showDefinition(box, word, localWords = []) {
     const card = add(online, "div", "", CARD);
 
     add(card, "p", "📖 English dictionary",
-      "margin:0 0 6px;font-size:11px;font-weight:bold;color:#344A9A");
+      "margin:0 0 6px;font-size:12px;font-weight:bold;color:#344A9A");
 
     const top = add(card, "div", "",
       "display:flex;align-items:center;gap:8px;flex-wrap:wrap");
@@ -625,12 +625,12 @@ function renderFlashcards(item) {
   if (item.level) {
     add(tags, "span", item.level,
       "display:inline-block;padding:4px 10px;border-radius:20px;" +
-      "font-size:11px;font-weight:bold;background:#C9A45C;color:#111A30;" +
+      "font-size:12px;font-weight:bold;background:#C9A45C;color:#111A30;" +
       "margin-right:6px");
   }
   add(tags, "span", all.length + " words",
     "display:inline-block;padding:4px 10px;border-radius:20px;" +
-    "font-size:11px;font-weight:bold;background:#FFFFFF22;color:white");
+    "font-size:12px;font-weight:bold;background:#FFFFFF22;color:white");
 
   add(head, "h2", item.title || "Vocabulary",
     "margin:10px 0 6px;font-size:21px;line-height:1.3");
@@ -701,7 +701,7 @@ function renderFlashcards(item) {
     "box-shadow:0 10px 30px #11193022");
 
   const knownTag = add(card, "span", "✓ You know this",
-    "display:none;padding:4px 10px;border-radius:20px;font-size:11px;" +
+    "display:none;padding:4px 10px;border-radius:20px;font-size:12px;" +
     "font-weight:bold;background:#16865B;color:white;margin-bottom:10px");
   const front = add(card, "h2", "", "font-size:32px;margin:0");
   const back = add(card, "div", "", "display:none;margin-top:14px;width:100%");
@@ -895,7 +895,7 @@ function renderFlashcards(item) {
 
         if (known.has(w.word)) {
           add(top, "span", "✓ Known",
-            "font-size:11px;font-weight:bold;color:#16865B;" +
+            "font-size:12px;font-weight:bold;color:#16865B;" +
             "background:#E7F8EF;padding:3px 8px;border-radius:20px");
         }
 
@@ -948,7 +948,7 @@ function renderLesson(item) {
   if (item.level) {
     add(head, "span", item.level,
       "display:inline-block;padding:4px 10px;border-radius:20px;" +
-      "font-size:11px;font-weight:bold;background:#C9A45C;color:#111A30");
+      "font-size:12px;font-weight:bold;background:#C9A45C;color:#111A30");
   }
   add(head, "h2", item.title || "Grammar lesson",
     "margin:10px 0 6px;font-size:22px;line-height:1.3");
@@ -1416,8 +1416,8 @@ async function renderManage() {
     });
 
     delBtn.addEventListener("click", async () => {
-      if (!confirm("Delete \"" + (m.title || "this item") +
-          "\" for " + (m.batchName || "this batch") + "?")) {
+      if (!(await eaConfirm("Delete \"" + (m.title || "this item") +
+          "\" for " + (m.batchName || "this batch") + "?"))) {
         return;
       }
 

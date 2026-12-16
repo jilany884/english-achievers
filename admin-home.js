@@ -124,7 +124,7 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-kpi .ad-ki{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
 .ad-kpi .ad-kl{font-size:12px;color:#5A6482;font-weight:600}
 .ad-kpi .ad-kn{font-size:26px;font-weight:800;line-height:1.15}
-.ad-kpi .ad-ks{font-size:11.5px;font-weight:700;line-height:1.4}
+.ad-kpi .ad-ks{font-size:12.5px;font-weight:700;line-height:1.4}
 .ad-kpi > div:last-child{min-width:0;flex:1}
 .ad-two{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
 .ad-card{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:18px;min-width:0}
@@ -138,7 +138,7 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-rt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ad-rt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ad-btn{border:0;font-weight:700;font-size:13px;padding:8px 12px;border-radius:10px}
-.ad-pill{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.ad-pill{font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .ad-empty{color:#5A6482;font-size:13px;padding:8px 0}
 .ad-qm{display:grid;gap:9px}
 .ad-qm > button{display:flex;align-items:center;gap:10px;border:0;border-radius:12px;padding:12px 14px;color:#fff;font-weight:700;font-size:14px;text-align:left}
@@ -182,7 +182,7 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-brand{padding:16px 16px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
 .ad-logo{background:#fff;border-radius:12px;padding:8px 10px}
 .ad-logo img{display:block;width:100%;height:auto}
-.ad-brand small{display:block;color:#FF9AA5;font-weight:700;font-size:11.5px;margin-top:8px;text-align:center;letter-spacing:.3px}
+.ad-brand small{display:block;color:#FF9AA5;font-weight:700;font-size:12.5px;margin-top:8px;text-align:center;letter-spacing:.3px}
 .ad-nav{flex:1;overflow:auto;padding:10px}
 .ad-nav h4{margin:14px 10px 4px;font-size:10.5px;letter-spacing:1.6px;color:#FF9AA5;font-weight:800}
 .ad-nav button{width:100%;display:flex;align-items:center;gap:12px;border:0;background:none;color:#D9DDF5;padding:9px 12px;border-radius:12px;font-size:14px;text-align:left;cursor:pointer}
@@ -613,9 +613,9 @@ function draw() {
     const no = add(r, "button", "Reject", "ad-btn");
     no.type = "button"; no.style.background = "#FDE8EB"; no.style.color = "#C8102E";
     const set = async (status, btn) => {
-      if (status === "rejected" && !confirm("Reject " + (u.name || "this student") + "?")) return;
+      if (status === "rejected" && !(await eaConfirm("Reject " + (u.name || "this student") + "?"))) return;
       if (status === "active" && !u.emailVerified &&
-        !confirm((u.name || "This student") + " has not verified the email yet (" + (u.email || "") + ").\nApprove anyway?")) return;
+        !(await eaConfirm((u.name || "This student") + " has not verified the email yet (" + (u.email || "") + ").\nApprove anyway?"))) return;
       btn.disabled = true;
       btn.textContent = "…";
       try {
@@ -791,7 +791,7 @@ function draw() {
     const bar = add(w, "div", null, "ad-bar");
     const fill = add(bar, "i");
     fill.style.width = Math.round(r.v / 9 * 100) + "%";
-    add(w, "small", r.n + " scored answers").style.cssText = "font-size:11px;color:#5A6482";
+    add(w, "small", r.n + " scored answers").style.cssText = "font-size:12px;color:#5A6482";
   });
 }
 
