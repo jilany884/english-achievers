@@ -71,7 +71,7 @@
   function guess(title, kind) {
     if (kind === "alert") return { ok: "OK", icon: "ℹ" };
     if (/^leave\b/i.test(title)) return { ok: "Leave", cancel: /test/i.test(title) ? "Stay in the test" : "Stay", stayFirst: true, danger: true, icon: "⏱" };
-    if (/^end the (practice )?call/i.test(title)) return { ok: "End call", cancel: "Stay", stayFirst: true, danger: true, icon: "☎" };
+    if (/^end the (practice )?call/i.test(title)) return { ok: /report/i.test(title) ? "End and report" : "End call", cancel: "Stay", stayFirst: true, danger: true, icon: "☎" };
     var verb = title.match(/^(Delete|Remove|Block|Reject|Cancel|Undo|Publish|Register|Approve|Reset|Start|Save|Add|Check in|Stop|Make a copy|Submit)\b/i);
     var danger = /^(delete|remove|block|reject|cancel|reset|stop)\b/i.test(title) || /for ever|cannot be undone|permanently/i.test(title);
     var ok = verb ? verb[1].charAt(0).toUpperCase() + verb[1].slice(1).toLowerCase() : (/\?$/.test(title) ? "Yes" : "OK");
