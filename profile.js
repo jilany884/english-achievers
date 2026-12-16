@@ -1904,7 +1904,8 @@ async function openStudentView(st, batches, backFilter, onBack, backText) {
   const back = add(wrap, "button", "", "display:inline-flex;align-items:center;gap:4px;border:0;background:#ECEEFB;color:#283593;" +
     "padding:9px 14px 9px 10px;border-radius:20px;font-weight:bold;font-size:13px;margin-bottom:12px");
   back.type = "button";
-  back.innerHTML = '<span style="display:inline-block;transform:rotate(180deg);line-height:0">' + icon("arrow", 16, 2.5) + "</span> " + (backText || "All students");
+  back.innerHTML = '<span style="display:inline-block;transform:rotate(180deg);line-height:0">' + icon("arrow", 16, 2.5) + "</span> ";
+  back.appendChild(document.createTextNode(backText || "All students"));
   back.addEventListener("click", () => onBack ? onBack() : openStudentList(backFilter || ""));
 
   const crs = courseOf(st, batches);
