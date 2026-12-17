@@ -84,6 +84,11 @@ async function saveChart(dataUrl, uid) {
   return "fs:" + id + ":" + chunks;
 }
 
+// Listening / Reading: a map, plan or diagram is saved as soon as it is chosen
+export async function uploadPicture(file, uid) {
+  return saveChart(await prepareChart(file), uid);
+}
+
 // ---------- loading
 const cache = new Map();
 
@@ -168,16 +173,16 @@ export function openChartFull(src) {
 }
 
 // ---------- the chart on the question paper
-export function showChart(parent, url) {
+export function showChart(parent, url, word = "chart") {
   const frame = document.createElement("div");
   frame.style.cssText = "margin:14px 0 4px;padding:10px;background:#fff;border:1px solid #D5DAE5;" +
     "border-radius:6px;text-align:center;min-height:60px";
-  frame.textContent = "Loading the chart...";
+  frame.textContent = "Loading the " + word + "...";
   frame.style.color = "#65718A";
   parent.appendChild(frame);
 
   const hint = document.createElement("p");
-  hint.textContent = "🔍 Tap the chart to open it full screen and zoom in";
+  hint.textContent = "🔍 Tap the " + word + " to open it full screen and zoom in";
   hint.style.cssText = "margin:4px 0 0;font-size:12px;color:#65718A";
   parent.appendChild(hint);
 
@@ -189,12 +194,12 @@ export function showChart(parent, url) {
     img.style.cssText = "display:block;width:100%;height:auto;margin:0 auto;cursor:zoom-in";
     img.addEventListener("click", () => openChartFull(src));
     img.addEventListener("error", () => {
-      frame.textContent = "⚠ The chart could not load. Please tell your teacher.";
+      frame.textContent = "⚠ The " + word + " could not load. Please tell your teacher.";
       frame.style.color = "#C0392B";
     });
     frame.appendChild(img);
   }).catch(error => {
-    frame.textContent = "⚠ The chart could not load: " + error.message;
+    frame.textContent = "⚠ The " + word + " could not load: " + error.message;
     frame.style.color = "#C0392B";
   });
   return frame;

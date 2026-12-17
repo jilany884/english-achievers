@@ -13,6 +13,7 @@ import {
 import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, saveTest, forgetStaffKeys } from "./answer-keys.js";
 
 import { practiceAllowed } from "./quota.js";
+import { uploadPicture, showChart, chartSrc } from "./task-image.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -454,7 +455,7 @@ function answerLabel(q, value) {
   if (value === undefined || value === null || value === "") return "(no answer)";
   if (q.type === "MCQ" || q.type === "MATCH") {
     const k = labelsOf(q).findIndex(l => l.toLowerCase() === String(value).toLowerCase());
-    return k >= 0 ? labelsOf(q)[k] + ") " + q.options[k] : String(value);
+    return k >= 0 ? labelsOf(q)[k] + (q.lettersOnly ? "" : ") " + q.options[k]) : String(value);
   }
   return String(value);
 }
@@ -1165,8 +1166,11 @@ function runTest(item, me) {
         lastType = q.type;
       }
 
+      // Map, plan or diagram for this group
+      if (q.image) showChart(add(paper, "div", "", "margin:0 0 12px"), q.image, "picture");
+
       // Matching: show the list of choices once per group
-      if (q.type === "MATCH" && !sameOptions(q, lastMatch)) {
+      if (q.type === "MATCH" && !q.lettersOnly && !sameOptions(q, lastMatch)) {
         const box = add(paper, "div", "",
           "padding:12px 14px;margin:4px 0 12px;border:1px solid #CFC4A8;border-radius:8px;" +
           "background:#FFFCF4");
@@ -1566,6 +1570,7 @@ function renderReview(item, attempt, justFinished) {
     (s.questions || []).forEach((q, j) => {
       const i = starts[k] + j;
       const given = data.answers[i];
+      if (q.image) showChart(add(wrap, "div", "", "margin:12px 0 4px"), q.image, "picture");
       const right = isCorrect(q, given);
 
       const card = add(wrap, "div", "",
@@ -1890,6 +1895,93 @@ function paintPick(button, on, round) {
         : "background:white;color:#45506A;border:2px solid #E1E6EF");
 }
 
+// Map, plan or diagram picture shown above a question (Admin builder)
+function letterList(n) {
+  return Array.from({ length: n }, (_, k) => String.fromCharCode(65 + k));
+}
+
+function pictureBox(card, q, redraw) {
+  if (q.image === undefined) {
+    const on = add(card, "button", "🗺 Add a picture (map, plan or diagram)",
+      "display:block;border:0;background:transparent;color:#1746a2;font-size:12px;" +
+      "font-weight:bold;padding:0 0 8px");
+    on.type = "button";
+    on.addEventListener("click", () => {
+      q.image = "";
+      redraw();
+    });
+    return;
+  }
+
+  const box = add(card, "div", "",
+    "margin:0 0 10px;padding:10px;border-radius:10px;background:#FFFCF4;" +
+    "border:1px dashed #CFC4A8");
+  const top = add(box, "div", "",
+    "display:flex;justify-content:space-between;align-items:center;gap:6px");
+  add(top, "strong", "🗺 Picture (students see it above this question)",
+    "font-size:12px;color:#7A5A12");
+  const off = add(top, "button", "✕",
+    "border:0;background:transparent;color:#C0392B;font-size:16px;padding:2px 6px");
+  off.type = "button";
+  off.addEventListener("click", async () => {
+    if (q.image && !(await eaConfirm("Remove this picture?"))) return;
+    delete q.image;
+    redraw();
+  });
+
+  const view = add(box, "div", "", "margin:8px 0 0");
+  const note = add(box, "p", "", "margin:6px 0 8px;font-size:12px;color:#65718A");
+
+  if (q.image) {
+    const img = document.createElement("img");
+    img.alt = "Map / diagram";
+    img.style.cssText = "display:block;max-width:100%;max-height:240px;border:1px solid #D5DAE5;" +
+      "border-radius:6px;background:#fff";
+    view.appendChild(img);
+    note.textContent = "Loading...";
+    chartSrc(q.image).then(src => {
+      img.src = src;
+      note.textContent = "✓ Saved. Add it on the first question of the group only.";
+      note.style.color = "#16865B";
+    }).catch(error => {
+      note.textContent = "✕ " + error.message;
+      note.style.color = "#C0392B";
+    });
+  } else {
+    note.textContent = "Upload a clear picture from your phone (map, plan or diagram). " +
+      "It is saved straight away.";
+  }
+
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/*";
+  file.style.display = "none";
+  box.appendChild(file);
+
+  const pick = add(box, "button", q.image ? "📷 Change picture" : "📤 Upload picture",
+    "padding:9px 12px;border:0;border-radius:8px;font-weight:bold;font-size:13px;" +
+    "background:#1746a2;color:white");
+  pick.type = "button";
+  pick.addEventListener("click", () => file.click());
+
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0];
+    file.value = "";
+    if (!f) return;
+    pick.disabled = true;
+    note.textContent = "Uploading the picture...";
+    note.style.color = "#65718A";
+    try {
+      q.image = await uploadPicture(f, auth.currentUser && auth.currentUser.uid);
+      redraw();
+    } catch (error) {
+      pick.disabled = false;
+      note.textContent = "✕ " + error.message;
+      note.style.color = "#C0392B";
+    }
+  });
+}
+
 // Tap-to-build question editor. `numberOffset` keeps numbering
 // continuous across the passages of a full test.
 function questionBuilder(parent, initial, numberOffset, onChange) {
@@ -1972,6 +2064,8 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         });
       }
 
+      pictureBox(card, q, draw);
+
       // Optional title / sub-heading shown above this question
       [["title", "🏷 Title", "Example: Tea Production in Bangladesh"],
        ["heading", "🔤 Sub-heading", "Example: Background"]].forEach(([key, name, hint]) => {
@@ -2039,7 +2133,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
       }
 
       if (q.type === "MCQ" || q.type === "MATCH") {
-        if (q.type === "MATCH") {
+        if (q.type === "MATCH" && !q.lettersOnly) {
           const styleRow = add(card, "div", "",
             "display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px");
           add(styleRow, "span", "Labels:", MUTED + ";align-self:center");
@@ -2054,6 +2148,68 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
                 draw();
               });
             });
+        }
+
+        if (q.type === "MATCH") {
+          const row = add(card, "label", "",
+            "display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:13px;" +
+            "font-weight:bold;color:#17233B");
+          const tick = document.createElement("input");
+          tick.type = "checkbox";
+          tick.checked = !!q.lettersOnly;
+          row.appendChild(tick);
+          row.appendChild(document.createTextNode("Letters only (the letters are on the map / picture)"));
+          tick.addEventListener("change", () => {
+            if (tick.checked) {
+              q.lettersOnly = true;
+              q.labels = "letters";
+              q.options = letterList(Math.max(q.options.length, 8));
+            } else {
+              delete q.lettersOnly;
+              q.options = q.options.map(() => "");
+            }
+            if (!labelsOf(q).includes(q.answer)) q.answer = "";
+            draw();
+          });
+        }
+
+        if (q.type === "MATCH" && q.lettersOnly) {
+          const range = add(card, "div", "",
+            "display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:14px");
+          add(range, "span", "Letters on the map: A to");
+          const last = document.createElement("select");
+          last.style.cssText = "padding:6px 10px;border:1px solid #C9D1E0;border-radius:8px;background:white";
+          letterList(TYPES.MATCH.maxOptions).slice(1).forEach((l, k) => {
+            const o = document.createElement("option");
+            o.value = String(k + 2);
+            o.textContent = l;
+            last.appendChild(o);
+          });
+          last.value = String(q.options.length);
+          last.addEventListener("change", () => {
+            q.options = letterList(Number(last.value));
+            if (!labelsOf(q).includes(q.answer)) q.answer = "";
+            draw();
+          });
+          range.appendChild(last);
+
+          add(card, "p", "Correct answer – tap the letter:", MUTED + ";margin:0 0 6px");
+          const pills = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:6px");
+          const letterButtons = labelsOf(q).map(letter => {
+            const b = add(pills, "button", letter);
+            b.type = "button";
+            b.addEventListener("click", () => {
+              q.answer = letter;
+              letterButtons.forEach(([bb, l]) => paintPick(bb, l === letter, true));
+            });
+            return [b, letter];
+          });
+          letterButtons.forEach(([b, l]) => paintPick(b, l === q.answer, true));
+
+          add(card, "p",
+            "Tip: the next Matching / Map question you add copies these letters automatically.",
+            "margin:8px 0 0;font-size:12px;color:#9A6A00");
+          return;
         }
 
         add(card, "p", "Choices – tap the label of the correct one:",
@@ -2140,6 +2296,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
       if (type === "MCQ") q.options = Array(TYPES.MCQ.startOptions).fill("");
       if (type === "MATCH") {
         q.labels = previous ? previous.labels : "roman";
+        if (previous && previous.lettersOnly) q.lettersOnly = true;
         q.options = previous
           ? [...previous.options]
           : Array(TYPES.MATCH.startOptions).fill("");
@@ -2231,9 +2388,11 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 
           const out = { type: q.type, text, options: filled, answer: q.answer };
           if (q.type === "MATCH") out.labels = q.labels || "roman";
+          if (q.type === "MATCH" && q.lettersOnly) out.lettersOnly = true;
           if ((q.instruction || "").trim()) out.instruction = q.instruction.trim();
           if ((q.title || "").trim()) out.title = q.title.trim();
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
+          if (q.image) out.image = q.image;
           clean.push(out);
           return;
         }
@@ -2247,6 +2406,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         if ((q.instruction || "").trim()) out.instruction = q.instruction.trim();
         if ((q.title || "").trim()) out.title = q.title.trim();
         if ((q.heading || "").trim()) out.heading = q.heading.trim();
+        if (q.image) out.image = q.image;
         clean.push(out);
       });
 
