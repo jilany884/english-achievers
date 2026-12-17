@@ -1105,6 +1105,62 @@ function runTest(item, me) {
 
     let lastType = null;
     let lastMatch = null;
+    let groupTable = false;   // this Fill in the blank group shows as a table
+    let formTable = null;
+
+    // One row of a form table: "Label: text ______" -> label | text with the box
+    const formRow = (table, text, i) => {
+      const tr = add(table, "tr");
+      const cell = "border:1px solid #C9D1E0;padding:8px 9px;vertical-align:middle;" +
+        "line-height:2;font-size:15px;color:#17233B";
+      const raw = String(text || "");
+      const cut = raw.indexOf(":");
+      let right;
+      if (cut > 0) {
+        add(tr, "td", raw.slice(0, cut + 1).trim(), cell + ";width:42%;background:#F7F9FC;color:#3A4560");
+        right = add(tr, "td", "", cell);
+      } else {
+        right = add(tr, "td", "", cell);
+        right.colSpan = 2;
+      }
+      const rest = cut > 0 ? raw.slice(cut + 1).trim() : raw.trim();
+      if (i === null) {
+        right.textContent = rest;
+        return;
+      }
+      tr.dataset.q = String(i);
+      if (kit) right.appendChild(kit.flagButton(i));
+      const input = document.createElement("input");
+      input.type = "text";
+      input.autocomplete = "off";
+      input.autocapitalize = "off";
+      input.spellcheck = false;
+      input.setAttribute("autocorrect", "off");
+      input.setAttribute("data-answer", "1");
+      input.value = answers[i] || "";
+      input.setAttribute("aria-label", "Answer " + (i + 1));
+      input.style.cssText =
+        "width:110px;max-width:100%;padding:2px 6px;margin:0 3px;font-size:15px;" +
+        "border:0;border-bottom:2px solid #1746a2;background:#F3F6FF;" +
+        "border-radius:4px 4px 0 0;color:#1746a2;font-weight:bold";
+      input.addEventListener("input", () => save(i, input.value.trim()));
+      const num = () => {
+        const b = document.createElement("strong");
+        b.textContent = String(i + 1);
+        right.appendChild(b);
+        right.appendChild(input);
+      };
+      const parts = rest.split(/_{3,}/);
+      if (parts.length > 1) {
+        if (parts[0].trim()) right.appendChild(document.createTextNode(parts[0].trim() + " "));
+        num();
+        const after = parts.slice(1).join(" ").trim();
+        if (after) right.appendChild(document.createTextNode(" " + after));
+      } else {
+        if (rest) right.appendChild(document.createTextNode(rest + " "));
+        num();
+      }
+    };
 
     qs.forEach((q, j) => {
       const i = first + j;
@@ -1124,6 +1180,8 @@ function runTest(item, me) {
           "color:#3A4560;white-space:pre-wrap");
 
         lastType = q.type;
+        groupTable = q.type === "GAP" && !!q.table;
+        formTable = null;
       }
 
       // Map, plan or diagram for this group
@@ -1147,11 +1205,13 @@ function runTest(item, me) {
 
       // Title and sub-headings inside a group (form or notes layout)
       if (q.title) {
+        formTable = null;
         add(paper, "p", q.title,
           "margin:10px 0 6px;padding:9px 12px;border:1.5px solid #17233B;border-radius:6px;" +
           "text-align:center;font-weight:bold;font-size:16px;color:#111A30");
       }
       if (q.heading) {
+        formTable = null;
         add(paper, "p", q.heading,
           "margin:14px 0 2px;font-weight:bold;font-style:italic;font-size:15px;color:#1746a2");
       }
@@ -1219,6 +1279,21 @@ function runTest(item, me) {
         }
         paintTicks();
         return;
+      }
+
+      // Fill in the blank as a form table, like the paper
+      if (q.type === "GAP" && groupTable) {
+        if (!formTable) {
+          formTable = add(paper, "table", "",
+            "width:100%;border-collapse:collapse;margin:6px 0 14px;table-layout:fixed");
+        }
+        (q.rows || []).forEach(r => formRow(formTable, r, null));
+        formRow(formTable, q.text, i);
+        return;
+      }
+      // Info rows outside a table show as plain lines
+      if (q.type === "GAP" && q.rows && q.rows.length) {
+        q.rows.forEach(r => add(paper, "p", r, "margin:8px 0 0;font-size:15px;color:#3A4560"));
       }
 
       const item = add(paper, "div", "",
@@ -2097,8 +2172,74 @@ function pickManyEditor(card, q, redraw) {
   }
 }
 
+// Fill in the blank: "Show this group as a table" + info rows (no answer)
+function gapGroupStart(questions, i) {
+  let j = i;
+  while (j > 0 && questions[j - 1].type === "GAP" && !(questions[j].instruction || "").trim()) j--;
+  return j;
+}
+
+function formTableBox(card, q, i, questions, redraw) {
+  const start = gapGroupStart(questions, i);
+  const lead = questions[start];
+  if (start === i) {
+    const row = add(card, "label", "",
+      "display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;" +
+      "font-weight:bold;color:#17233B;cursor:pointer");
+    const tick = document.createElement("input");
+    tick.type = "checkbox";
+    tick.checked = !!q.table;
+    tick.style.cssText = "width:18px;height:18px;margin:0";
+    row.appendChild(tick);
+    add(row, "span", "📋 Show this group as a table");
+    tick.addEventListener("change", () => {
+      if (tick.checked) q.table = true; else delete q.table;
+      redraw();
+    });
+    if (q.table) {
+      add(card, "p", "Write each question as Label: text ______ . The part before : goes in the " +
+        "left column. Every Fill in the blank after this one joins the table until new instructions start.",
+        "margin:-4px 0 8px;font-size:12px;color:#65718A;line-height:1.5");
+    }
+  }
+  if (!lead.table) return;
+
+  const box = add(card, "div", "",
+    "margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#F7F9FC;border:1px dashed #C9D1E0");
+  add(box, "p", "Info rows above this question (no answer)",
+    "margin:0 0 6px;font-size:12px;font-weight:bold;color:#1746a2");
+  (q.rows || []).forEach((r, k) => {
+    const line = add(box, "div", "", "display:flex;gap:6px;align-items:center;margin:0 0 6px");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = r;
+    input.placeholder = "Example: Family name: Lee";
+    input.style.cssText =
+      "flex:1;min-width:0;padding:8px;border:1px solid #C9D1E0;border-radius:8px;background:white";
+    input.addEventListener("input", () => { q.rows[k] = input.value; });
+    line.appendChild(input);
+    const off = add(line, "button", "✕",
+      "flex:none;border:0;background:transparent;color:#C0392B;font-size:15px;padding:2px 6px");
+    off.type = "button";
+    off.addEventListener("click", () => {
+      q.rows.splice(k, 1);
+      if (!q.rows.length) delete q.rows;
+      redraw();
+    });
+  });
+  const more = add(box, "button", "+ Info row",
+    "border:0;background:transparent;color:#1746a2;font-size:12px;font-weight:bold;padding:0");
+  more.type = "button";
+  more.addEventListener("click", () => {
+    q.rows = q.rows || [];
+    q.rows.push("");
+    redraw();
+  });
+}
+
 function questionBuilder(parent, initial, numberOffset, onChange) {
-  let questions = (initial || []).map(q => ({ ...q, options: q.options ? [...q.options] : undefined }));
+  let questions = (initial || []).map(q => ({ ...q, options: q.options ? [...q.options] : undefined,
+    rows: q.rows ? [...q.rows] : undefined }));
 
   const count = add(parent, "p", "", MUTED + ";margin:0 0 6px");
   const list = add(parent, "div");
@@ -2203,6 +2344,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
       }
 
       pictureBox(card, q, draw);
+      if (q.type === "GAP") formTableBox(card, q, i, questions, draw);
 
       // Optional title / sub-heading shown above this question
       [["title", "🏷 Title", "Example: Tea Production in Bangladesh"],
@@ -2590,6 +2732,11 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         }
 
         const out = { type: q.type, text, answer: q.answer };
+        if (q.type === "GAP" && q.table) out.table = true;
+        if (q.type === "GAP" && Array.isArray(q.rows)) {
+          const rows = q.rows.map(r => String(r || "").trim()).filter(Boolean);
+          if (rows.length) out.rows = rows;
+        }
         if ((q.instruction || "").trim()) out.instruction = q.instruction.trim();
         if ((q.title || "").trim()) out.title = q.title.trim();
         if ((q.heading || "").trim()) out.heading = q.heading.trim();
