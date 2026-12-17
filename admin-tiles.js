@@ -22,7 +22,7 @@
     adminAccountHistory: "Approvals & status",
     adminBatchProgress: "Progress by batch",
     adminReports: "Download data",
-    adminBugs: "Beta problem reports"
+    adminBugs: "Problems sent by users"
   };
   var PRACTICE_ORDER = ["adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "manageMaterials"];
 

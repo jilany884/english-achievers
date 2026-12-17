@@ -600,6 +600,25 @@ function drawTeacherProfile(wrap, batches, editing) {
     sb.addEventListener("click", () => { openBatches(); markNav("teacherBatches"); });
   }
 
+  // ---------- help & report a problem (beta.js)
+  if (window.eaReportProblem) {
+    const hp = add(wrap, "div", null, "tp-card");
+    hp.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px";
+    const hpText = add(hp, "div");
+    const hpHead = add(hpText, "h3", "", null);
+    hpHead.style.cssText = "margin:0 0 4px;display:flex;align-items:center;gap:8px";
+    const hpIc = add(hpHead, "span", "", null);
+    hpIc.style.cssText = "display:inline-flex;color:#283593";
+    hpIc.innerHTML = icon("help", 18, 2);
+    add(hpHead, "span", "Help & report a problem");
+    const hpNote = add(hpText, "p", "Something not working? Tell us. " + (window.eaAppVersion || ""), null);
+    hpNote.style.cssText = "margin:0;font-size:13px;color:#65718A";
+    const hpBtn = add(hp, "button", "Report", "tp-grey");
+    hpBtn.type = "button";
+    hpBtn.style.flex = "none";
+    hpBtn.addEventListener("click", () => window.eaReportProblem());
+  }
+
   // ---------- password
   const pw = add(wrap, "div", null, "tp-card");
   add(pw, "h3", "🔒 Change password");

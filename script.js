@@ -1200,10 +1200,10 @@ $("restrictedLogout").addEventListener("click", logout);
 async function setStatus(uid, status) {
   try {
     await updateDoc(doc(db, "users", uid), { status, statusChangedAt: serverTimestamp() });   // the notification sender uses the time
-    await renderAdminStudents();
+    await renderAdminStudents(studentFilterMemo);
   } catch (error) {
     alert("Error: " + error.message);
-    await renderAdminStudents();
+    await renderAdminStudents(studentFilterMemo);
   }
 }
 
@@ -1631,7 +1631,8 @@ function createStudentCard(student, batches, allowStatusActions = false) {
 // ADMIN: STUDENT MANAGEMENT
 // =====================================
 
-async function renderAdminStudents() {
+async function renderAdminStudents(keep) {
+  keep = keep && typeof keep === "object" ? keep : {};
   if (currentUserRole !== "admin") {
     $("pageContent").textContent = "Admin access required.";
     return;
@@ -1647,11 +1648,12 @@ async function renderAdminStudents() {
       </button>
 
       <div id="studentCount" style="margin:15px 0"></div>
+      <div id="studentTools"></div>
       <div id="studentsList">Loading students...</div>
     </div>
   `;
 
-  $("refreshStudents").addEventListener("click", renderAdminStudents);
+  $("refreshStudents").addEventListener("click", () => renderAdminStudents(studentFilterMemo));
 
   try {
     const [studentSnap, batches] = await Promise.all([
@@ -1698,15 +1700,174 @@ async function renderAdminStudents() {
       $("studentCount").appendChild(alertBox);
     }
 
-    students.forEach(student => {
-      list.appendChild(createStudentCard(student, batches, true));
-    });
+    studentFinder(students, batches, list, keep);
 
   } catch (error) {
     console.error("Student loading error:", error);
     $("studentsList").textContent =
       "Error loading students: " + error.message;
   }
+}
+
+// the filters stay the same after Approve / Reject / Refresh
+let studentFilterMemo = {};
+
+// Search, status and batch filters, and approving many at once
+// (Admin > Students). Approving uses the same fields as one
+// Approve press: status + statusChangedAt.
+function studentFinder(students, batches, list, keep) {
+  const tools = $("studentTools");
+  tools.innerHTML = "";
+  const el = (tag, css, text) => {
+    const e = document.createElement(tag);
+    if (css) e.style.cssText = css;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const FIELD = "box-sizing:border-box;padding:12px;border:1.5px solid #E1E5F2;border-radius:12px;background:#fff;" +
+    "color:#10173A;font-size:14px;margin:0;font-family:inherit";
+
+  const search = el("input", FIELD + ";width:100%");
+  search.type = "search";
+  search.placeholder = "Search name, email or phone";
+  search.setAttribute("aria-label", "Search students");
+  search.value = keep.text || "";
+
+  const chips = el("div", "display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0");
+  let status = keep.status || "all";
+  const STATUS = [["all", "All"], ["pending", "Waiting"], ["active", "Approved"], ["rejected", "Rejected"]];
+  const count = v => v === "all" ? students.length : students.filter(st => st.status === v).length;
+  const chipButtons = STATUS.map(([v, t]) => {
+    const b = el("button", "", t + " " + count(v));
+    b.type = "button";
+    b.dataset.v = v;
+    b.addEventListener("click", () => { status = v; draw(); });
+    chips.appendChild(b);
+    return b;
+  });
+
+  const batchSel = el("select", FIELD + ";width:100%;margin-top:10px");
+  batchSel.setAttribute("aria-label", "Filter by batch");
+  [["", "All batches"], ["none", "No batch yet"], ...batches.map(b => [b.id, b.name])].forEach(([v, t]) => {
+    const o = el("option", "", t);
+    o.value = v;
+    batchSel.appendChild(o);
+  });
+  batchSel.value = keep.batch || "";
+  if (batchSel.selectedIndex < 0) batchSel.value = "";
+
+  const shownLine = el("p", "margin:10px 0 0;font-size:13px;color:#5A6482");
+
+  // shown only when the list has students waiting for approval
+  const bulk = el("div", "display:none;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 0;padding:10px 12px;" +
+    "border-radius:12px;background:#EEF0FA");
+  const allLabel = el("label", "display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#141C5E;cursor:pointer;margin:0");
+  const allBox = el("input", "width:20px;height:20px;margin:0;accent-color:#283593");
+  allBox.type = "checkbox";
+  allLabel.append(allBox, document.createTextNode("Select all waiting"));
+  const approveSel = el("button", "margin-left:auto;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;" +
+    "background:#16865B;color:#fff;cursor:pointer");
+  approveSel.type = "button";
+  const bulkNote = el("p", "flex-basis:100%;margin:0;font-size:12px;color:#5A6482");
+  bulk.append(allLabel, approveSel, bulkNote);
+
+  tools.append(search, chips, batchSel, shownLine, bulk);
+
+  const picked = new Set();
+  let shownPending = [];
+
+  function paintChips() {
+    chipButtons.forEach(b => {
+      const on = b.dataset.v === status;
+      b.style.cssText = "border-radius:18px;padding:8px 13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;" +
+        (on ? "border:0;background:#283593;color:#fff" : "border:1.5px solid #E1E5F2;background:#fff;color:#141C5E");
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function paintBulk() {
+    const n = shownPending.filter(st => picked.has(st.uid)).length;
+    bulk.style.display = shownPending.length ? "flex" : "none";
+    approveSel.textContent = "Approve selected (" + n + ")";
+    approveSel.disabled = n === 0;
+    approveSel.style.opacity = n ? "1" : ".5";
+    allBox.checked = !!shownPending.length && n === shownPending.length;
+    bulkNote.textContent = "Tick the students you know. Approved students can then log in.";
+  }
+
+  function draw() {
+    paintChips();
+    const t = search.value.trim().toLowerCase();
+    const bv = batchSel.value;
+    const shown = students.filter(st => {
+      if (status !== "all" && st.status !== status) return false;
+      if (bv === "none" && st.batchId) return false;
+      if (bv && bv !== "none" && st.batchId !== bv) return false;
+      if (!t) return true;
+      return [st.name, st.email, st.phone].some(v => String(v || "").toLowerCase().includes(t));
+    });
+    shownPending = shown.filter(st => st.status === "pending");
+    [...picked].forEach(uid => { if (!shownPending.some(st => st.uid === uid)) picked.delete(uid); });
+    studentFilterMemo = { text: search.value, status, batch: bv };
+    shownLine.textContent = "Showing " + shown.length + " of " + students.length + " students";
+
+    list.innerHTML = "";
+    if (!shown.length) {
+      list.appendChild(el("p", "margin:14px 0;padding:16px;border-radius:12px;background:#F5F7FB;color:#5A6482;text-align:center",
+        "No students match. Try another name or filter."));
+    }
+    shown.forEach(student => {
+      const card = createStudentCard(student, batches, true);
+      if (student.status === "pending") {
+        const pick = el("label", "display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;font-weight:700;color:#283593;cursor:pointer");
+        const box = el("input", "width:20px;height:20px;margin:0;accent-color:#283593");
+        box.type = "checkbox";
+        box.checked = picked.has(student.uid);
+        box.setAttribute("aria-label", "Select " + (student.name || "student"));
+        box.addEventListener("change", () => {
+          if (box.checked) picked.add(student.uid); else picked.delete(student.uid);
+          paintBulk();
+        });
+        pick.append(box, document.createTextNode("Select"));
+        card.prepend(pick);
+      }
+      list.appendChild(card);
+    });
+    paintBulk();
+  }
+
+  allBox.addEventListener("change", () => {
+    shownPending.forEach(st => { if (allBox.checked) picked.add(st.uid); else picked.delete(st.uid); });
+    draw();
+  });
+
+  approveSel.addEventListener("click", async () => {
+    const chosen = shownPending.filter(st => picked.has(st.uid));
+    if (!chosen.length) return;
+    const names = chosen.slice(0, 5).map(st => st.name || st.email || "Student").join(", ") +
+      (chosen.length > 5 ? " and " + (chosen.length - 5) + " more" : "");
+    if (!(await eaConfirm("Approve " + chosen.length + " student(s)? " + names + ". They will be able to log in."))) return;
+    approveSel.disabled = true;
+    let done = 0;
+    const failed = [];
+    for (const st of chosen) {
+      approveSel.textContent = "Approving " + (done + failed.length + 1) + " of " + chosen.length + "...";
+      try {
+        await updateDoc(doc(db, "users", st.uid), { status: "active", statusChangedAt: serverTimestamp() });
+        done++;
+      } catch (error) {
+        console.error("Approve error:", error);
+        failed.push(st.name || st.email || st.uid);
+      }
+    }
+    if (failed.length) alert(done + " approved. Could not approve: " + failed.join(", "));
+    renderAdminStudents({ text: search.value, status, batch: batchSel.value });
+  });
+
+  let timer = null;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(draw, 150); });
+  batchSel.addEventListener("change", draw);
+  draw();
 }
 
 // =====================================

@@ -1,13 +1,13 @@
 // =====================================================
-// ENGLISH ACHIEVERS – BETA TESTING
-// - "BETA" badge next to the app name
-// - 🐞 "Report a problem" button for everyone who is logged in
-//   (students, teachers, admin). Write what went wrong and add
-//   a screenshot if you like. The page, phone and time are
-//   saved automatically.
-// - Admin: "🐞 Beta Reports" page – see every report, mark it
+// ENGLISH ACHIEVERS – PROBLEM REPORTS
+// - "Help & report a problem" in Profile (students, teachers):
+//   write what went wrong and add a screenshot if you like.
+//   The page, phone and time are saved automatically.
+//   window.eaReportProblem() opens it.
+// - Admin: "Problem reports" page – see every report, mark it
 //   Fixed / Open, delete.
-// Turn the beta off later: set BETA = false below.
+// SHOW_BETA = true brings back the BETA badge and the small
+// "Report" button on every page (for a testing period).
 // =====================================================
 
 import {
@@ -15,8 +15,9 @@ import {
   collection, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 
-const BETA = true;
-const VERSION = "Beta 0.9 · " + "Dec 2026";
+const SHOW_BETA = false;
+const VERSION = "Version 1.4";
+window.eaAppVersion = VERSION;
 
 const $ = id => document.getElementById(id);
 const CARD = "padding:14px;border:1px solid #E1E6EF;border-radius:12px;margin:10px 0;background:#fff;color:#17233B";
@@ -57,7 +58,7 @@ async function writeRaw(ref, data) {
 
 // ---------- BETA badge
 function addBadge() {
-  if (!BETA || $("eaBetaBadge")) return;
+  if (!SHOW_BETA || $("eaBetaBadge")) return;
   const name = document.querySelector(".topbar .brand h2");
   if (!name) return;
   const b = document.createElement("span");
@@ -84,7 +85,7 @@ function deviceInfo() {
 }
 
 function addReportButton() {
-  if (!BETA || $("eaBugBtn")) return;
+  if (!SHOW_BETA || $("eaBugBtn")) return;
   const b = document.createElement("button");
   b.id = "eaBugBtn";
   b.type = "button";
@@ -133,17 +134,19 @@ async function shrinkImage(file) {
   return out;
 }
 
-function openReport() {
+function openReport(fromPage) {
   if (!profile) { alert("Please login first."); return; }
-  const where = pageName();
+  const where = typeof fromPage === "string" ? fromPage : pageName();
 
   const layer = document.createElement("div");
   layer.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(10,15,30,.6);display:flex;" +
     "align-items:flex-end;justify-content:center";
   const sheet = add(layer, "div", "", "width:100%;max-width:560px;max-height:92vh;overflow:auto;background:#fff;" +
     "color:#17233B;border-radius:18px 18px 0 0;padding:18px 16px 24px;box-sizing:border-box");
-  add(sheet, "h3", "🐞 Report a problem", "margin:0 0 4px");
-  add(sheet, "p", "Tell us what went wrong. Page: " + where, MUTED + ";margin:0 0 12px");
+  add(sheet, "h3", "Report a problem", "margin:0 0 4px");
+  add(sheet, "p", typeof fromPage === "string"
+    ? "Tell us what went wrong and on which page."
+    : "Tell us what went wrong. Page: " + where, MUTED + ";margin:0 0 12px");
 
   const type = document.createElement("select");
   type.style.cssText = "width:100%;box-sizing:border-box;padding:12px;margin:0 0 10px";
@@ -156,7 +159,7 @@ function openReport() {
   const text = document.createElement("textarea");
   text.rows = 5;
   text.maxLength = 2000;
-  text.placeholder = "What happened? What did you expect? (Bangla or English is fine)";
+  text.placeholder = "Which page? What happened? What did you expect? (Bangla or English is fine)";
   text.dataset.betaReport = "1";
   text.style.cssText = "width:100%;box-sizing:border-box;padding:12px;margin:0 0 10px;font-size:15px";
   sheet.appendChild(text);
@@ -247,8 +250,8 @@ async function renderAdminReports(filter = "open") {
   const content = $("pageContent");
   content.innerHTML = "";
   const wrap = add(content, "div", "", "padding:5px");
-  add(wrap, "h2", "🐞 Beta Reports");
-  add(wrap, "p", "Problems and ideas sent by testers. " + VERSION, MUTED);
+  add(wrap, "h2", "Problem reports");
+  add(wrap, "p", "Problems and ideas sent by students and teachers. " + VERSION, MUTED);
   const tabs = add(wrap, "div", "", "display:flex;gap:8px;margin:12px 0");
   const list = add(wrap, "div", "", "");
   list.textContent = "Loading...";
@@ -313,13 +316,14 @@ function addAdminButton() {
     const b = document.createElement("button");
     b.className = "tool-item";
     b.dataset.page = "adminBugs";
-    b.innerHTML = "🐞 <span>Beta Reports</span> ›";
+    b.innerHTML = "<span>Problem reports</span> ›";
     anchor.before(b);
   }
 }
 
 // ---------- start
-if (BETA) {
+window.eaReportProblem = () => openReport("Sent from Profile");
+{
   addBadge();
   addReportButton();
   addAdminButton();

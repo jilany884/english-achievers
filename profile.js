@@ -923,6 +923,21 @@ function drawProfile(wrap) {
     trBtn.addEventListener("click", () => showTour(course === "spoken"));
   }
 
+  // ---------- help & report a problem (beta.js)
+  if (window.eaReportProblem) {
+    const hp = add(wrap, "div", "", CARD + ";display:flex;justify-content:space-between;align-items:center;gap:12px");
+    const hpText = add(hp, "div");
+    const hpHead = add(hpText, "h3", "", "margin:0 0 4px;display:flex;align-items:center;gap:8px");
+    const hpIc = add(hpHead, "span", "", "display:inline-flex;color:#283593");
+    hpIc.innerHTML = icon("help", 18, 2);
+    add(hpHead, "span", "Help & report a problem");
+    add(hpText, "p", "Something not working? Tell us. " + (window.eaAppVersion || ""), MUTED + ";margin:0;font-size:13px");
+    const hpBtn = add(hp, "button", "Report", "flex:none;padding:9px 16px;border-radius:10px;border:0;" +
+      "background:#ECEEFB;color:#283593;font-weight:bold;font-size:14px");
+    hpBtn.type = "button";
+    hpBtn.addEventListener("click", () => window.eaReportProblem());
+  }
+
   // ---------- password
   const pw = add(wrap, "div", "", CARD);
   add(pw, "h3", "🔒 Change password", "margin:0 0 8px");
