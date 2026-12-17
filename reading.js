@@ -360,6 +360,12 @@ function isCorrect(q, given) {
     return q.answer.split("/").map(normalise).includes(normalise(given));
   }
 
+  // Choose TWO / THREE letters: every question of the set shares the key "A,C,E",
+  // so each right letter counts, in any order
+  if (q.type === "MCQ" && String(q.answer).includes(",")) {
+    return String(q.answer).toLowerCase().split(",").includes(String(given).toLowerCase());
+  }
+
   return String(given).toLowerCase() === String(q.answer).toLowerCase();
 }
 
@@ -463,6 +469,9 @@ function answerLabel(q, value) {
 
 function correctLabel(q) {
   if (q.answer === undefined || q.answer === null || q.answer === "") return "–";
+  if (q.type === "MCQ" && String(q.answer).includes(",")) {
+    return String(q.answer).split(",").map(a => answerLabel(q, a)).join("  and  ") + "  (any order)";
+  }
   return q.type === "GAP"
     ? q.answer.split("/").join(" or ")
     : answerLabel(q, q.answer);
@@ -1211,6 +1220,71 @@ function runTest(item, me) {
       if (q.heading) {
         add(paper, "p", q.heading,
           "margin:14px 0 2px;font-weight:bold;font-style:italic;font-size:15px;color:#1746a2");
+      }
+
+      // Choose TWO / THREE letters: one set of ticks answers the whole set
+      if (q.pickNext) return;
+      if (q.pick) {
+        const many = q.pick;
+        const word = PICK_WORDS[many] || String(many);
+        const set = add(paper, "div", "",
+          "display:flex;gap:10px;padding:10px 0;border-top:1px solid #F0F2F6");
+        set.dataset.q = String(i);
+        add(set, "strong", (i + 1) + "–" + (i + many) + ".",
+          "min-width:26px;font-size:15px;line-height:1.7;white-space:nowrap");
+        const box = add(set, "div", "", "flex:1;min-width:0");
+        for (let k = 1; k < many; k++) add(box, "span", "").dataset.q = String(i + k);  // grid jumps here too
+        if (kit) box.appendChild(kit.flagButton(i));
+        add(box, "p", q.text, "margin:0 0 4px;font-size:15px;line-height:1.7");
+        const hint = add(box, "p", "", "margin:0 0 6px;font-size:13px;font-weight:bold");
+        const ticked = () => {
+          const out = [];
+          for (let k = 0; k < many; k++) if (answers[i + k]) out.push(answers[i + k]);
+          return out;
+        };
+        const ticks = q.options.map((o, k) => {
+          const value = labelFor(q, k);
+          const b = add(box, "button", "");
+          b.type = "button";
+          add(b, "span", "");
+          add(b, "span", value, "font-weight:bold;min-width:16px");
+          add(b, "span", o, "flex:1;text-align:left");
+          b.addEventListener("click", () => {
+            let now = ticked();
+            if (now.includes(value)) now = now.filter(v => v !== value);
+            else if (now.length < many) now.push(value);
+            else {
+              hint.style.color = "#C0392B";
+              hint.textContent = "You can tick only " + word + ". Untick one first.";
+              return;
+            }
+            now.sort();
+            for (let k = 0; k < many; k++) save(i + k, now[k] || "");
+            paintTicks();
+          });
+          return [b, value];
+        });
+        function paintTicks() {
+          const now = ticked();
+          hint.style.color = now.length === many ? "#16865B" : "#1746a2";
+          hint.textContent = "Tick " + word + " letters  (" + now.length + " of " + many + " ticked)";
+          ticks.forEach(([b, value]) => {
+            const on = now.includes(value);
+            b.style.cssText =
+              "display:flex;gap:10px;align-items:flex-start;width:100%;padding:8px 10px;" +
+              "margin:4px 0;border-radius:8px;font-size:14px;line-height:1.5;" +
+              (on ? "background:#EAF0FF;color:#17233B;border:1.5px solid #1746a2"
+                  : "background:white;color:#17233B;border:1.5px solid #C9D1E0");
+            b.firstChild.textContent = on ? "✓" : "";
+            b.firstChild.style.cssText =
+              "display:inline-grid;place-items:center;flex:none;width:20px;height:20px;" +
+              "border-radius:5px;font-size:13px;font-weight:bold;" +
+              (on ? "background:#1746a2;color:white;border:1.5px solid #1746a2"
+                  : "background:white;border:1.5px solid #9AA6BF");
+          });
+        }
+        paintTicks();
+        return;
       }
 
       const item = add(paper, "div", "",
@@ -2005,6 +2079,85 @@ function pictureBox(card, q, redraw) {
 
 // Tap-to-build question editor. `numberOffset` keeps numbering
 // continuous across the passages of a full test.
+// Choose TWO / THREE letters: the admin picks how many, then taps the correct letters (saved as "A,C,E")
+const PICK_WORDS = { 2: "TWO", 3: "THREE" };
+
+function pickInstruction(many, count) {
+  return "Choose " + PICK_WORDS[many] + " letters, A–" + String.fromCharCode(64 + count) + ".";
+}
+
+function pickManyEditor(card, q, redraw) {
+  const chosen = () => String(q.answer || "").split(",").filter(Boolean);
+
+  const howMany = add(card, "div", "", "display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px");
+  add(howMany, "span", "How many correct letters?", MUTED);
+  [2, 3].forEach(n => {
+    const b = add(howMany, "button", PICK_WORDS[n]);
+    b.type = "button";
+    paintPick(b, q.pick === n, false);
+    b.addEventListener("click", () => {
+      if (q.pick === n) return;
+      const filled = q.options.filter(o => (o || "").trim()).length;
+      const auto = /^Choose (TWO|THREE) letters, A–[A-Z]\.$/.test((q.instruction || "").trim());
+      q.pick = n;
+      q.answer = chosen().slice(0, n).join(",");
+      if (n === 3 && q.options.length < 7) q.options = q.options.concat(Array(7 - q.options.length).fill(""));
+      if (auto) q.instruction = pickInstruction(n, Math.max(filled, n === 3 ? 7 : 5));
+      redraw();
+    });
+  });
+
+  add(card, "p", "Choices – tap the " + PICK_WORDS[q.pick] + " correct letters:", MUTED + ";margin:0 0 6px");
+  const picks = [];
+
+  q.options.forEach((option, k) => {
+    const letter = String.fromCharCode(65 + k);
+    const row = add(card, "div", "", "display:flex;gap:8px;align-items:center;margin:6px 0");
+    const pick = add(row, "button", letter);
+    pick.type = "button";
+    picks.push([pick, letter]);
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = option;
+    input.placeholder = "Choice " + letter + (k > q.pick ? " (optional)" : "");
+    input.style.cssText =
+      "flex:1;padding:10px;border:1px solid #E1E6EF;border-radius:8px;background:white";
+    input.addEventListener("input", () => { q.options[k] = input.value; });
+    row.appendChild(input);
+
+    pick.addEventListener("click", () => {
+      let now = chosen();
+      if (now.includes(letter)) now = now.filter(l => l !== letter);
+      else now = [...now, letter].slice(-q.pick);          // one tap too many replaces the oldest
+      q.answer = now.sort().join(",");
+      paint();
+    });
+  });
+
+  const note = add(card, "p", "", "margin:8px 0 0;font-size:12px;font-weight:bold");
+  function paint() {
+    const now = chosen();
+    const left = q.pick - now.length;
+    picks.forEach(([b, l]) => paintPick(b, now.includes(l), true));
+    note.style.color = left ? "#9A6A00" : "#16865B";
+    note.textContent = left
+      ? "Tap " + left + " more correct letter" + (left === 1 ? "" : "s") + "."
+      : "✓ Correct: " + now.join(", ") + ". Students get 1 mark for each, in any order.";
+  }
+  paint();
+
+  if (q.options.length < TYPES.MCQ.maxOptions) {
+    const more = add(card, "button", "+ Add choice",
+      "border:0;background:transparent;color:#1746a2;font-weight:bold;padding:6px 0");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      q.options.push("");
+      redraw();
+    });
+  }
+}
+
 function questionBuilder(parent, initial, numberOffset, onChange) {
   let questions = (initial || []).map(q => ({ ...q, options: q.options ? [...q.options] : undefined }));
 
@@ -2020,14 +2173,35 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         " (" + questions.length + "). Tap the correct answer for each one."
       : "No questions yet. Add one with the buttons below.";
 
+    // Choose TWO / THREE: the first question is always followed by the rest of its set
+    const fixed = [];
+    questions.forEach(x => {
+      if (x.pickNext) return;
+      fixed.push(x);
+      for (let k = 1; k < (x.pick || 0); k++) fixed.push({ type: "MCQ", pickNext: true, text: "", answer: "" });
+    });
+    questions = fixed;
+
     questions.forEach((q, i) => {
+      if (q.pickNext) {
+        let lead = i;
+        while (lead > 0 && questions[lead].pickNext) lead--;
+        add(list, "div", "Q" + (first + i) + " · answered together with Q" + (first + lead) +
+          " (Choose " + PICK_WORDS[questions[lead].pick] + ", 1 mark each)",
+          "padding:8px 12px;margin:-4px 0 10px;border-radius:10px;background:#F1F4FA;" +
+          "border:1px dashed #C9D1E0;font-size:12px;color:#65718A");
+        return;
+      }
+
       const card = add(list, "div", "",
         "padding:12px;margin:10px 0;border-radius:12px;background:#F8F9FC;" +
         "border:1px solid #E1E6EF;border-left:4px solid #1746a2");
 
       const head = add(card, "div", "",
         "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px");
-      add(head, "strong", "Q" + (first + i) + " · " + TYPES[q.type].label,
+      add(head, "strong", (q.pick
+        ? "Q" + (first + i) + "–" + (first + i + q.pick - 1) + " · Choose " + PICK_WORDS[q.pick] + " letters"
+        : "Q" + (first + i) + " · " + TYPES[q.type].label),
         "font-size:13px;color:#1746a2");
 
       const tools = add(head, "div", "", "display:flex;gap:4px");
@@ -2038,7 +2212,11 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         const up = add(tools, "button", "↑", small);
         up.type = "button";
         up.addEventListener("click", () => {
-          [questions[i - 1], questions[i]] = [questions[i], questions[i - 1]];
+          const size = q.pick || 1;                               // a Choose TWO / THREE set moves together
+          let top = i - 1;
+          while (top > 0 && questions[top].pickNext) top--;
+          const moving = questions.splice(i, size);
+          questions.splice(top, 0, ...moving);
           draw();
         });
       }
@@ -2047,7 +2225,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
       del.type = "button";
       del.addEventListener("click", async () => {
         if (q.text && !(await eaConfirm("Remove question " + (first + i) + "?"))) return;
-        questions.splice(i, 1);
+        questions.splice(i, q.pick || 1);
         draw();
       });
 
@@ -2151,6 +2329,11 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           return [b, c];
         });
         buttons.forEach(([b, c]) => paintPick(b, c === q.answer, false));
+      }
+
+      if (q.pick) {
+        pickManyEditor(card, q, draw);
+        return;
       }
 
       if (q.type === "MCQ" || q.type === "MATCH") {
@@ -2312,7 +2495,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 
       // First question of a new group gets suggested instructions
       const before = questions[questions.length - 1];
-      if (!before || before.type !== type) q.instruction = DEFAULT_INSTRUCTIONS[type];
+      if (!before || before.type !== type || before.pick || before.pickNext) q.instruction = DEFAULT_INSTRUCTIONS[type];
 
       if (type === "MCQ") q.options = Array(TYPES.MCQ.startOptions).fill("");
       if (type === "MATCH") {
@@ -2333,6 +2516,22 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         if (box) box.focus();
       }
     });
+  });
+
+  // Choose TWO / THREE letters = 2 or 3 questions (1 mark each) answered with one set of ticks
+  const many = add(addRow, "button", "+ Choose TWO / THREE", GREY_BTN + ";font-size:13px;padding:11px 8px");
+  many.type = "button";
+  many.addEventListener("click", () => {
+    questions.push({ type: "MCQ", pick: 2, text: "", answer: "", options: Array(5).fill(""),
+      instruction: pickInstruction(2, 5) });
+    draw();
+    const card = list.lastElementChild && list.lastElementChild.previousElementSibling;
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      const areas = card.querySelectorAll("textarea");
+      const box = areas[areas.length - 1];
+      if (box) box.focus();
+    }
   });
 
   // Optional bulk paste
@@ -2390,10 +2589,38 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
       const first = numberOffset() + 1;
 
       questions.forEach((q, i) => {
-        const n = prefix + "Q" + (first + i) + ": ";
+        if (q.pickNext) return;                              // saved with the first question of its set
+        const n = prefix + "Q" + (first + i) + (q.pick ? "–" + (first + i + q.pick - 1) : "") + ": ";
         const text = (q.text || "").trim();
 
         if (!text) { errors.push(n + "write the question."); return; }
+
+        if (q.pick) {
+          const options = q.options.map(o => (o || "").trim());
+          const filled = options.filter(Boolean);
+          if (filled.length <= q.pick) { errors.push(n + "add at least " + (q.pick + 1) + " choices."); return; }
+          if (options.slice(0, filled.length).some(o => !o)) {
+            errors.push(n + "fill the choices in order without gaps.");
+            return;
+          }
+          const valid = filled.map((o, k) => String.fromCharCode(65 + k));
+          const picked = String(q.answer || "").split(",").filter(l => valid.includes(l));
+          if (picked.length !== q.pick) {
+            errors.push(n + "tap the " + PICK_WORDS[q.pick] + " correct letters.");
+            return;
+          }
+
+          const out = { type: "MCQ", pick: q.pick, text, options: filled, answer: picked.sort().join(",") };
+          if ((q.instruction || "").trim()) out.instruction = q.instruction.trim();
+          if ((q.title || "").trim()) out.title = q.title.trim();
+          if ((q.heading || "").trim()) out.heading = q.heading.trim();
+          if (q.image) out.image = q.image;
+          clean.push(out);
+          for (let k = 1; k < q.pick; k++) {
+            clean.push({ type: "MCQ", pickNext: true, text, options: filled, answer: out.answer });
+          }
+          return;
+        }
 
         if (q.type === "MCQ" || q.type === "MATCH") {
           const options = q.options.map(o => (o || "").trim());

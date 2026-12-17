@@ -86,6 +86,10 @@ export function isRight(type, answer, given) {
   if (given === undefined || given === null || given === "") return false;
   if (answer === undefined || answer === null || answer === "") return false;
   if (type === "GAP") return String(answer).split("/").map(normalise).includes(normalise(given));
+  // Choose TWO / THREE letters: key "A,C,E", each right letter counts
+  if (type === "MCQ" && String(answer).includes(",")) {
+    return String(answer).toLowerCase().split(",").includes(String(given).toLowerCase());
+  }
   return String(given).toLowerCase() === String(answer).toLowerCase();
 }
 
