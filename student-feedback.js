@@ -11,6 +11,7 @@ import {
   auth, db, doc, getDoc, getDocs, collection, query, where, onAuthStateChanged
 } from "./firebase.js";
 import { icon } from "./theme.js";
+import { emptyCard } from "./ea-premium.js";
 
 const $ = id => document.getElementById(id);
 let me = null;
@@ -295,8 +296,18 @@ function drawPage(body, seen) {
 
   const list = done.filter(x => filter === "all" || x.kind === filter);
   if (!list.length) {
-    add(body, "div", wait.length ? "No marks here yet. Your teacher will check your answers soon."
-      : "No feedback yet. Do a Writing or Speaking practice and your teacher will mark it.", "sf-empty");
+    if (wait.length) {
+      emptyCard(body, {
+        icon: "clock", title: "No marks here yet",
+        text: "Your teacher will check your answers soon. You will see the band and feedback here."
+      });
+    } else {
+      emptyCard(body, {
+        icon: "pen", title: "No feedback yet",
+        text: "Do a Writing or Speaking practice. Your teacher will mark it and the feedback will show here.",
+        button: "Start Writing practice", page: "writing"
+      });
+    }
     return;
   }
   list.forEach(x => {

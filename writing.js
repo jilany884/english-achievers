@@ -11,6 +11,7 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper, chartPicker } from "./task-image.js";
+import { emptyCard, criteriaPicker, criteriaTags, readCriteria } from "./ea-premium.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
 const $ = id => document.getElementById(id);
@@ -319,8 +320,11 @@ async function renderStudentWriting() {
         (module ? "background:#E6EEFF;color:#1746A2" : "background:#FFF6E3;color:#7A5A12"));
 
       if (!items.length) {
-        questionsBox.textContent =
-          "No writing questions available yet. Please check back later.";
+        questionsBox.textContent = "";
+        emptyCard(questionsBox, {
+          icon: "pen", title: "No writing questions yet",
+          text: "Your teachers will add Task 1 and Task 2 questions soon. Open this page again later."
+        });
       }
 
       // Filter chips: All / Task 1 / Task 2 (only when both kinds are here)
@@ -825,9 +829,24 @@ function renderAttemptList(box, attempts, options) {
   );
 
   if (!sorted.length) {
-    box.textContent = options.mode === "student"
-      ? "You have not submitted any writing yet."
-      : "No writing attempts found.";
+    if (options.mode === "student") {
+      emptyCard(box, {
+        icon: "pen", small: true, title: "No writing yet",
+        text: "Pick a question above and write your answer. Your band and feedback will show here.",
+        button: "Choose a question",
+        onClick: () => window.scrollTo({ top: 0, behavior: "smooth" })
+      });
+    } else if (options.status === "submitted") {
+      emptyCard(box, {
+        icon: "check", ok: true, small: true, title: "Nothing waiting to score",
+        text: "All writing here has a band. New answers will show here when students hand them in."
+      });
+    } else {
+      emptyCard(box, {
+        icon: "pen", small: true, title: "No writing here yet",
+        text: "Writing that students hand in will show here. Try another batch or status."
+      });
+    }
     return;
   }
 
@@ -908,8 +927,9 @@ function buildAttemptCard(a, options) {
     const result = add(card, "div", "",
       "margin-top:10px;padding:12px;background:#F5F7FB;border-radius:10px");
     add(result, "strong", "Band score: " + a.score);
-    if (a.feedback) {
-      add(result, "p", "Feedback: " + a.feedback,
+    const words = criteriaTags(result, a.feedback);
+    if (words) {
+      add(result, "p", "Feedback: " + words,
         "white-space:pre-wrap;line-height:1.6;margin-top:6px");
     }
     if (a.reviewedByName) {
@@ -928,24 +948,21 @@ function addReviewForm(card, a) {
   const form = add(card, "div", "",
     "margin-top:14px;padding-top:12px;border-top:1px solid #E1E6EF");
 
-  label(form, "Band score (0 to 9)");
-  const score = document.createElement("input");
-  score.type = "number";
-  score.min = "0";
-  score.max = "9";
-  score.step = "0.5";
-  score.style.cssText = INPUT;
-  if (a.score !== undefined && a.score !== null) score.value = a.score;
-  form.appendChild(score);
+  add(form, "p", "SCORE THIS WRITING",
+    "margin:0 0 2px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
+  add(form, "p", "Tap a band for each IELTS part. The overall band fills in by itself. " +
+    "You can also type the overall band only.", MUTED + ";margin:0 0 4px");
+
+  const picker = criteriaPicker(form, a.task, a.feedback, a.score);
 
   label(form, "Feedback for the student");
   const feedback = document.createElement("textarea");
   feedback.rows = 5;
-  feedback.maxLength = 5000;
+  feedback.maxLength = 4900;
   feedback.placeholder =
-    "Task response, coherence, vocabulary, grammar...";
+    "What was good, what to improve (ideas, linking, vocabulary, grammar)...";
   feedback.style.cssText = INPUT;
-  feedback.value = a.feedback || "";
+  feedback.value = readCriteria(a.feedback).text.trim();
   form.appendChild(feedback);
 
   const save = add(form, "button",
@@ -956,15 +973,17 @@ function addReviewForm(card, a) {
   const note = add(form, "p", "", "margin-top:8px;font-size:13px");
 
   save.addEventListener("click", async () => {
-    const value = parseFloat(score.value);
+    const result = picker.read();
 
     note.style.color = "#D34A4A";
 
-    if (Number.isNaN(value) || value < 0 || value > 9 ||
-        (value * 2) % 1 !== 0) {
-      note.textContent = "Enter a band from 0 to 9 in steps of 0.5.";
+    if (result.error) {
+      note.textContent = result.error;
       return;
     }
+
+    const value = result.band;
+    const text = ((result.tag ? result.tag + "\n" : "") + feedback.value.trim()).slice(0, 5000);
 
     save.disabled = true;
     save.textContent = "Saving...";
@@ -973,7 +992,7 @@ function addReviewForm(card, a) {
       await withTimeout(updateDoc(doc(db, "practiceAttempts", a.id), {
         status: "reviewed",
         score: value,
-        feedback: feedback.value.trim(),
+        feedback: text,
         reviewedBy: profile.uid,
         reviewedByName: profile.name || "Teacher",
         reviewedAt: serverTimestamp()
@@ -981,10 +1000,10 @@ function addReviewForm(card, a) {
 
       a.status = "reviewed";
       a.score = value;
-      a.feedback = feedback.value.trim();
+      a.feedback = text;
 
       note.style.color = "#16865B";
-      note.textContent = "✓ Score saved.";
+      note.textContent = "✓ Score saved: band " + value;
       save.textContent = "Update Score";
 
     } catch (error) {
@@ -1033,7 +1052,7 @@ async function renderReviews(container) {
     });
 
     count.textContent = "Showing " + items.length + " attempt(s)";
-    renderAttemptList(list, items, { mode: "review" });
+    renderAttemptList(list, items, { mode: "review", status: statusSelect.value });
   }
 
   try {

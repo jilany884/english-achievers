@@ -14,6 +14,7 @@ import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, sav
 
 import { practiceAllowed } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
+import { emptyCard, typeBreakdown } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -583,8 +584,16 @@ async function renderStudentReading() {
 
     if (tab === "results") {
       if (!data.mine.length) {
-        emptyState(body, "📊", "No results yet",
-          "Finish a test and your score, band and answers will appear here.");
+        emptyCard(body, {
+          icon: "bars", title: "No results yet",
+          text: "Finish a test and your score, band and answers will show here.",
+          button: "Start a test",
+          onClick: () => {
+            tab = data.full.length || !data.single.length ? "full" : "single";
+            storageSet(TAB_KEY, tab);
+            drawTab();
+          }
+        });
         return;
       }
       data.mine.forEach(a => body.appendChild(resultCard(a, data.map.get(a.practiceId), "student")));
@@ -594,9 +603,26 @@ async function renderStudentReading() {
     const group = tab === "full" ? data.full : data.single;
 
     if (!group.length) {
-      emptyState(body, tab === "full" ? "🏆" : "📄",
-        tab === "full" ? "No full tests yet" : "No practice passages yet",
-        "Your teachers will add new tests soon. Pull ↻ to check again.");
+      const other = tab === "full" ? "single" : "full";
+      const hasOther = data[other].length > 0;
+      emptyCard(body, {
+        icon: tab === "full" ? "award" : "book",
+        title: tab === "full" ? "No full tests yet" : "No practice passages yet",
+        text: hasOther
+          ? "Your teachers will add more soon. You can practise with the " +
+            (other === "full" ? "full tests" : "passages") + " now."
+          : "Your teachers will add new tests soon. Check again later.",
+        button: hasOther ? (other === "full" ? "See full tests" : "See passages") : "Check again",
+        onClick: () => {
+          if (hasOther) {
+            tab = other;
+            storageSet(TAB_KEY, tab);
+            drawTab();
+          } else {
+            load();
+          }
+        }
+      });
       return;
     }
 
@@ -680,15 +706,6 @@ async function renderStudentReading() {
   refresh.addEventListener("click", load);
   drawTab();
   await load();
-}
-
-function emptyState(parent, icon, title, text) {
-  const box = add(parent, "div", "",
-    "text-align:center;padding:34px 20px;border-radius:16px;background:#fff;" +
-    "border:1.5px dashed #D5DCE8");
-  add(box, "div", icon, "font-size:38px");
-  add(box, "h3", title, "margin:8px 0 4px;color:#111A30");
-  add(box, "p", text, MUTED + ";margin:0;line-height:1.6");
 }
 
 function bandPill(parent, best, dark) {
@@ -1554,6 +1571,10 @@ function renderReview(item, attempt, justFinished) {
       add(box, "strong", s.correct + "/" + s.total, "font-size:18px");
     });
   }
+
+  // how the student did in each kind of question
+  typeBreakdown(wrap, allQuestions(item), data.answers, isCorrect, q =>
+    q.type === "MATCH" && q.labels === "roman" ? "Matching headings" : (TYPES[q.type] || {}).label);
 
   if (data.total !== 40) {
     add(wrap, "p", "The band is an estimate based on the official 40-question " +

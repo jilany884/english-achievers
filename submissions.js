@@ -4,6 +4,7 @@ import {
   auth, db, doc, setDoc, getDoc, updateDoc, serverTimestamp,
   collection, getDocs, query, where, onAuthStateChanged
 } from "./firebase.js";
+import { emptyCard } from "./ea-premium.js";
 
 const $ = id => document.getElementById(id);
 
@@ -209,7 +210,8 @@ async function renderStudentAssignments() {
       list.innerHTML = "";
 
       if (!assignments.length) {
-        list.textContent = "No assignments available for your batch yet.";
+        list.textContent = "";
+        emptyCard(list, { icon: "clipboard", title: "No homework yet", text: "When your teacher gives homework to your batch, it will show here with its due date." });
         return;
       }
 

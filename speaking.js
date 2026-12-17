@@ -15,6 +15,7 @@ import {
 } from "./firebase.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
+import { emptyCard } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -482,7 +483,12 @@ async function renderStudentSpeaking() {
 
     if (tab === "results") {
       if (!data.mine.length) {
-        empty(body, "📊", "No recordings yet", "Finish a speaking practice and your scores will appear here.");
+        emptyCard(body, {
+          icon: "mic", title: "No recordings yet",
+          text: "Finish a speaking practice and your band and feedback will show here.",
+          button: "Start speaking practice",
+          onClick: () => { tab = "tests"; draw(); }
+        });
         return;
       }
       data.mine.forEach(a => body.appendChild(attemptCard(a, data.map.get(a.practiceId), "student")));
@@ -490,7 +496,10 @@ async function renderStudentSpeaking() {
     }
 
     if (!data.items.length) {
-      empty(body, "🎙️", "No speaking practice yet", "Your teachers will add new practice soon.");
+      emptyCard(body, {
+        icon: "mic", title: "No speaking practice yet",
+        text: "Your teachers will add new speaking questions soon. Open this page again later."
+      });
       return;
     }
     data.items.forEach(item => body.appendChild(practiceCard(item, data.mine, data.me)));
@@ -539,14 +548,6 @@ async function renderStudentSpeaking() {
   }
 
   draw();
-}
-
-function empty(parent, icon, title, text) {
-  const box = add(parent, "div", "",
-    "text-align:center;padding:34px 20px;border-radius:16px;background:#fff;border:1.5px dashed #D5DCE8");
-  add(box, "div", icon, "font-size:38px");
-  add(box, "h3", title, "margin:8px 0 4px;color:#111A30");
-  add(box, "p", text, MUTED + ";margin:0;line-height:1.6");
 }
 
 function practiceCard(item, mine, me) {
@@ -1224,7 +1225,17 @@ async function renderReviews(container) {
     summary.textContent = shown.length + " shown  ·  " + waiting + " waiting for a score";
     list.innerHTML = "";
     if (!shown.length) {
-      list.textContent = filter.value === "waiting" ? "🎉 Nothing waiting – all scored." : "No recordings.";
+      if (filter.value === "waiting") {
+        emptyCard(list, {
+          icon: "check", ok: true, small: true, title: "Nothing waiting to score",
+          text: "All recordings here have a band. New ones will show here when students send them."
+        });
+      } else {
+        emptyCard(list, {
+          icon: "mic", small: true, title: "No recordings here yet",
+          text: "Recordings that students send will show here. Try another batch or filter."
+        });
+      }
       return;
     }
     shown

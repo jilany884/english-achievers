@@ -14,6 +14,7 @@ import {
   app, auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
   serverTimestamp, onSnapshot, onAuthStateChanged
 } from "./firebase.js";
+import { emptyCard } from "./ea-premium.js";
 
 const $ = id => document.getElementById(id);
 const MSG_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging.js";
@@ -223,7 +224,10 @@ function drawList() {
   if (!box) return;
   box.innerHTML = "";
   if (!items.length && !listLoaded) { add(box, "div", "Loading…", "nt-empty"); return; }
-  if (!items.length) { add(box, "div", "No notifications yet. New homework, scores, classes and notices will show here.", "nt-empty"); return; }
+  if (!items.length) {
+    emptyCard(box, { icon: "megaphone", title: "No notifications yet", text: "New homework, scores, classes and notices will show here." });
+    return;
+  }
   items.slice(0, 60).forEach(n => {
     const b = add(box, "button", null, "nt-item" + (n.read ? "" : " new"));
     b.type = "button";

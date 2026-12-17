@@ -13,6 +13,7 @@
 
 import { auth, db, doc, getDoc, getDocs, updateDoc, collection, query, where, serverTimestamp, onAuthStateChanged } from "./firebase.js";
 import { icon } from "./theme.js";
+import { emptyCard } from "./ea-premium.js";
 
 const $ = id => document.getElementById(id);
 let me = null;
@@ -354,7 +355,11 @@ async function openMine() {
     list.className = "";
     list.textContent = "";
     if (!pub.length) {
-      add(list, "div", waiting ? "Your mock test is being checked. The certificate will show here when it is published." : "No certificate yet. Take a full mock test to get one.", "cp-empty");
+      if (waiting) {
+        emptyCard(list, { icon: "clock", title: "Your mock test is being checked", text: "The certificate will show here when it is published." });
+      } else {
+        emptyCard(list, { icon: "award", title: "No certificate yet", text: "Take a full mock test to get your certificate.", button: "Go to Mock Test", page: "mock" });
+      }
       return;
     }
     pub.forEach(r => {
@@ -398,7 +403,10 @@ async function openAdmin() {
   list.className = "";
   list.textContent = "";
   rows = rows.filter(r => r.stage && r.stage !== "registered" || complete(r));
-  if (!rows.length) { add(list, "div", "No mock test results yet.", "cp-empty"); return; }
+  if (!rows.length) {
+    emptyCard(list, { icon: "award", title: "No mock test results yet", text: "Your mock test bands will show here after your first full mock test." });
+    return;
+  }
   const groups = {};
   rows.forEach(r => { const k = r.sessionId || r.sessionTitle || "x"; (groups[k] = groups[k] || []).push(r); });
   Object.values(groups).sort((a, b) => ms(b[0].examDate) - ms(a[0].examDate)).forEach(g => {

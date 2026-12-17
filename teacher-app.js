@@ -11,6 +11,7 @@ import {
   serverTimestamp, onAuthStateChanged, batchWork
 } from "./firebase.js";
 import { icon } from "./theme.js";
+import { emptyCard } from "./ea-premium.js";
 import { todaysClasses, openClass, drawBatchRoutine } from "./classes.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -330,7 +331,12 @@ function drawScore(body) {
   const shown = list.filter(x => filter === "all" || x.kind === filter);
   const card = add(body, "div", null, "tp-card");
   if (!shown.length) {
-    add(card, "div", "🎉 Nothing is waiting. Well done!", "tp-empty");
+    const names = { writing: "writing", speaking: "speaking", homework: "homework", mock: "mock test" };
+    emptyCard(card, {
+      icon: "check", ok: true, small: true,
+      title: filter === "all" ? "Nothing is waiting. Well done!" : "No " + names[filter] + " is waiting",
+      text: "New work will show here as soon as a student hands it in."
+    });
   }
   shown.forEach(x => {
     const [kName, bg, ink, page] = KIND[x.kind];
@@ -580,7 +586,12 @@ function drawTeacherProfile(wrap, batches, editing) {
   // ---------- my batches
   const bc = add(wrap, "div", null, "tp-card");
   add(bc, "h3", "🏫 My batches");
-  if (!batches.length) add(bc, "div", "No batch yet. The admin will add you to a batch.", "tp-empty");
+  if (!batches.length) {
+    emptyCard(bc, {
+      icon: "school", small: true, title: "No batch yet",
+      text: "The admin will add you to a batch. Your students and their work will then show here."
+    });
+  }
   batches.forEach(b => {
     const r = add(bc, "div", null, "tp-row");
     const ic = add(r, "div", null, "tp-av");
@@ -887,7 +898,7 @@ async function openTeacherView(x, batches, students, backFilter) {
   // batches
   const bc = add(wrap, "div", null, "tp-card");
   add(bc, "h3", "🏫 Batches");
-  if (!myIds.length) add(bc, "div", "No batch yet.", "tp-empty");
+  if (!myIds.length) emptyCard(bc, { icon: "school", small: true, title: "No batch yet", text: "This teacher is not in any batch." });
   myIds.forEach(id => {
     const b = batches[id] || {};
     const r = add(bc, "div", null, "tp-row");
@@ -902,7 +913,7 @@ async function openTeacherView(x, batches, students, backFilter) {
   // students
   const sc = add(wrap, "div", null, "tp-card");
   add(sc, "h3", "👥 Students (" + mine.length + ")");
-  if (!mine.length) add(sc, "div", "No students yet.", "tp-empty");
+  if (!mine.length) emptyCard(sc, { icon: "users", small: true, title: "No students yet", text: "Students show here when their batch is given to this teacher." });
   mine.sort((a, b) => (a.name || "").localeCompare(b.name || "")).forEach(s => {
     const r = add(sc, "div", null, "tp-row");
     avatar(r, s.name, s.photo, 36);
@@ -1067,7 +1078,12 @@ async function openBatches() {
     const d = add(st, "div"); add(d, "b", String(v)); add(d, "small", n);
   });
 
-  if (!mine.length) add(body, "div", "You have no batch yet. Please contact the Admin.", "tp-empty");
+  if (!mine.length) {
+    emptyCard(body, {
+      icon: "school", title: "You have no batch yet",
+      text: "Please ask the admin to add you to a batch. Your students will then show here."
+    });
+  }
   mine.forEach(id => {
     const b = batches[id];
     const kids = students.filter(s => s.batchId === id);
@@ -1171,7 +1187,19 @@ async function openBatch(id, msg) {
     list.innerHTML = "";
     const q = search ? search.value.trim().toLowerCase() : "";
     const shown = kids.filter(s => !q || [s.name, s.email, s.phone].some(v => String(v || "").toLowerCase().includes(q)));
-    if (!shown.length) { add(list, "div", kids.length ? "No student found." : "No students in this batch yet.", "tp-empty"); return; }
+    if (!shown.length) {
+      if (kids.length) {
+        emptyCard(list, { icon: "users", small: true, title: "No student found", text: "Try another name, email or phone number." });
+      } else {
+        emptyCard(list, {
+          icon: "users", small: true, title: "No students in this batch yet",
+          text: free.length ? "Add students who are not in a batch yet." : "Approved students can be added to this batch.",
+          button: free.length ? "Add students" : undefined,
+          onClick: free.length ? () => addBtn.click() : undefined
+        });
+      }
+      return;
+    }
     shown.forEach(s => studentRow(list, s, () => {
       if (window.eaOpenStudentView) window.eaOpenStudentView(s, batches, () => openBatch(id), b.name || "Back to batch");
     }));
