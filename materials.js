@@ -10,6 +10,7 @@ import {
   auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
+import { LOOK, withIcon, heroTitle, iconTile, emptyCard } from "./ea-premium.js";
 
 const $ = id => document.getElementById(id);
 
@@ -413,14 +414,12 @@ async function showDefinition(box, word, localWords = []) {
 }
 
 function buildDictionary(parent, localWords) {
-  const card = add(parent, "div", "",
-    "padding:16px;border-radius:14px;margin:12px 0 18px;" +
-    "background:linear-gradient(125deg,#111A30,#30466E);color:white");
+  const card = add(parent, "div", "", LOOK.fullCard + ";margin:0 0 18px");
 
-  add(card, "h3", "📖 Dictionary", "margin:0 0 4px;font-size:18px");
+  withIcon(add(card, "h3", "", "margin:0 0 4px;font-size:18px;color:white"), "search", "Dictionary", { size: 18 });
   add(card, "p",
     "Look up any English word – meaning, pronunciation, examples and synonyms.",
-    "margin:0 0 12px;color:#D0D7E7;font-size:13px;line-height:1.5");
+    "margin:0 0 12px;color:" + LOOK.sub + ";font-size:13px;line-height:1.5");
 
   const row = add(card, "div", "", "display:flex;gap:8px");
 
@@ -436,7 +435,7 @@ function buildDictionary(parent, localWords) {
 
   const go = add(row, "button", "Search",
     "padding:12px 16px;border:0;border-radius:9px;font-weight:bold;" +
-    "background:#C9A45C;color:#111A30");
+    "background:#fff;color:#283593");
   go.type = "button";
 
   const results = add(parent, "div");
@@ -462,20 +461,20 @@ async function renderStudentList(kind) {
 
   const info = KINDS[kind];
 
-  content.innerHTML = `
-    <div style="padding:5px">
-      <span class="eyebrow">${info.label.toUpperCase()}</span>
-      <h2 style="margin:8px 0">${info.icon} ${
-        kind === "vocabulary" ? "Vocabulary Builder" : "Grammar Lessons"
-      }</h2>
-      <p style="${MUTED}">${
-        kind === "vocabulary"
-          ? "Study word sets with flashcards. Tap a card to see the meaning."
-          : "Lessons prepared by your teachers and English Achievers."
-      }</p>
-      <div id="smList" style="margin-top:12px">Loading...</div>
-    </div>
-  `;
+  const voc = kind === "vocabulary";
+  content.innerHTML = "";
+  const page = add(content, "div", "", "padding:4px 2px 20px");
+  const hero = add(page, "div", "", LOOK.hero);
+  add(hero, "div", "", LOOK.glow);
+  add(hero, "p", "MATERIALS · " + info.label.toUpperCase(),
+    "position:relative;margin:0;font-size:11px;letter-spacing:2px;color:" + LOOK.eyebrow + ";font-weight:bold");
+  heroTitle(add(hero, "h2", "", "position:relative;margin:8px 0 6px;font-size:23px;color:white"),
+    voc ? "library" : "grammar", voc ? "Vocabulary Builder" : "Grammar Lessons");
+  add(hero, "p", voc
+    ? "Study word sets with flashcards. Tap a card to see the meaning."
+    : "Lessons prepared by your teachers and English Achievers.",
+    "position:relative;margin:0;font-size:13px;line-height:1.5;color:" + LOOK.sub);
+  add(page, "div", "Loading...", "margin-top:14px").id = "smList";
 
   const list = $("smList");
 
@@ -483,7 +482,9 @@ async function renderStudentList(kind) {
     const me = await loadProfile();
 
     if (!me.batchId) {
-      list.textContent = "You have not been assigned to a batch yet.";
+      list.textContent = "";
+      emptyCard(list, { icon: "users", title: "No batch yet",
+        text: "You have not been assigned to a batch yet. Please ask your teacher." });
       return;
     }
 
@@ -500,31 +501,31 @@ async function renderStudentList(kind) {
         (item.words || []).map(w => ({ ...w, set: item.title }))
       );
       buildDictionary(list, localWords);
-      add(list, "h3", "My Word Sets", "margin:6px 0 0");
+      withIcon(add(list, "h3", "", "margin:6px 0 10px;color:" + LOOK.ink), "library", "My Word Sets", { size: 18 });
     }
 
     if (!items.length) {
-      add(list, "p", "Nothing here yet. Please check back later.",
-        MUTED + ";margin-top:10px");
+      emptyCard(list, { icon: voc ? "library" : "grammar", small: voc,
+        title: voc ? "No word sets yet" : "No lessons yet",
+        text: "Your teacher has not added any here yet. Please check back later." });
       return;
     }
 
     items.forEach(item => {
       const card = document.createElement("div");
-      card.style.cssText = CARD + ";cursor:pointer";
+      card.style.cssText = LOOK.card + ";cursor:pointer";
 
-      if (item.level) badge(card, item.level, "#E8EDFF", "#344A9A");
-      if (kind === "vocabulary") {
-        badge(card, (item.words || []).length + " words", "#E7F8EF", "#16865B");
-      }
+      const top = add(card, "div", "", "display:flex;gap:12px;align-items:flex-start");
+      iconTile(top, voc ? "library" : "grammar", !voc);
+      const text = add(top, "div", "", "flex:1;min-width:0");
+      if (item.level) badge(text, item.level, "#ECEEFB", "#283593");
+      if (voc) badge(text, (item.words || []).length + " words", "#E5F4EC", "#17724B");
+      add(text, "h3", item.title || "Untitled", "margin:6px 0 2px;color:" + LOOK.ink);
+      add(text, "p", "By " + (item.createdByName || "English Achievers"), "margin:0;font-size:13px;color:" + LOOK.muted);
 
-      add(card, "h3", item.title || "Untitled", "margin:8px 0 4px");
-      add(card, "p", "By " + (item.createdByName || "English Achievers"), MUTED);
-
-      const open = add(card, "button",
-        kind === "vocabulary" ? "Study flashcards" : "Read lesson", BTN);
+      const open = add(card, "button", "", LOOK.btn(false));
       open.type = "button";
-      open.style.cssText += ";width:100%;margin-top:10px";
+      withIcon(open, "go", voc ? "Study flashcards" : "Read lesson", { size: 17, after: true });
 
       const go = () => kind === "vocabulary"
         ? renderFlashcards(item)

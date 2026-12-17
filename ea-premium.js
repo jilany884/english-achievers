@@ -73,6 +73,39 @@ html.ea-dark .ea-cr-chips button.on{background:#A9B4FF;border-color:#A9B4FF;colo
 html.ea-dark .ea-cr-total{background:#252C5A;color:#EEF0FA}
 html.ea-dark .ea-cr-total input{background:#141936;border-color:#2A3158;color:#EEF0FA}
 html.ea-dark .ea-cr-tags span{background:#141936;border-color:#2A3158;color:#C9CEF0}
+.ea-ex{margin-top:14px;border-radius:20px;overflow:hidden;background:#fff;border:1px solid #E5E8F2;
+  box-shadow:0 10px 28px rgba(26,34,112,.12)}
+.ea-ex-head{position:relative;overflow:hidden;padding:20px 18px 16px;color:#fff;
+  background:linear-gradient(135deg,#1A2270 0%,#283593 70%,#3442A6 100%);border-bottom:4px solid #C8102E}
+.ea-ex-glow{position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle,#C8102E3D,transparent 70%)}
+.ea-ex-eb{position:relative;margin:0;font-size:11px;letter-spacing:2px;color:#FF9AA5;font-weight:bold}
+.ea-ex-head h2{position:relative;margin:8px 0 12px;font-size:21px;line-height:1.3;color:#fff}
+.ea-ex-head h2:last-child{margin-bottom:0}
+.ea-ex-facts{position:relative;display:flex;flex-wrap:wrap;gap:8px}
+.ea-ex-facts>span{padding:6px 11px;border-radius:20px;font-size:12px;font-weight:bold;white-space:nowrap;background:#FFFFFF17;
+  border:1px solid #FFFFFF2B;color:#EEF0FA}
+.ea-ex-body{padding:16px 18px 18px}
+.ea-ex-lab{margin:0 0 10px;font-size:11px;letter-spacing:1.5px;color:#C8102E;font-weight:bold}
+.ea-ex-rule{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;border-radius:12px;
+  background:#F5F6FB;border:1px solid #E5E8F2;font-size:14px;line-height:1.55;color:#10173A}
+.ea-ex-rule>i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;
+  background:#ECEEFB;color:#283593;font-style:normal}
+.ea-ex-rule>span{padding-top:4px}
+.ea-ex-rule.warn{background:#FDE8EB;border-color:#F6C3CC;color:#A30D25;font-weight:bold}
+.ea-ex-rule.warn>i{background:#fff;color:#C8102E}
+.ea-ex-agree{display:flex;gap:10px;align-items:center;margin:14px 0 0;font-size:14px;font-weight:bold;color:#10173A}
+.ea-ex-agree input{width:20px;height:20px;margin:0;flex:none;accent-color:#283593}
+.ea-ex-go{width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;font-size:16px;font-weight:bold;
+  color:#fff;background:#283593;box-shadow:0 6px 16px rgba(40,53,147,.25);font-family:inherit;cursor:pointer}
+.ea-ex-go:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+html.ea-dark .ea-ex{background:#1A2040;border-color:#2A3158;box-shadow:none}
+html.ea-dark .ea-ex-rule{background:#141936;border-color:#2A3158;color:#D9DDF2}
+html.ea-dark .ea-ex-rule>i{background:#252C5A;color:#A9B4FF}
+html.ea-dark .ea-ex-rule.warn{background:#3A1A2A;border-color:#5A2638;color:#FFB3BF}
+html.ea-dark .ea-ex-rule.warn>i{background:#1A2040;color:#FF7A8E}
+html.ea-dark .ea-ex-agree{color:#EEF0FA}
+html.ea-dark .ea-ex-lab{color:#FF7A8E}
 `;
 
 function addCss() {
@@ -180,6 +213,58 @@ export function startLabel(button, done, startText) {
   return done
     ? withIcon(button, "done", "Done · See your result", { size: 17, stroke: 2.4 })
     : withIcon(button, "go", startText, { size: 17, after: true });
+}
+
+// ---------- Exam start screen ----------
+// The card before a test starts: blue head with the title and facts,
+// then the rules. facts: [["clock", "60 minutes"], ...];
+// rules: [["clock", "text", strong?], ...]
+export function examShell(parent, { eyebrow, icon: name, title, facts = [] }) {
+  addCss();
+  const card = el(parent, "div", "ea-ex");
+  const head = el(card, "div", "ea-ex-head");
+  el(head, "div", "ea-ex-glow");
+  el(head, "p", "ea-ex-eb", eyebrow);
+  heroTitle(el(head, "h2"), name, title);
+  if (facts.length) {
+    const box = el(head, "div", "ea-ex-facts");
+    facts.filter(Boolean).forEach(([n, t]) => withIcon(el(box, "span"), n, t, { size: 14 }));
+  }
+  const body = el(card, "div", "ea-ex-body");
+  return { card, body };
+}
+
+export function examRule(body, name, text, strong) {
+  addCss();
+  const row = el(body, "div", "ea-ex-rule" + (strong ? " warn" : ""));
+  el(row, "i").innerHTML = icon(name, 17);
+  el(row, "span", "", text);
+  return row;
+}
+
+// A big blue button with an icon (after the text unless iconFirst)
+export function goButton(parent, text, name = "go", iconFirst = false) {
+  addCss();
+  const b = el(parent, "button", "ea-ex-go");
+  b.type = "button";
+  return withIcon(b, name, text, { size: 18, after: !iconFirst });
+}
+
+// opts: eyebrow, icon, title, facts, rules, extra(body), startText, startIcon
+// Returns { card, body, start, agree }. Start is enabled only after the tick.
+export function examIntro(parent, opts) {
+  const { card, body } = examShell(parent, opts);
+  el(body, "p", "ea-ex-lab", "INSTRUCTIONS TO CANDIDATES");
+  opts.rules.forEach(([n, t, strong]) => examRule(body, n, t, strong));
+  if (opts.extra) opts.extra(body);
+  const agreeRow = el(body, "label", "ea-ex-agree");
+  const agree = el(agreeRow, "input");
+  agree.type = "checkbox";
+  el(agreeRow, "span", "", "I have read the instructions and I am ready.");
+  const start = goButton(body, opts.startText, opts.startIcon || "go", !!opts.startIcon);
+  start.disabled = true;
+  agree.addEventListener("change", () => { start.disabled = !agree.checked; });
+  return { card, body, start, agree };
 }
 
 // ---------- Empty page ----------

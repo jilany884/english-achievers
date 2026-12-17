@@ -15,7 +15,7 @@ import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, sav
 
 import { practiceAllowed } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
-import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel } from "./ea-premium.js";
+import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -808,7 +808,6 @@ function passageCard(item, mine, me) {
 
 function examIntro(options) {
   stopTimer();
-
   const content = $("pageContent");
   content.innerHTML = "";
   window.scrollTo(0, 0);
@@ -819,58 +818,7 @@ function examIntro(options) {
   back.type = "button";
   back.addEventListener("click", options.onBack);
 
-  const card = add(wrap, "div", "",
-    "margin-top:14px;border-radius:20px;overflow:hidden;background:#fff;" +
-    "border:1px solid #E6EAF2;box-shadow:0 10px 28px rgba(17,26,48,.12)");
-
-  const head = add(card, "div", "",
-    "padding:20px 18px;color:white;" +
-    "background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%)");
-  add(head, "p", options.eyebrow,
-    "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  add(head, "h2", options.title, "margin:6px 0 12px;font-size:22px;color:white;line-height:1.3");
-
-  const facts = add(head, "div", "", "display:flex;flex-wrap:wrap;gap:8px");
-  options.facts.forEach(text => {
-    add(facts, "span", text,
-      "padding:6px 10px;border-radius:20px;font-size:12px;font-weight:bold;" +
-      "background:#FFFFFF14;border:1px solid #FFFFFF26;color:#E6EAF3");
-  });
-
-  const body = add(card, "div", "", "padding:16px 18px 18px");
-  add(body, "p", "INSTRUCTIONS TO CANDIDATES",
-    "margin:0 0 10px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
-
-  options.rules.forEach(([icon, text, strong]) => {
-    const row = add(body, "div", "",
-      "display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;" +
-      "border-radius:12px;" + (strong
-        ? "background:#FDECEC;border:1px solid #F5C2C2"
-        : "background:#F5F7FB;border:1px solid #E6EAF2"));
-    add(row, "span", icon, "flex:none;font-size:18px;line-height:1.4");
-    add(row, "span", text,
-      "font-size:14px;line-height:1.55;color:" + (strong ? "#8B1E1E;font-weight:bold" : "#17233B"));
-  });
-
-  const agreeRow = add(body, "label", "",
-    "display:flex;gap:10px;align-items:center;margin:14px 0 0;font-size:14px;font-weight:bold");
-  const agree = document.createElement("input");
-  agree.type = "checkbox";
-  agree.style.cssText = "width:20px;height:20px;margin:0;flex:none";
-  agreeRow.appendChild(agree);
-  add(agreeRow, "span", "I have read the instructions and I am ready.");
-
-  const start = add(body, "button", options.startText,
-    "width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;font-size:16px;" +
-    "font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C);opacity:.5");
-  start.type = "button";
-  start.disabled = true;
-
-  agree.addEventListener("change", () => {
-    start.disabled = !agree.checked;
-    start.style.opacity = agree.checked ? "1" : ".5";
-  });
-
+  const { start, agree } = premiumIntro(wrap, options);
   start.addEventListener("click", () => {
     if (!agree.checked) return;
     options.onStart();
@@ -900,20 +848,21 @@ function renderTestNow(item, me) {
     eyebrow: "IELTS LISTENING",
     title: item.title || "Listening test",
     facts: [
-      "⏱ " + minutesOf(item) + " minutes",
-      "🎧 " + sections.length + (sections.length > 1 ? " parts" : " part"),
-      "📝 " + questions.length + " questions"
+      ["clock", minutesOf(item) + " minutes"],
+      ["headphones", sections.length + (sections.length > 1 ? " parts" : " part")],
+      ["list", questions.length + " questions"]
     ],
     rules: [
-      ["🔊", "Put on your headphones and check the volume now.", false],
-      ["▶️", "The recording starts automatically when you tap Start, together with the timer.", false],
-      ["⛔", "You cannot pause, rewind or skip the recording. You will hear it only ONCE.", true],
-      ["📄", "Read the questions while the instructions play. Answer while you listen.", false],
-      ["✍️", "Type your answers. You can copy words from the questions and paste them into the answer boxes. Spelling counts.", false],
-      ["🚫", "Leaving this page does NOT stop the timer or the recording.", true],
-      ["✅", "The test is submitted automatically when the time is up.", false]
+      ["volume", "Put on your headphones and check the volume now.", false],
+      ["play", "The recording starts automatically when you tap Start, together with the timer.", false],
+      ["stop", "You cannot pause, rewind or skip the recording. You will hear it only ONCE.", true],
+      ["file", "Read the questions while the instructions play. Answer while you listen.", false],
+      ["pen", "Type your answers. You can copy words from the questions and paste them into the answer boxes. Spelling counts.", false],
+      ["stop", "Leaving this page does NOT stop the timer or the recording.", true],
+      ["done", "The test is submitted automatically when the time is up.", false]
     ],
-    startText: "▶ Start test & play recording",
+    icon: "headphones",
+    startText: "Start test & play recording",
     onBack: renderStudentListening,
     onStart: () => {
       storageSet(startKey, String(Date.now()));
@@ -1222,7 +1171,7 @@ function runTest(item, me, fromStart) {
         "margin:0 0 8px;font-size:12px;color:#FFD27A;line-height:1.5");
       const go = add(box, "button", "🔊 Continue listening",
         "width:100%;padding:11px;border-radius:10px;border:0;font-weight:bold;font-size:15px;" +
-        "background:linear-gradient(90deg,#E8C77E,#C9A45C);color:#111A30");
+        "background:#fff;color:#283593");
       go.type = "button";
       go.addEventListener("click", () => { needsTap = false; tryPlay(); });
       return;

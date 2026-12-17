@@ -11,7 +11,7 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper, chartPicker } from "./task-image.js";
-import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel } from "./ea-premium.js";
+import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
 const $ = id => document.getElementById(id);
@@ -456,7 +456,6 @@ function writingModeOf(me) {
 
 function examIntro(options) {
   stopTimer();
-
   const content = $("pageContent");
   content.innerHTML = "";
   window.scrollTo(0, 0);
@@ -467,60 +466,7 @@ function examIntro(options) {
   back.type = "button";
   back.addEventListener("click", options.onBack);
 
-  const card = add(wrap, "div", "",
-    "margin-top:14px;border-radius:20px;overflow:hidden;background:#fff;" +
-    "border:1px solid #E6EAF2;box-shadow:0 10px 28px rgba(17,26,48,.12)");
-
-  const head = add(card, "div", "",
-    "padding:20px 18px;color:white;" +
-    "background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%)");
-  add(head, "p", options.eyebrow,
-    "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  add(head, "h2", options.title, "margin:6px 0 12px;font-size:22px;color:white;line-height:1.3");
-
-  const facts = add(head, "div", "", "display:flex;flex-wrap:wrap;gap:8px");
-  options.facts.forEach(text => {
-    add(facts, "span", text,
-      "padding:6px 10px;border-radius:20px;font-size:12px;font-weight:bold;" +
-      "background:#FFFFFF14;border:1px solid #FFFFFF26;color:#E6EAF3");
-  });
-
-  const body = add(card, "div", "", "padding:16px 18px 18px");
-  add(body, "p", "INSTRUCTIONS TO CANDIDATES",
-    "margin:0 0 10px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
-
-  options.rules.forEach(([icon, text, strong]) => {
-    const row = add(body, "div", "",
-      "display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;" +
-      "border-radius:12px;" + (strong
-        ? "background:#FDECEC;border:1px solid #F5C2C2"
-        : "background:#F5F7FB;border:1px solid #E6EAF2"));
-    add(row, "span", icon, "flex:none;font-size:18px;line-height:1.4");
-    add(row, "span", text,
-      "font-size:14px;line-height:1.55;color:" + (strong ? "#8B1E1E;font-weight:bold" : "#17233B"));
-  });
-
-  if (options.extra) options.extra(body);
-
-  const agreeRow = add(body, "label", "",
-    "display:flex;gap:10px;align-items:center;margin:14px 0 0;font-size:14px;font-weight:bold");
-  const agree = document.createElement("input");
-  agree.type = "checkbox";
-  agree.style.cssText = "width:20px;height:20px;margin:0;flex:none";
-  agreeRow.appendChild(agree);
-  add(agreeRow, "span", "I have read the instructions and I am ready.");
-
-  const start = add(body, "button", options.startText,
-    "width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;font-size:16px;" +
-    "font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C);opacity:.5");
-  start.type = "button";
-  start.disabled = true;
-
-  agree.addEventListener("change", () => {
-    start.disabled = !agree.checked;
-    start.style.opacity = agree.checked ? "1" : ".5";
-  });
-
+  const { start, agree } = premiumIntro(wrap, options);
   start.addEventListener("click", () => {
     if (!agree.checked) return;
     options.onStart();
@@ -546,19 +492,19 @@ function renderWritingScreenNow(item, me) {
   }
 
   const typeRules = [
-    ["⏱", "The timer starts when you tap Start. There is no extra time.", false],
-    ["✍️", "Type your answer yourself. Copy-paste is not allowed.", true],
-    ["🔤", "Spell-check and autocorrect are off, like in the real test.", false],
-    ["📏", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
-    ["🚫", "Leaving this page does NOT stop the timer. Your text is saved on this phone.", true],
-    ["✅", "Your answer is submitted automatically when the time is up.", false]
+    ["clock", "The timer starts when you tap Start. There is no extra time.", false],
+    ["pen", "Type your answer yourself. Copy-paste is not allowed.", true],
+    ["keyboard", "Spell-check and autocorrect are off, like in the real test.", false],
+    ["pen", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
+    ["stop", "Leaving this page does NOT stop the timer. Your text is saved on this phone.", true],
+    ["done", "Your answer is submitted automatically when the time is up.", false]
   ];
   const paperRules = [
-    ["⏱", "The timer starts when you tap Start. There is no extra time.", false],
-    ["📝", "Write your answer on paper with a pen. You do not type in the app.", true],
-    ["📏", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
-    ["🚫", "Leaving this page does NOT stop the timer.", true],
-    ["✅", "When you finish, give your paper to the teacher and tap \u201cI have handed in my paper\u201d. When the time is up it is handed in automatically.", false]
+    ["clock", "The timer starts when you tap Start. There is no extra time.", false],
+    ["file", "Write your answer on paper with a pen. You do not type in the app.", true],
+    ["pen", "Write at least " + item.minWords + " words. Short answers lose marks.", false],
+    ["stop", "Leaving this page does NOT stop the timer.", true],
+    ["done", "When you finish, give your paper to the teacher and tap \u201cI have handed in my paper\u201d. When the time is up it is handed in automatically.", false]
   ];
 
   let paperPick = mode === "paper";
@@ -566,15 +512,15 @@ function renderWritingScreenNow(item, me) {
     eyebrow: "IELTS WRITING · " + taskLabel(item.task).toUpperCase(),
     title: item.title || "Writing question",
     facts: [
-      "⏱ " + (Number(item.minutes) || 40) + " minutes",
-      "✍️ At least " + item.minWords + " words",
-      mode === "paper" ? "📝 On paper" : mode === "choose" ? "⌨️ / 📝 Your choice" : "⌨️ Typed"
+      ["clock", (Number(item.minutes) || 40) + " minutes"],
+      ["pen", "At least " + item.minWords + " words"],
+      mode === "paper" ? ["file", "On paper"] : mode === "choose" ? ["keyboard", "Typed or paper, your choice"] : ["keyboard", "Typed"]
     ],
     rules: mode === "paper" ? paperRules : typeRules,
     extra: mode !== "choose" ? null : body => {
       add(body, "p", "HOW WILL YOU WRITE?",
-        "margin:14px 0 8px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
-      [["type", "⌨️ Type on screen"], ["paper", "📝 Write on paper (give the hard copy to the teacher)"]].forEach(([v, t]) => {
+        "margin:14px 0 8px;font-size:11px;letter-spacing:1.5px;color:#C8102E;font-weight:bold");
+      [["type", "Type on screen"], ["paper", "Write on paper (give the hard copy to the teacher)"]].forEach(([v, t]) => {
         const row = add(body, "label", "",
           "display:flex;gap:10px;align-items:center;padding:10px 12px;margin:0 0 8px;border-radius:12px;" +
           "background:#F5F7FB;border:1px solid #E6EAF2;font-size:14px;font-weight:bold");
@@ -589,7 +535,8 @@ function renderWritingScreenNow(item, me) {
         add(row, "span", t);
       });
     },
-    startText: "▶ Start writing",
+    icon: "pen",
+    startText: "Start writing",
     onBack: renderStudentWriting,
     onStart: () => {
       storageSet(startKey, String(Date.now()));

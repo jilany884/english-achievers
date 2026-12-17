@@ -15,7 +15,7 @@ import {
 } from "./firebase.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
-import { emptyCard, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel } from "./ea-premium.js";
+import { emptyCard, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -32,9 +32,9 @@ const GREY_BTN =
 const DANGER_BTN =
   "padding:11px 14px;background:#FDECEC;color:#C0392B;border:0;" +
   "border-radius:8px;font-weight:bold";
+// The main button on the dark answer panel: white with logo blue text (was gold)
 const GOLD_BTN =
-  "border:0;border-radius:12px;font-weight:bold;color:#111A30;" +
-  "background:linear-gradient(90deg,#E8C77E,#C9A45C)";
+  "border:0;border-radius:12px;font-weight:bold;color:#283593;background:#fff";
 const MUTED = "color:#65718A;font-size:13px";
 
 // Firestore allows about 1 MB per document, so long recordings are
@@ -618,60 +618,31 @@ function renderIntroNow(item, me) {
   back.type = "button";
   back.addEventListener("click", renderStudentSpeaking);
 
-  const card = add(wrap, "div", "",
-    "margin-top:14px;border-radius:20px;overflow:hidden;background:#fff;border:1px solid #E6EAF2;" +
-    "box-shadow:0 10px 28px rgba(17,26,48,.12)");
-  const head = add(card, "div", "",
-    "padding:20px 18px;color:white;background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%)");
-  add(head, "p", item.course === "spoken" ? "SPOKEN ENGLISH" : "IELTS SPEAKING",
-    "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  add(head, "h2", item.title || "Speaking practice", "margin:6px 0 12px;font-size:22px;color:white");
-  const facts = add(head, "div", "", "display:flex;flex-wrap:wrap;gap:8px");
-  ["🎙️ " + answerCount(item) + " answers", "⏱ about " + Math.max(1, Math.round(estimateSeconds(item) / 60)) + " min"]
-    .concat((item.parts || []).filter(p => p.part).map(p => partName(p.part)))
-    .forEach(t => add(facts, "span", t,
-      "padding:6px 10px;border-radius:20px;font-size:12px;font-weight:bold;background:#FFFFFF14;" +
-      "border:1px solid #FFFFFF26;color:#E6EAF3"));
-
-  const body = add(card, "div", "", "padding:16px 18px 18px");
-  add(body, "p", "INSTRUCTIONS TO CANDIDATES",
-    "margin:0 0 10px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
-
-  [
-    ["🎧", "Find a quiet place and use headphones with a microphone if you can.", false],
-    ["🔊", "The examiner reads each question aloud. Recording starts automatically after the question.", false],
-    ["⛔", "You get ONE try for each answer. You cannot pause, repeat or record again.", true],
-    ["⏱", "Each answer has a time limit. Tap \"Finish answer\" when you have finished speaking.", false],
-    ["📝", (item.parts || []).some(p => p.kind === "cue")
-      ? "Part 2: you get 1 minute to prepare and make notes, then speak for up to 2 minutes."
-      : "Answer in full sentences. Give reasons and examples.", false],
-    ["🚫", "Do not leave this page until your answers are saved.", true]
-  ].forEach(([icon, text, strong]) => {
-    const row = add(body, "div", "",
-      "display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;border-radius:12px;" +
-      (strong ? "background:#FDECEC;border:1px solid #F5C2C2" : "background:#F5F7FB;border:1px solid #E6EAF2"));
-    add(row, "span", icon, "flex:none;font-size:18px;line-height:1.4");
-    add(row, "span", text, "font-size:14px;line-height:1.55;color:" + (strong ? "#8B1E1E;font-weight:bold" : "#17233B"));
+  const micNoteBox = {};
+  const { start } = premiumIntro(wrap, {
+    eyebrow: item.course === "spoken" ? "SPOKEN ENGLISH" : "IELTS SPEAKING",
+    icon: item.course === "spoken" ? "users" : "mic",
+    title: item.title || "Speaking practice",
+    facts: [
+      ["mic", answerCount(item) + " answers"],
+      ["clock", "about " + Math.max(1, Math.round(estimateSeconds(item) / 60)) + " min"]
+    ].concat((item.parts || []).filter(p => p.part).map(p => ["list", partName(p.part)])),
+    rules: [
+      ["headphones", "Find a quiet place and use headphones with a microphone if you can.", false],
+      ["volume", "The examiner reads each question aloud. Recording starts automatically after the question.", false],
+      ["stop", "You get ONE try for each answer. You cannot pause, repeat or record again.", true],
+      ["clock", "Each answer has a time limit. Tap \"Finish answer\" when you have finished speaking.", false],
+      ["file", (item.parts || []).some(p => p.kind === "cue")
+        ? "Part 2: you get 1 minute to prepare and make notes, then speak for up to 2 minutes."
+        : "Answer in full sentences. Give reasons and examples.", false],
+      ["stop", "Do not leave this page until your answers are saved.", true]
+    ],
+    extra: body => { micNoteBox.el = add(body, "p", "", "margin:10px 0 0;font-size:13px;line-height:1.5"); },
+    startText: "Allow microphone & start",
+    startIcon: "mic"
   });
-
-  const micNote = add(body, "p", "", "margin:10px 0 0;font-size:13px;line-height:1.5");
-
-  const agreeRow = add(body, "label", "",
-    "display:flex;gap:10px;align-items:center;margin:14px 0 0;font-size:14px;font-weight:bold");
-  const agree = document.createElement("input");
-  agree.type = "checkbox";
-  agree.style.cssText = "width:20px;height:20px;margin:0;flex:none";
-  agreeRow.appendChild(agree);
-  add(agreeRow, "span", "I have read the instructions and I am ready.");
-
-  const start = add(body, "button", "🎙️ Allow microphone & start",
-    "width:100%;margin-top:14px;padding:15px;font-size:16px;opacity:.5;" + GOLD_BTN);
-  start.type = "button";
-  start.disabled = true;
-  agree.addEventListener("change", () => {
-    start.disabled = !agree.checked;
-    start.style.opacity = agree.checked ? "1" : ".5";
-  });
+  const micNote = micNoteBox.el;
+  const resetStart = () => withIcon(start, "mic", "Allow microphone & start", { size: 18 });
 
   start.addEventListener("click", async () => {
     if (!me.batchId) {
@@ -697,7 +668,7 @@ function renderIntroNow(item, me) {
       micNote.textContent = "Microphone permission was blocked. Tap the 🔒 icon next to the web " +
         "address, allow the microphone, then try again. (Recording does not work inside Acode – use Chrome.)";
       start.disabled = false;
-      start.textContent = "🎙️ Allow microphone & start";
+      resetStart();
     }
   });
 }

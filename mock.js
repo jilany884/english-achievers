@@ -22,6 +22,7 @@ import {
 } from "./mock-room.js";
 
 import { quotaFor, usageOf, addUsage, takeBackMock } from "./quota.js";
+import { LOOK, withIcon, heroTitle, metaRow, emptyCard, examShell, examRule, goButton } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -30,8 +31,12 @@ const INPUT = "width:100%;box-sizing:border-box;padding:12px;margin:7px 0 12px";
 const BTN = "padding:12px 14px;background:#1746a2;color:white;border:0;border-radius:8px;font-weight:bold";
 const GREY_BTN = "padding:11px 14px;background:#E8EDFF;color:#344A9A;border:0;border-radius:8px;font-weight:bold";
 const DANGER_BTN = "padding:11px 14px;background:#FDECEC;color:#C0392B;border:0;border-radius:8px;font-weight:bold";
+// The main button: logo blue with white text (was a gold gradient)
 const GOLD_BTN =
-  "border:0;border-radius:12px;font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C)";
+  "border:0;border-radius:12px;font-weight:bold;color:#fff;background:#283593;" +
+  "box-shadow:0 6px 16px rgba(40,53,147,.22)";
+// the same button on a dark blue card
+const WHITE_BTN = "border:0;border-radius:12px;font-weight:bold;color:#283593;background:#fff";
 const MUTED = "color:#65718A;font-size:13px";
 
 const WRITING_MINUTES = 60;
@@ -227,24 +232,23 @@ async function renderStudentMock() {
   content.innerHTML = "";
 
   const page = add(content, "div", "", "padding:4px 2px 20px");
-  const hero = add(page, "div", "",
-    "position:relative;overflow:hidden;border-radius:20px;padding:20px 18px;color:white;" +
-    "background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%);box-shadow:0 10px 28px rgba(17,26,48,.25)");
+  const hero = add(page, "div", "", LOOK.hero);
   hero.className = "mk-hero";
-  add(hero, "div", "", "position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;" +
-    "background:radial-gradient(circle,#C9A45C55,transparent 70%)");
+  add(hero, "div", "", LOOK.glow);
   add(hero, "p", "IELTS · FULL MOCK TEST",
-    "position:relative;margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  add(hero, "h2", "📝 Mock Test", "position:relative;margin:6px 0 4px;font-size:24px;color:white");
-  add(hero, "p", "Register, book your Speaking time, and sit a full IELTS test – just like the real exam day.",
-    "position:relative;margin:0;font-size:13px;color:#C8D0E4;line-height:1.5");
+    "position:relative;margin:0;font-size:11px;letter-spacing:2px;color:" + LOOK.eyebrow + ";font-weight:bold");
+  heroTitle(add(hero, "h2", "", "position:relative;margin:8px 0 6px;font-size:23px;color:white"), "award", "Mock Test");
+  add(hero, "p", "Register, book your Speaking time, and sit a full IELTS test, just like the real exam day.",
+    "position:relative;margin:0;font-size:13px;color:" + LOOK.sub + ";line-height:1.5");
 
   const body = add(page, "div", "Loading...", "margin-top:14px");
 
   try {
     const me = await loadProfile();
     if (!me.batchId) {
-      body.textContent = "You need to be in a batch before you can register for a mock test.";
+      body.textContent = "";
+      emptyCard(body, { icon: "users", title: "No batch yet",
+        text: "You need to be in a batch before you can register for a mock test." });
       return;
     }
     const course = await studentCourse(me);
@@ -261,7 +265,7 @@ async function renderStudentMock() {
 
     // My registrations
     if (mine.length) {
-      add(body, "h3", "My mock tests", "margin:6px 0 8px");
+      withIcon(add(body, "h3", "", "margin:6px 0 10px;color:" + LOOK.ink), "calendar", "My mock tests", { size: 18 });
       mine.sort((a, b) => at(b.examDate, b.startTime) - at(a.examDate, a.startTime))
         .forEach(r => body.appendChild(myCard(r, sessions.find(s => s.id === r.sessionId), me, course, mine)));
     }
@@ -274,27 +278,26 @@ async function renderStudentMock() {
       ((s.batchIds || []).includes("ALL") || (s.batchIds || []).includes(me.batchId)))
       .sort((a, b) => at(a.examDate, a.startTime) - at(b.examDate, b.startTime));
 
-    add(body, "h3", "Register for a mock test", "margin:20px 0 8px");
+    withIcon(add(body, "h3", "", "margin:20px 0 10px;color:" + LOOK.ink), "plus", "Register for a mock test", { size: 18 });
     // Walk-in students: only as many mock tests as they paid for
     const mockLimit = (await quotaFor(me)).mock;
     if (isFinite(mockLimit)) {
       const usedMock = Number((await usageOf(me.uid)).mock) || 0;
       const left = Math.max(0, mockLimit - usedMock);
-      add(body, "p", "🎟️ Full mock tests: " + usedMock + " used of " + mockLimit + " · " + left + " left",
-        "margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#EEF1F7;color:#1A2270;font-weight:bold;font-size:14px");
+      const q = add(body, "p", "",
+        "margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#ECEEFB;color:#1A2270;font-weight:bold;font-size:14px");
+      withIcon(q, "target", "Full mock tests: " + usedMock + " used of " + mockLimit + " · " + left + " left");
+      q.style.display = "flex";
+      q.style.justifyContent = "flex-start";
       if (!left) {
-        const box = add(body, "div", "",
-          "text-align:center;padding:24px 18px;border-radius:16px;background:#fff;border:1.5px dashed #D5DCE8");
-        add(box, "div", "🎟️", "font-size:34px");
-        add(box, "p", "You have used all your mock tests. To take another one, please contact English Achievers.", MUTED + ";margin:6px 0 0");
+        emptyCard(body, { icon: "target", title: "All mock tests used",
+          text: "You have used all your mock tests. To take another one, please contact English Achievers." });
         return;
       }
     }
     if (!open.length) {
-      const box = add(body, "div", "",
-        "text-align:center;padding:28px 18px;border-radius:16px;background:#fff;border:1.5px dashed #D5DCE8");
-      add(box, "div", "🗓️", "font-size:34px");
-      add(box, "p", "No mock test is open for registration right now.", MUTED + ";margin:6px 0 0");
+      emptyCard(body, { icon: "calendar", title: "No mock test open yet",
+        text: "No mock test is open for registration right now. Please check again later." });
     }
     open.forEach(s => body.appendChild(registerCard(s, me, course)));
 
@@ -306,13 +309,14 @@ async function renderStudentMock() {
 
 function registerCard(session, me, course) {
   const card = document.createElement("div");
-  card.style.cssText = CARD + ";border-left:5px solid #C9A45C";
-  add(card, "h3", session.title || "Mock Test", "margin:0 0 6px");
-  add(card, "p", "🗓️ Listening, Reading & Writing: " + niceDate(session.examDate, session.startTime),
-    "margin:2px 0;font-size:14px");
-  add(card, "p", "🎙️ Speaking: " + new Date(at(session.speakingDate || session.examDate)).toLocaleDateString(undefined,
-    { weekday: "short", day: "numeric", month: "short" }) + " – choose your time below",
-    "margin:2px 0 10px;font-size:14px");
+  card.style.cssText = LOOK.card + ";border-left:5px solid #C8102E";
+  add(card, "h3", session.title || "Mock Test", "margin:0 0 8px;color:" + LOOK.ink);
+  const facts = metaRow(card, [
+    ["calendar", "Listening, Reading & Writing: " + niceDate(session.examDate, session.startTime)],
+    ["mic", "Speaking: " + new Date(at(session.speakingDate || session.examDate)).toLocaleDateString(undefined,
+      { weekday: "short", day: "numeric", month: "short" }) + ", choose your time below"]
+  ], "display:grid;gap:6px;margin:0 0 12px;font-size:14px;color:" + LOOK.muted);
+  facts.querySelectorAll(".ea-wi").forEach(x => { x.style.whiteSpace = "normal"; x.style.alignItems = "flex-start"; });
 
   const slotBox = add(card, "div", "Loading Speaking times...", MUTED);
   const message = add(card, "p", "", "font-size:13px;margin:8px 0 0");
@@ -353,8 +357,10 @@ function registerCard(session, me, course) {
     // like the real test: photo + ID document at registration
     const picker = photoPicker(slotBox, { photo: me.photo || null });
 
-    const btn = add(slotBox, "button", "✓ Register & book this time", "width:100%;padding:13px;font-size:15px;" + GOLD_BTN);
+    const btn = add(slotBox, "button", "", "width:100%;padding:13px;font-size:15px;" + GOLD_BTN);
     btn.type = "button";
+    const btnLabel = () => withIcon(btn, "done", "Register & book this time", { size: 17 });
+    btnLabel();
     btn.addEventListener("click", async () => {
       const slot = free.find(sl => sl.id === select.value);
       if (!slot) return;
@@ -404,7 +410,7 @@ function registerCard(session, me, course) {
           ? "Sorry, this Speaking time was just booked by someone else. Please choose another time."
           : "Could not register: " + error.message;
         btn.disabled = false;
-        btn.textContent = "✓ Register & book this time";
+        btnLabel();
       }
     });
   })().catch(error => { slotBox.textContent = "Unable to load times: " + error.message; });
@@ -414,12 +420,10 @@ function registerCard(session, me, course) {
 
 function myCard(r, session, me, course, mine = []) {
   const card = document.createElement("div");
-  card.style.cssText =
-    "margin:0 0 14px;padding:18px;border-radius:18px;color:white;" +
-    "background:linear-gradient(150deg,#111A30 0%,#1F3160 100%);box-shadow:0 8px 22px rgba(17,26,48,.22)";
+  card.style.cssText = LOOK.fullCard;
 
   add(card, "p", (course === "general" ? "GENERAL TRAINING" : "ACADEMIC") + " · MOCK TEST",
-    "margin:0;font-size:11px;letter-spacing:1.5px;color:#C9A45C;font-weight:bold");
+    "margin:0;font-size:11px;letter-spacing:1.5px;color:" + LOOK.eyebrow + ";font-weight:bold");
   add(card, "h3", r.sessionTitle || "Mock Test", "margin:6px 0 10px;font-size:19px;color:white");
 
   const start = at(r.examDate, r.startTime);
@@ -515,9 +519,9 @@ function myCard(r, session, me, course, mine = []) {
     } else {
       const startButton = () => {
         action.innerHTML = "";
-        const go = add(action, "button", stage === "registered" ? "▶ Start Mock Test" : "▶ Continue Mock Test",
-          "width:100%;padding:14px;font-size:16px;" + GOLD_BTN);
+        const go = add(action, "button", "", "width:100%;padding:14px;font-size:16px;" + WHITE_BTN);
         go.type = "button";
+        withIcon(go, "go", stage === "registered" ? "Start Mock Test" : "Continue Mock Test", { size: 18, after: true });
         go.addEventListener("click", () => runExam(r, session, me));
       };
       if (room && stage === "registered") {
@@ -697,27 +701,26 @@ async function saveResult(r, data) {
   if (data.stage) admitStage(r, data.stage);
 }
 
+// emoji used by the screens between the parts → line icons
+const MOCK_ICONS = {
+  "⏱": "clock", "⏳": "hourglass", "⚠️": "stop", "⛔": "stop", "🚫": "stop", "✍️": "pen", "📏": "pen",
+  "📝": "file", "✅": "done", "🎙️": "mic", "🎧": "headphones", "📖": "book", "🔊": "volume"
+};
 function transition(title, lines, buttonText, onGo) {
   stopTimer();
   const content = $("pageContent");
   content.innerHTML = "";
   window.scrollTo(0, 0);
-  const card = add(content, "div", "",
-    "margin:10px 2px;border-radius:20px;overflow:hidden;background:#fff;border:1px solid #E6EAF2;" +
-    "box-shadow:0 10px 28px rgba(17,26,48,.12)");
-  const head = add(card, "div", "", "padding:20px 18px;color:white;background:linear-gradient(135deg,#0E1630,#2C4378)");
-  add(head, "p", "MOCK TEST", "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  add(head, "h2", title, "margin:6px 0 0;font-size:22px;color:white");
-  const body = add(card, "div", "", "padding:16px 18px 18px");
-  lines.forEach(([icon, text, strong]) => {
-    const row = add(body, "div", "",
-      "display:flex;gap:12px;padding:10px 12px;margin:0 0 8px;border-radius:12px;" +
-      (strong ? "background:#FDECEC;border:1px solid #F5C2C2" : "background:#F5F7FB;border:1px solid #E6EAF2"));
-    add(row, "span", icon, "flex:none;font-size:18px");
-    add(row, "span", text, "font-size:14px;line-height:1.55;" + (strong ? "color:#8B1E1E;font-weight:bold" : ""));
-  });
-  const go = add(body, "button", buttonText, "width:100%;margin-top:8px;padding:15px;font-size:16px;" + GOLD_BTN);
-  go.type = "button";
+  const plain = t => String(t).replace(/^[^A-Za-z0-9(]+/, "").trim();
+  const headIcon = /^🎉/.test(title) ? "trophy" : /^⏱/.test(title) ? "clock" : /^✓/.test(title) ? "done"
+    : /Listening/.test(title) ? "headphones" : /Reading/.test(title) ? "book" : /Writing/.test(title) ? "pen" : "clipboard";
+  const wrap = add(content, "div", "", "padding:0 2px 20px");
+  const { body } = examShell(wrap, { eyebrow: "MOCK TEST", icon: headIcon, title: plain(title) });
+  lines.forEach(([icon, text, strong]) => examRule(body, MOCK_ICONS[icon] || "check", text, strong));
+  const back = /^←/.test(buttonText);
+  const go = goButton(body, plain(buttonText), back ? "back" : "go", back);
+  go.style.marginTop = "8px";
+  if (/^Please wait/.test(buttonText)) go.disabled = true;
   go.addEventListener("click", onGo);
   return body;
 }
@@ -869,8 +872,8 @@ async function runExam(r, session, me) {
         const go = tbody.lastElementChild;
         const group = document.createElement("div");
         add(group, "p", "HOW WILL YOU WRITE?",
-          "margin:10px 0 8px;font-size:11px;letter-spacing:1.5px;color:#B18A42;font-weight:bold");
-        [["type", "⌨️ Type on screen"], ["paper", "📝 Write on paper (give the hard copy to the teacher)"]].forEach(([v, t]) => {
+          "margin:10px 0 8px;font-size:11px;letter-spacing:1.5px;color:#C8102E;font-weight:bold");
+        [["type", "Type on screen"], ["paper", "Write on paper (give the hard copy to the teacher)"]].forEach(([v, t]) => {
           const row = add(group, "label", "",
             "display:flex;gap:10px;align-items:center;padding:10px 12px;margin:0 0 8px;border-radius:12px;" +
             "background:#F5F7FB;border:1px solid #E6EAF2;font-size:14px;font-weight:bold");
