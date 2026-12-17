@@ -360,7 +360,7 @@ function isCorrect(q, given) {
     return q.answer.split("/").map(normalise).includes(normalise(given));
   }
 
-  // Choose TWO / THREE letters: every question of the set shares the key "A,C,E",
+  // Choose 2–5 letters: every question of the set shares the key "A,C,E",
   // so each right letter counts, in any order
   if (q.type === "MCQ" && String(q.answer).includes(",")) {
     return String(q.answer).toLowerCase().split(",").includes(String(given).toLowerCase());
@@ -1222,7 +1222,7 @@ function runTest(item, me) {
           "margin:14px 0 2px;font-weight:bold;font-style:italic;font-size:15px;color:#1746a2");
       }
 
-      // Choose TWO / THREE letters: one set of ticks answers the whole set
+      // Choose 2–5 letters: one set of ticks answers the whole set
       if (q.pickNext) return;
       if (q.pick) {
         const many = q.pick;
@@ -2079,8 +2079,10 @@ function pictureBox(card, q, redraw) {
 
 // Tap-to-build question editor. `numberOffset` keeps numbering
 // continuous across the passages of a full test.
-// Choose TWO / THREE letters: the admin picks how many, then taps the correct letters (saved as "A,C,E")
-const PICK_WORDS = { 2: "TWO", 3: "THREE" };
+// Choose 2–5 letters: the admin picks how many, then taps the correct letters (saved as "A,C,E")
+const PICK_WORDS = { 2: "TWO", 3: "THREE", 4: "FOUR", 5: "FIVE" };
+const PICK_CHOICES = { 2: 5, 3: 7, 4: 8, 5: 9 };   // usual number of choices
+const PICK_MAX_OPTIONS = 10;                          // A to J
 
 function pickInstruction(many, count) {
   return "Choose " + PICK_WORDS[many] + " letters, A–" + String.fromCharCode(64 + count) + ".";
@@ -2091,18 +2093,19 @@ function pickManyEditor(card, q, redraw) {
 
   const howMany = add(card, "div", "", "display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px");
   add(howMany, "span", "How many correct letters?", MUTED);
-  [2, 3].forEach(n => {
+  [2, 3, 4, 5].forEach(n => {
     const b = add(howMany, "button", PICK_WORDS[n]);
     b.type = "button";
     paintPick(b, q.pick === n, false);
     b.addEventListener("click", () => {
       if (q.pick === n) return;
       const filled = q.options.filter(o => (o || "").trim()).length;
-      const auto = /^Choose (TWO|THREE) letters, A–[A-Z]\.$/.test((q.instruction || "").trim());
+      const auto = /^Choose (TWO|THREE|FOUR|FIVE) letters, A–[A-Z]\.$/.test((q.instruction || "").trim());
       q.pick = n;
       q.answer = chosen().slice(0, n).join(",");
-      if (n === 3 && q.options.length < 7) q.options = q.options.concat(Array(7 - q.options.length).fill(""));
-      if (auto) q.instruction = pickInstruction(n, Math.max(filled, n === 3 ? 7 : 5));
+      const want = PICK_CHOICES[n];
+      if (q.options.length < want) q.options = q.options.concat(Array(want - q.options.length).fill(""));
+      if (auto) q.instruction = pickInstruction(n, Math.max(filled, want));
       redraw();
     });
   });
@@ -2147,7 +2150,7 @@ function pickManyEditor(card, q, redraw) {
   }
   paint();
 
-  if (q.options.length < TYPES.MCQ.maxOptions) {
+  if (q.options.length < PICK_MAX_OPTIONS) {
     const more = add(card, "button", "+ Add choice",
       "border:0;background:transparent;color:#1746a2;font-weight:bold;padding:6px 0");
     more.type = "button";
@@ -2173,7 +2176,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         " (" + questions.length + "). Tap the correct answer for each one."
       : "No questions yet. Add one with the buttons below.";
 
-    // Choose TWO / THREE: the first question is always followed by the rest of its set
+    // Choose 2–5 letters: the first question is always followed by the rest of its set
     const fixed = [];
     questions.forEach(x => {
       if (x.pickNext) return;
@@ -2212,7 +2215,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         const up = add(tools, "button", "↑", small);
         up.type = "button";
         up.addEventListener("click", () => {
-          const size = q.pick || 1;                               // a Choose TWO / THREE set moves together
+          const size = q.pick || 1;                               // a Choose 2–5 set moves together
           let top = i - 1;
           while (top > 0 && questions[top].pickNext) top--;
           const moving = questions.splice(i, size);
@@ -2518,8 +2521,8 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     });
   });
 
-  // Choose TWO / THREE letters = 2 or 3 questions (1 mark each) answered with one set of ticks
-  const many = add(addRow, "button", "+ Choose TWO / THREE", GREY_BTN + ";font-size:13px;padding:11px 8px");
+  // Choose 2–5 letters = 2 to 5 questions (1 mark each) answered with one set of ticks
+  const many = add(addRow, "button", "+ Choose 2–5 letters", GREY_BTN + ";font-size:13px;padding:11px 8px");
   many.type = "button";
   many.addEventListener("click", () => {
     questions.push({ type: "MCQ", pick: 2, text: "", answer: "", options: Array(5).fill(""),
