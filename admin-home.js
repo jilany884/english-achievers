@@ -4,7 +4,7 @@
 //   01 Management – students, teachers, batches and tests
 //   02 Monitoring – assignments, submissions, feedback, live users
 //   03 Analytics  – teacher activity and batch comparison
-// Side menu: always on the left on a computer, slides in from
+// Side menu: always open on the left on a wide screen (1180px+), slides in from
 // the ☰ button on a phone.
 // Also: every logged-in user tells the Live users list what
 // they are doing ("Doing: Reading Practice").
@@ -208,6 +208,13 @@ body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not
   body.ea-admin-on .ad-topmenu{display:flex}
   body.ea-admin-on .ad-burger{display:none}
 }
+/* wide screen: the side menu stays open on the left */
+@media (min-width:1180px){
+  body.ea-admin-on{padding-left:250px}
+  body.ea-admin-on .ad-side{transform:none;box-shadow:none;z-index:900}
+  body.ea-admin-on .ad-shade{display:none!important}
+  body.ea-admin-on .ad-topmenu{display:none!important}
+}
 `;
 
 function style() {
@@ -248,7 +255,18 @@ function openSide() {
   $("adSide").classList.add("open");
   $("adShade").classList.add("open");
 }
+// light up the menu item of the page that is open (Overview when none)
+function markSide(page) {
+  const side = $("adSide");
+  if (!side) return;
+  const g = page ? groupOf(page) : null;
+  const pages = g ? g.pages.map(([p]) => p) : [page];
+  side.querySelectorAll(".ad-nav button").forEach(b => {
+    b.classList.toggle("on", page ? pages.includes(b.dataset.page) : !b.dataset.page);
+  });
+}
 function goHome() {
+  markSide(null);
   closeSide();
   const content = $("contentSection");
   if (content && !content.classList.contains("hidden")) {
@@ -440,11 +458,11 @@ function showTabs(page) {
 }
 window.addEventListener("click", e => {
   if (!admin) return;
-  if (e.target.closest("#backBtn") || e.target.closest('#bottomNav [data-page="dashboard"]')) { showTabs(null); return; }
+  if (e.target.closest("#backBtn") || e.target.closest('#bottomNav [data-page="dashboard"]')) { showTabs(null); markSide(null); return; }
   const b = e.target.closest("[data-page]");
   if (!b || b.dataset.page === "adMenu") return;
   const page = b.dataset.page;
-  setTimeout(() => showTabs(page), 0);
+  setTimeout(() => { showTabs(page); markSide(page === "dashboard" ? null : page); }, 0);
 }, true);
 
 // =====================================

@@ -1,5 +1,6 @@
 import * as fb from "./firebase.js";
 import { callStorageFunction } from "./supabase.js";
+import * as AUI from "./ea-admin-ui.js";
 
 const { auth, db, doc, getDoc, getDocs, collection, onAuthStateChanged } = fb;
 
@@ -228,67 +229,57 @@ async function renderHomework() {
   if (!content) return;
 
   content.innerHTML = `
-    <div style="padding:5px">
-      <h2>Homework Monitoring</h2>
-      <p style="${MUTED}">
-        All assignments, teacher files, student answers and student files.
-      </p>
-      <button id="hwRefresh" class="tool-item" type="button">
-        ↻ Refresh
-      </button>
+    <div class="ea-adm">
+      <div id="hwHead"></div>
+      <div id="hwStats"></div>
 
-      <div id="hwStats"
-        style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0"></div>
-
-      <label style="display:block;font-size:12px;font-weight:bold">
-        Batch
-      </label>
-      <select id="hwBatch" style="${INPUT}">
-        <option value="">All batches</option>
-      </select>
-
-      <label style="display:block;font-size:12px;font-weight:bold">
-        Teacher
-      </label>
-      <select id="hwTeacher" style="${INPUT}">
-        <option value="">All teachers</option>
-      </select>
-
-      <label style="display:block;font-size:12px;font-weight:bold">
-        Status
-      </label>
-      <select id="hwStatus" style="${INPUT}">
-        <option value="">All</option>
-        <option value="active">Active</option>
-        <option value="completed">Closed</option>
-      </select>
+      <div class="ea-tools" id="hwTools">
+        <select id="hwBatch" aria-label="Batch">
+          <option value="">All batches</option>
+        </select>
+        <select id="hwTeacher" aria-label="Teacher">
+          <option value="">All teachers</option>
+        </select>
+        <select id="hwStatus" aria-label="Status">
+          <option value="">All</option>
+          <option value="active">Active</option>
+          <option value="completed">Closed</option>
+        </select>
+      </div>
+      <p id="hwCount" class="ea-count"></p>
 
       <div id="hwList">Loading assignments...</div>
     </div>
   `;
 
+  AUI.head($("hwHead"), {
+    eyebrow: "ADMIN · MONITORING",
+    title: "Homework Monitoring",
+    sub: "All assignments, teacher files, student answers and student files.",
+    actions: [{ id: "hwRefresh", iconName: "refresh", title: "Refresh" }]
+  });
+
   const list = $("hwList");
   const stats = $("hwStats");
+  let findText = "";
+  const searchBox = AUI.search($("hwTools"), "Search by title, teacher or batch", text => {
+    findText = text;
+    renderList();
+  });
+  $("hwTools").prepend(searchBox.parentNode);
 
   let assignments = [];
   let submissions = [];
 
-  function statBox(title, value) {
-    const box = document.createElement("div");
-    box.style.cssText =
-      "padding:12px;border:1px solid #E1E6EF;border-radius:10px;" +
-      "background:#fff;color:#17233B";
-    add(box, "p", title, MUTED);
-    add(box, "h2", String(value), "margin:6px 0 0");
-    stats.appendChild(box);
-  }
-
   function renderStats() {
-    stats.innerHTML = "";
-    statBox("Assignments", assignments.length);
-    statBox("Active", assignments.filter(a => a.status === "active").length);
-    statBox("Submissions", submissions.length);
-    statBox("Reviewed", submissions.filter(s => s.status === "reviewed").length);
+    const reviewed = submissions.filter(s => s.status === "reviewed").length;
+    AUI.stats(stats, [
+      ["clipboard", "Assignments", assignments.length],
+      ["activity", "Active", assignments.filter(a => a.status === "active").length, "green"],
+      ["file", "Submissions", submissions.length],
+      ["check", "Reviewed", reviewed + (submissions.length ? " of " + submissions.length : ""),
+        submissions.length > reviewed ? "red" : ""]
+    ]);
   }
 
   function fillFilters() {
@@ -342,39 +333,42 @@ async function renderHomework() {
       if (teacher && a.teacherId !== teacher) return false;
       if (status === "active" && a.status !== "active") return false;
       if (status === "completed" && a.status === "active") return false;
+      if (findText && ![a.title, a.teacherName, a.batchName]
+        .filter(Boolean).join(" ").toLowerCase().includes(findText)) return false;
       return true;
     });
+
+    $("hwCount").textContent = items.length === assignments.length
+      ? "Total assignments: " + assignments.length
+      : items.length + " of " + assignments.length + " assignments";
 
     if (!items.length) {
       list.textContent = "No assignments found.";
       return;
     }
 
+    const table = AUI.table(list,
+      "minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,.8fr) 32px",
+      ["ASSIGNMENT", "TEACHER", "BATCH", "DUE", "SUBMITTED", "STATUS", ""]);
+
     items.forEach(a => {
       const related = submissions.filter(s => s.assignmentId === a.id);
       const reviewed = related.filter(s => s.status === "reviewed").length;
 
-      const card = document.createElement("div");
-      card.style.cssText = CARD;
+      const line = AUI.row(table, [
+        { main: true, text: a.title || "Untitled Assignment", small: "Created " + fmtDate(a.createdAt) },
+        { label: "Teacher", text: a.teacherName || "Not recorded" },
+        { label: "Batch", text: a.batchName || a.batchId || "–" },
+        { label: "Due", text: fmtDue(a.dueDate) },
+        { label: "Submitted", text: related.length + " · " + reviewed + " reviewed" },
+        { label: "Status", node: a.status === "active" ? AUI.pill("Active", "ok") : AUI.pill("Closed", "off") }
+      ]);
 
-      add(card, "h3", a.title || "Untitled Assignment");
-      add(card, "p", "Teacher: " + (a.teacherName || "Not recorded"), MUTED);
-      add(card, "p", "Batch: " + (a.batchName || a.batchId || "–"), MUTED);
-      add(card, "p", "Due: " + fmtDue(a.dueDate), MUTED);
-      add(card, "p", "Created: " + fmtDate(a.createdAt), MUTED);
-
-      if (a.status === "active") {
-        badge(card, "Active", "#E7F8EF", "#16865B");
-      } else {
-        badge(card, "Closed", "#EEE", "#666");
-      }
-
-      badge(card, "Submissions: " + related.length, "#E8EDFF", "#344A9A");
-      badge(card, "Reviewed: " + reviewed, "#E7F8EF", "#16865B");
+      const card = line.more;
 
       if (a.description) {
         add(card, "div", a.description,
-          "white-space:pre-wrap;line-height:1.6;margin:10px 0");
+          "white-space:pre-wrap;line-height:1.6;margin:12px 0 4px");
       }
 
       const attachments = Array.isArray(a.attachments) ? a.attachments : [];
@@ -397,9 +391,10 @@ async function renderHomework() {
       }
 
       const toggle = add(card, "button",
-        "View student submissions (" + related.length + ")", BTN);
+        "View student submissions (" + related.length + ")");
       toggle.type = "button";
-      toggle.style.marginTop = "10px";
+      toggle.className = "ea-abtn pri";
+      toggle.style.marginTop = "12px";
 
       const box = document.createElement("div");
       box.style.display = "none";
@@ -420,8 +415,6 @@ async function renderHomework() {
           box.style.display = "none";
         }
       });
-
-      list.appendChild(card);
     });
   }
 

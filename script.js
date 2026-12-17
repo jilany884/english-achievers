@@ -65,6 +65,7 @@ import {
 
 
 import { DEFAULT_QUOTA, QUOTA_NAMES } from "./quota.js";
+import * as AUI from "./ea-admin-ui.js";
 const $ = id => document.getElementById(id);
 
 let currentMode = "login";
@@ -2001,42 +2002,57 @@ async function renderAdminTeachers() {
   }
 
   $("pageContent").innerHTML = `
-    <div class="auth-card">
-      <span class="eyebrow">ENGLISH ACHIEVERS</span>
-      <h2>Create Teacher Account</h2>
+    <div class="ea-adm">
+      <div id="teacherHead"></div>
+      <div id="teacherStats"></div>
 
-      <form id="createTeacherForm">
-        <label for="teacherNameInput">Teacher Name</label>
-        <input id="teacherNameInput" type="text"
-          placeholder="Enter teacher name" required maxlength="80" />
+      <div id="teacherFormPanel" class="ea-panel" hidden>
+        <h3>New teacher account</h3>
+        <p>Create a login for a new teacher.</p>
+        <form id="createTeacherForm" class="ea-fgrid">
+          <div>
+            <label for="teacherNameInput">Teacher Name</label>
+            <input id="teacherNameInput" type="text"
+              placeholder="Enter teacher name" required maxlength="80" />
+          </div>
+          <div>
+            <label for="teacherEmailInput">Teacher Email</label>
+            <input id="teacherEmailInput" type="email"
+              placeholder="teacher@example.com" required />
+          </div>
+          <div>
+            <label for="teacherPasswordInput">Temporary Password</label>
+            <input id="teacherPasswordInput" type="password"
+              placeholder="Minimum 6 characters" minlength="6" required />
+          </div>
+          <button id="createTeacherBtn" class="ea-abtn pri" type="submit">
+            + Create Teacher Account
+          </button>
+        </form>
+        <p id="teacherMessage" style="margin:12px 0 0"></p>
+      </div>
 
-        <label for="teacherEmailInput">Teacher Email</label>
-        <input id="teacherEmailInput" type="email"
-          placeholder="teacher@example.com" required />
-
-        <label for="teacherPasswordInput">Temporary Password</label>
-        <input id="teacherPasswordInput" type="password"
-          placeholder="Minimum 6 characters" minlength="6" required />
-
-        <button id="createTeacherBtn" class="auth-submit" type="submit">
-          + Create Teacher Account
-        </button>
-      </form>
-
-      <p id="teacherMessage" style="margin-top:15px"></p>
-
-      <hr style="margin:25px 0">
-
-      <h2>Registered Teachers</h2>
-
-      <button id="refreshTeachers" class="auth-submit" type="button">
-        ↻ Refresh Teachers
-      </button>
-
-      <div id="teacherCount" style="margin:15px 0"></div>
+      <div id="teacherTools" class="ea-tools"></div>
+      <p id="teacherCount" class="ea-count"></p>
       <div id="teachersList">Loading teachers...</div>
     </div>
   `;
+
+  const actions = AUI.head($("teacherHead"), {
+    eyebrow: "ADMIN · TEACHERS",
+    title: "Teachers",
+    sub: "Create teacher accounts and give each teacher their batches.",
+    actions: [
+      { id: "newTeacherBtn", label: "New teacher", iconName: "plus", primary: true },
+      { id: "refreshTeachers", iconName: "refresh", title: "Refresh teachers" }
+    ]
+  });
+
+  actions.newTeacherBtn.addEventListener("click", () => {
+    const panel = $("teacherFormPanel");
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) $("teacherNameInput").focus();
+  });
 
   $("createTeacherForm").addEventListener(
     "submit", createTeacherAccount
@@ -2140,8 +2156,35 @@ async function loadAdminTeachers() {
       getActiveBatches()
     ]);
 
-    $("teacherCount").textContent =
-      "Total registered teachers: " + teacherSnap.size;
+    const idsOf = teacher => Array.isArray(teacher.assignedBatches)
+      ? teacher.assignedBatches.map(item =>
+          typeof item === "string" ? item : item?.id
+        ).filter(Boolean)
+      : [];
+    const batchName = batchId => (batches.find(b => b.id === batchId) || {}).name;
+
+    const teachers = [];
+    teacherSnap.forEach(d => teachers.push({ teacherId: d.id, teacher: d.data() }));
+    teachers.sort((a, b) =>
+      (a.teacher.name || "").localeCompare(b.teacher.name || ""));
+
+    // Key numbers at the top
+    const covered = new Set();
+    let withoutBatch = 0;
+    teachers.forEach(({ teacher }) => {
+      const ids = idsOf(teacher).filter(batchName);
+      ids.forEach(batchId => covered.add(batchId));
+      if (!ids.length) withoutBatch++;
+    });
+    AUI.stats($("teacherStats"), [
+      ["teacher", "Teachers", teachers.length],
+      ["check", "Active", teachers.filter(x => x.teacher.status === "active").length, "green"],
+      ["school", "Batches with a teacher", covered.size + " of " + batches.length],
+      ["users", "Without a batch", withoutBatch, withoutBatch ? "red" : ""]
+    ]);
+
+    const countText = () => "Total registered teachers: " + teachers.length;
+    $("teacherCount").textContent = countText();
 
     if (teacherSnap.empty) {
       list.textContent = "No teachers registered yet.";
@@ -2150,42 +2193,60 @@ async function loadAdminTeachers() {
 
     list.innerHTML = "";
 
-    teacherSnap.forEach(d => {
-      const teacher = d.data();
-      const teacherId = d.id;
+    const table = AUI.table(list,
+      "minmax(0,2.2fr) minmax(0,.9fr) minmax(0,2fr) 32px",
+      ["TEACHER", "STATUS", "BATCHES", ""]);
 
-      let selectedBatches = Array.isArray(teacher.assignedBatches)
-        ? teacher.assignedBatches.map(item =>
-            typeof item === "string" ? item : item?.id
-          ).filter(Boolean)
-        : [];
+    const tools = $("teacherTools");
+    tools.innerHTML = "";
+    AUI.search(tools, "Search by name, email or batch", text => {
+      const shown = AUI.filterRows(table, text);
+      $("teacherCount").textContent = text
+        ? shown + " of " + teachers.length + " teachers"
+        : countText();
+    });
 
-      const card = document.createElement("div");
+    teachers.forEach(({ teacherId, teacher }) => {
+      let selectedBatches = idsOf(teacher);
 
-      card.style.cssText =
-        "padding:16px;margin-top:15px;background:#F5F7FB;color:#17233B;border-radius:12px";
+      const names = () => selectedBatches.map(batchName).filter(Boolean);
+      const batchText = () => {
+        const n = names();
+        if (!n.length) return "No batch yet";
+        return n.length > 2 ? n.slice(0, 2).join(", ") + " +" + (n.length - 2) : n.join(", ");
+      };
+      const findText = () =>
+        [teacher.name, teacher.email, ...names()].filter(Boolean).join(" ");
 
-      const name = document.createElement("h3");
-      name.textContent = teacher.name || "Name unavailable";
+      const statusText = teacher.status || "Unknown";
+      const line = AUI.row(table, [
+        { main: true, text: teacher.name || "Name unavailable", small: teacher.email || "No email" },
+        { label: "Status", node: AUI.pill(statusText.charAt(0).toUpperCase() + statusText.slice(1), teacher.status === "active" ? "ok" : "off") },
+        { label: "Batches", text: batchText() }
+      ], findText());
 
-      const email = document.createElement("p");
-      email.textContent = "Email: " + (teacher.email || "N/A");
-
-      const status = document.createElement("p");
-      status.textContent = "Status: " + (teacher.status || "Unknown");
+      const card = line.more;
 
       const heading = document.createElement("h4");
       heading.textContent = "Assign Batches";
-      heading.style.marginTop = "18px";
+
+      const pickRow = document.createElement("div");
+      pickRow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap";
 
       const batchSelect = createBatchDropdown(batches);
+      batchSelect.style.margin = "0";
+      batchSelect.style.flex = "1 1 220px";
+      batchSelect.style.width = "auto";
 
       const addBatchButton = document.createElement("button");
       addBatchButton.type = "button";
       addBatchButton.textContent = "+ Add Batch";
-      addBatchButton.className = "auth-submit";
+      addBatchButton.className = "ea-abtn";
+
+      pickRow.append(batchSelect, addBatchButton);
 
       const selectedContainer = document.createElement("div");
+      selectedContainer.style.marginTop = "8px";
 
       function renderSelectedBatches() {
         selectedContainer.innerHTML = "";
@@ -2202,17 +2263,17 @@ async function loadAdminTeachers() {
           const item = document.createElement("div");
 
           item.style.cssText =
-            "display:flex;justify-content:space-between;align-items:center;padding:12px;margin:8px 0;background:white;border-radius:10px;color:#17233B";
+            "display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;margin:8px 0;background:white;border:1px solid #E3E6F3;border-radius:12px;color:#141C5E";
 
-          const batchName = document.createElement("span");
-          batchName.textContent = batch.name;
+          const batchNameText = document.createElement("span");
+          batchNameText.textContent = batch.name;
 
           const removeButton = document.createElement("button");
           removeButton.type = "button";
           removeButton.textContent = "Remove";
 
           removeButton.style.cssText =
-            "border:0;background:#FDECEC;color:#C0392B;padding:8px;border-radius:7px";
+            "border:0;background:#FDE8EB;color:#C8102E;padding:7px 12px;border-radius:9px;font-weight:700;width:auto;margin:0";
 
           removeButton.addEventListener("click", () => {
             selectedBatches = selectedBatches.filter(
@@ -2221,7 +2282,7 @@ async function loadAdminTeachers() {
             renderSelectedBatches();
           });
 
-          item.append(batchName, removeButton);
+          item.append(batchNameText, removeButton);
           selectedContainer.appendChild(item);
         });
       }
@@ -2244,22 +2305,19 @@ async function loadAdminTeachers() {
         renderSelectedBatches();
       });
 
-      card.append(
-        name, email, status, heading,
-        batchSelect, addBatchButton, selectedContainer
-      );
+      card.append(heading, pickRow, selectedContainer);
 
       renderSelectedBatches();
 
       const saveButton = document.createElement("button");
       saveButton.type = "button";
-      saveButton.className = "auth-submit";
+      saveButton.className = "ea-abtn pri";
       saveButton.textContent = "Save Batch Assignments";
-      saveButton.style.marginTop = "12px";
+      saveButton.style.marginTop = "6px";
       saveButton.disabled = batches.length === 0;
 
       const feedback = document.createElement("p");
-      feedback.style.marginTop = "10px";
+      feedback.style.cssText = "margin:10px 0 0;font-size:13px";
 
       saveButton.addEventListener("click", async () => {
         saveButton.disabled = true;
@@ -2274,6 +2332,8 @@ async function loadAdminTeachers() {
             "✓ Batch assignments saved successfully!";
           feedback.style.color = "#16865B";
           saveButton.textContent = "✓ Saved";
+          line.cells[2].textContent = batchText();
+          line.row.dataset.find = findText().toLowerCase();
 
         } catch (error) {
           console.error("Batch assignment error:", error);
@@ -2287,7 +2347,6 @@ async function loadAdminTeachers() {
       });
 
       card.append(saveButton, feedback);
-      list.appendChild(card);
     });
 
   } catch (error) {
@@ -2308,53 +2367,58 @@ async function renderAdminBatches() {
   }
 
   $("pageContent").innerHTML = `
-    <div class="auth-card">
-      <span class="eyebrow">ENGLISH ACHIEVERS</span>
-      <h2>Manage Batches</h2>
+    <div class="ea-adm">
+      <div id="batchHead"></div>
+      <div id="batchStats"></div>
 
-      <p style="color:#8992A5;line-height:1.6">
-        Create and manage IELTS student batches.
-      </p>
+      <div id="batchFormPanel" class="ea-panel" hidden>
+        <h3>Create New Batch</h3>
+        <p>Create and manage IELTS student batches.</p>
+        <form id="createBatchForm" class="ea-fgrid" style="--n:2">
+          <div>
+            <label for="batchNameInput">Batch Name</label>
+            <input id="batchNameInput" type="text"
+              placeholder="Example: EA IELTS 26014"
+              maxlength="80" required />
+          </div>
+          <div>
+            <label for="batchCourseInput">Course</label>
+            <select id="batchCourseInput" required>
+              <option value="">Select course</option>
+              <option value="academic">IELTS Academic</option>
+              <option value="general">IELTS General Training</option>
+              <option value="mixed">IELTS Mixed (Academic + GT)</option>
+              <option value="spoken">Spoken English</option>
+            </select>
+          </div>
+          <button id="createBatchBtn" class="ea-abtn pri" type="submit">
+            + Create Batch
+          </button>
+        </form>
+        <p id="batchMessage" style="margin:12px 0 0"></p>
+      </div>
 
-      <hr style="margin:20px 0">
-
-      <h3>Create New Batch</h3>
-
-      <form id="createBatchForm">
-        <label for="batchNameInput">Batch Name</label>
-        <input id="batchNameInput" type="text"
-          placeholder="Example: EA IELTS 26014"
-          maxlength="80" required />
-
-        <label for="batchCourseInput">Course</label>
-        <select id="batchCourseInput" required
-          style="width:100%;box-sizing:border-box;padding:13px;margin:6px 0 14px;border:1px solid #D5DCE8;border-radius:10px;background:white;color:#17233B;font-size:15px">
-          <option value="">Select course</option>
-          <option value="academic">IELTS Academic</option>
-          <option value="general">IELTS General Training</option>
-          <option value="mixed">IELTS Mixed (Academic + GT)</option>
-          <option value="spoken">Spoken English</option>
-        </select>
-
-        <button id="createBatchBtn" class="auth-submit" type="submit">
-          + Create Batch
-        </button>
-      </form>
-
-      <p id="batchMessage" style="margin-top:15px"></p>
-
-      <hr style="margin:25px 0">
-
-      <h3>Registered Batches</h3>
-
-      <button id="refreshBatches" class="auth-submit" type="button">
-        ↻ Refresh Batches
-      </button>
-
-      <div id="batchCount" style="margin:15px 0"></div>
+      <div id="batchTools" class="ea-tools"></div>
+      <p id="batchCount" class="ea-count"></p>
       <div id="batchesList">Loading batches...</div>
     </div>
   `;
+
+  const actions = AUI.head($("batchHead"), {
+    eyebrow: "ADMIN · BATCHES",
+    title: "Batches",
+    sub: "Each batch: its course, teacher, students and test limits.",
+    actions: [
+      { id: "newBatchBtn", label: "New batch", iconName: "plus", primary: true },
+      { id: "refreshBatches", iconName: "refresh", title: "Refresh batches" }
+    ]
+  });
+
+  actions.newBatchBtn.addEventListener("click", () => {
+    const panel = $("batchFormPanel");
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) $("batchNameInput").focus();
+  });
 
   $("createBatchForm").addEventListener("submit", createNewBatch);
   $("refreshBatches").addEventListener("click", loadAdminBatches);
@@ -2453,21 +2517,54 @@ async function loadAdminBatches() {
   list.textContent = "Loading batches...";
 
   try {
-    const snap = await getDocs(collection(db, "batches"));
+    // Students and teachers only add the numbers; the page still works without them.
+    const [snap, studentSnap, teacherSnap] = await Promise.all([
+      getDocs(collection(db, "batches")),
+      getDocs(query(collection(db, "users"), where("role", "==", "student"))).catch(() => null),
+      getDocs(query(collection(db, "users"), where("role", "==", "teacher"))).catch(() => null)
+    ]);
 
-    $("batchCount").textContent = "Total batches: " + snap.size;
+    const studentsIn = {};
+    if (studentSnap) {
+      studentSnap.forEach(d => {
+        const st = d.data();
+        if (st.batchId && st.status !== "rejected") studentsIn[st.batchId] = (studentsIn[st.batchId] || 0) + 1;
+      });
+    }
+    const teachersOf = {};
+    if (teacherSnap) {
+      teacherSnap.forEach(d => {
+        const t = d.data();
+        (Array.isArray(t.assignedBatches) ? t.assignedBatches : []).forEach(item => {
+          const batchId = typeof item === "string" ? item : item?.id;
+          if (!batchId) return;
+          (teachersOf[batchId] = teachersOf[batchId] || []).push(t.name || t.email || "Teacher");
+        });
+      });
+    }
+
+    const countText = () => "Total batches: " + snap.size;
+    $("batchCount").textContent = countText();
+
+    const all = [];
+    snap.forEach(d => all.push({ id: d.id, ...d.data() }));
+    const active = all.filter(x => x.status === "active");
+    const inBatches = active.reduce((n, x) => n + (studentsIn[x.id] || 0), 0);
+    const noTeacher = active.filter(x => !(teachersOf[x.id] || []).length).length;
+    AUI.stats($("batchStats"), [
+      ["school", "Active batches", active.length + (all.length > active.length ? " of " + all.length : "")],
+      ["users", "Students in batches", studentSnap ? inBatches : "–"],
+      ["file", "Mock test only", all.filter(x => x.mockOnly === true).length],
+      ["teacher", "Without a teacher", teacherSnap ? noTeacher : "–", teacherSnap && noTeacher ? "red" : ""]
+    ]);
 
     if (snap.empty) {
       list.textContent =
-        "No batches created yet. Create your first batch above.";
+        "No batches created yet. Tap New batch to create your first batch.";
       return;
     }
 
-    const batches = [];
-
-    snap.forEach(d => {
-      batches.push({ id: d.id, ...d.data() });
-    });
+    const batches = all;
 
     batches.sort((a, b) =>
       (a.name || "").localeCompare(b.name || "")
@@ -2475,18 +2572,43 @@ async function loadAdminBatches() {
 
     list.innerHTML = "";
 
+    const table = AUI.table(list,
+      "minmax(0,1.8fr) minmax(0,1.5fr) minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1fr) 32px",
+      ["BATCH", "COURSE", "TEACHER", "STUDENTS", "TYPE", ""]);
+
+    const tools = $("batchTools");
+    tools.innerHTML = "";
+    AUI.search(tools, "Search by batch, course or teacher", text => {
+      const shown = AUI.filterRows(table, text);
+      $("batchCount").textContent = text
+        ? shown + " of " + batches.length + " batches"
+        : countText();
+    });
+
     batches.forEach(batch => {
-      const card = document.createElement("div");
+      const teacherNames = teachersOf[batch.id] || [];
+      const courseName = () => BATCH_COURSES[batch.ieltsModule] || "Course not set";
+      const typePill = () => batch.status !== "active"
+        ? AUI.pill(batch.status ? batch.status.charAt(0).toUpperCase() + batch.status.slice(1) : "Unknown", "off")
+        : batch.mockOnly === true ? AUI.pill("Mock only", "warn") : AUI.pill("Normal", "ok");
+      const findText = () =>
+        [batch.name, courseName(), ...teacherNames].filter(Boolean).join(" ");
 
-      card.style.cssText =
-        "padding:16px;margin-top:12px;background:#F5F7FB;color:#17233B;border-radius:12px;border:1px solid #E1E6EF";
+      const line = AUI.row(table, [
+        { main: true, text: batch.name || "Unnamed Batch", small: studentSnap ? (studentsIn[batch.id] || 0) + " students" : "" },
+        { label: "Course", text: courseName() },
+        { label: "Teacher", text: teacherSnap ? (teacherNames.join(", ") || "No teacher yet") : "–" },
+        { label: "Students", text: studentSnap ? String(studentsIn[batch.id] || 0) : "–" },
+        { label: "Type", node: typePill() }
+      ], findText());
+      const studentLine = line.cells[0].querySelector("small");
+      if (studentLine) studentLine.classList.add("ea-only-phone");
 
-      const name = document.createElement("h3");
-      name.textContent = batch.name || "Unnamed Batch";
+      const card = line.more;
 
       const status = document.createElement("p");
       status.textContent = "Status: " + (batch.status || "Unknown");
-      status.style.fontWeight = "bold";
+      status.style.cssText = "font-weight:bold;margin:12px 0 2px";
 
       const id = document.createElement("p");
       id.textContent = "Batch ID: " + batch.id;
@@ -2519,6 +2641,9 @@ async function loadAdminBatches() {
         courseNote.textContent = "Saving...";
         try {
           await updateDoc(doc(db, "batches", batch.id), { ieltsModule: courseSelect.value });
+          batch.ieltsModule = courseSelect.value;
+          line.cells[1].textContent = courseName();
+          line.row.dataset.find = findText().toLowerCase();
           courseNote.style.color = "#16865B";
           courseNote.textContent = "✓ Course saved";
         } catch (error) {
@@ -2546,6 +2671,8 @@ async function loadAdminBatches() {
         mockNote.textContent = "Saving...";
         try {
           await updateDoc(doc(db, "batches", batch.id), { mockOnly: mockBox.checked });
+          batch.mockOnly = mockBox.checked;
+          line.cells[4].replaceChildren(typePill());
           mockNote.style.color = "#16865B";
           mockNote.textContent = mockBox.checked ? "✓ Students of this batch now see only Mock Test" : "✓ Normal batch again";
         } catch (error) {
@@ -2607,8 +2734,7 @@ async function loadAdminBatches() {
         qSave.disabled = false;
       });
 
-      card.append(name, status, id, courseLabel, courseSelect, courseNote, mockRow, mockNote, qHead, qGrid, qSave, qNote);
-      list.appendChild(card);
+      card.append(status, id, courseLabel, courseSelect, courseNote, mockRow, mockNote, qHead, qGrid, qSave, qNote);
     });
 
   } catch (error) {
