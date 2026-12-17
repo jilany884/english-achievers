@@ -14,7 +14,7 @@ import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, sav
 
 import { practiceAllowed } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
-import { emptyCard, typeBreakdown } from "./ea-premium.js";
+import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -512,29 +512,25 @@ async function renderStudentReading() {
   const page = add(content, "div", "", "padding:4px 2px 20px");
 
   // ---------- Hero ----------
-  const hero = add(page, "div", "",
-    "position:relative;overflow:hidden;border-radius:20px;padding:20px 18px 16px;" +
-    "color:white;background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%);" +
-    "box-shadow:0 10px 28px rgba(17,26,48,.25)");
-
-  add(hero, "div", "",
-    "position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;" +
-    "background:radial-gradient(circle,#C9A45C55,transparent 70%)");
+  const hero = add(page, "div", "", LOOK.hero);
+  add(hero, "div", "", LOOK.glow);
 
   const heroTop = add(hero, "div", "",
     "position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px");
   const heroText = add(heroTop, "div");
   const heroEyebrow = add(heroText, "p", "IELTS · READING",
-    "margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  add(heroText, "h2", "📖 Reading Practice", "margin:6px 0 4px;font-size:24px;color:white");
+    "margin:0;font-size:11px;letter-spacing:2px;color:" + LOOK.eyebrow + ";font-weight:bold");
+  heroTitle(add(heroText, "h2", "", "margin:8px 0 6px;font-size:23px;color:white"), "book", "Reading Practice");
   add(heroText, "p", "Real exam format. Instant score and band.",
-    "margin:0;font-size:13px;color:#C8D0E4");
+    "margin:0;font-size:13px;color:" + LOOK.sub);
 
-  const refresh = add(heroTop, "button", "↻",
+  const refresh = add(heroTop, "button", "",
     "flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #FFFFFF33;" +
     "background:#FFFFFF14;color:white;font-size:18px");
   refresh.type = "button";
-  refresh.title = "Refresh";
+  iconOnly(refresh, "refresh", "Refresh");
+  refresh.style.display = "grid";
+  refresh.style.placeItems = "center";
 
   const stats = add(hero, "div", "",
     "position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px");
@@ -544,14 +540,14 @@ async function renderStudentReading() {
       "padding:10px 6px;border-radius:12px;background:#FFFFFF12;text-align:center;" +
       "border:1px solid #FFFFFF1A");
     const value = add(box, "div", "–", "font-size:20px;font-weight:bold;color:white");
-    add(box, "div", labelText, "font-size:12px;color:#AEB8D0;margin-top:2px");
+    add(box, "div", labelText, "font-size:12px;color:#C5CBF0;margin-top:2px");
     return value;
   }
 
   const statDone = stat("Tests done");
   const statBest = stat("Best band");
   const statAvg = stat("Average band");
-  statBest.style.color = "#E8C77E";
+  statBest.style.color = "#FFC2CB";
 
   // ---------- Tabs ----------
   const tabBar = add(page, "div", "",
@@ -563,10 +559,10 @@ async function renderStudentReading() {
   let data = null;
 
   const tabs = [
-    ["full", "🏆 Full Tests"],
-    ["single", "📄 Passages"],
-    ["results", "📊 Results"]
-  ].map(([id, text]) => {
+    ["full", "Full Tests", "trophy"],
+    ["single", "Passages", "file"],
+    ["results", "Results", "bars"]
+  ].map(([id, text, ic]) => {
     const b = add(tabBar, "button", text);
     b.type = "button";
     b.addEventListener("click", () => {
@@ -574,18 +570,17 @@ async function renderStudentReading() {
       storageSet(TAB_KEY, id);
       drawTab();
     });
-    return [b, id, text];
+    return [b, id, text, ic];
   });
 
   function drawTab() {
-    tabs.forEach(([b, id, text]) => {
+    tabs.forEach(([b, id, text, ic]) => {
       const on = id === tab;
       const n = data ? data.counts[id] : "";
-      b.textContent = text + (n !== "" ? " " + n : "");
+      withIcon(b, ic, text + (n !== "" ? " " + n : ""), { size: 15 });
       b.style.cssText =
-        "flex:1;padding:10px 4px;border:0;border-radius:10px;font-size:13px;" +
-        (on ? "background:white;color:#111A30;font-weight:bold;box-shadow:0 2px 8px rgba(17,26,48,.12)"
-            : "background:transparent;color:#65718A");
+        "flex:1;padding:10px 4px;border:0;border-radius:10px;font-size:13px;gap:5px;" +
+        (on ? LOOK.tabOn : LOOK.tabOff);
     });
 
     if (!data) return;
@@ -721,16 +716,16 @@ function bandPill(parent, best, dark) {
   if (!best) {
     return add(parent, "span", "NEW",
       "flex:none;align-self:flex-start;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:bold;" +
-      "letter-spacing:1px;" + (dark ? "background:#C9A45C;color:#111A30" : "background:#E6EEFF;color:#1746A2"));
+      "letter-spacing:1px;" + (dark ? "background:#fff;color:#283593" : "background:#ECEEFB;color:#283593"));
   }
   const [bg, fg] = bandColour(best.band);
   const pill = add(parent, "div", "",
     "flex:none;align-self:flex-start;text-align:center;padding:6px 10px;border-radius:12px;" +
     (dark ? "background:#FFFFFF14;border:1px solid #FFFFFF26" : "background:" + bg));
   add(pill, "div", "BEST", "font-size:9px;letter-spacing:1px;font-weight:bold;color:" +
-    (dark ? "#AEB8D0" : fg));
+    (dark ? "#C5CBF0" : fg));
   add(pill, "div", String(best.band), "font-size:20px;font-weight:bold;line-height:1.1;color:" +
-    (dark ? "#E8C77E" : fg));
+    (dark ? "#fff" : fg));
   return pill;
 }
 
@@ -740,27 +735,23 @@ function fullTestCard(item, mine, me) {
   const best = bestOf(done, item);
 
   const card = document.createElement("div");
-  card.style.cssText =
-    "position:relative;overflow:hidden;margin:0 0 14px;padding:18px;border-radius:18px;color:white;" +
-    "background:linear-gradient(150deg,#111A30 0%,#1F3160 100%);" +
-    "box-shadow:0 8px 22px rgba(17,26,48,.22)";
-
-  add(card, "div", "",
-    "position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(#E8C77E,#B18A42)");
+  card.style.cssText = LOOK.fullCard;
+  card.setAttribute("data-ea-nodark", "");
 
   const top = add(card, "div", "", "display:flex;justify-content:space-between;gap:10px");
   const left = add(top, "div", "", "min-width:0");
   add(left, "p", "FULL TEST · " + sectionsOf(item).length + " PASSAGES" +
     (item.module === "general" ? " · GT" : item.module === "academic" ? " · ACADEMIC" : ""),
-    "margin:0;font-size:11px;letter-spacing:1.5px;color:#C9A45C;font-weight:bold");
+    "margin:0;font-size:11px;letter-spacing:1.5px;color:" + LOOK.eyebrow + ";font-weight:bold");
   add(left, "h3", item.title || "Reading test",
     "margin:6px 0 0;font-size:19px;line-height:1.3;color:white");
   bandPill(top, best, true);
 
-  const meta = add(card, "div", "", "display:flex;gap:14px;margin:10px 0 12px;font-size:13px;color:#C8D0E4");
-  add(meta, "span", "⏱ " + minutesOf(item) + " min");
-  add(meta, "span", "📝 " + total + " questions");
-  if (done.length) add(meta, "span", "🔁 " + done.length + "×");
+  metaRow(card, [
+    ["clock", minutesOf(item) + " min"],
+    ["list", total + " questions"],
+    done.length && ["repeat", done.length + "×"]
+  ], "margin:10px 0 12px;color:#D5DAF5");
 
   const list = add(card, "div", "",
     "padding:10px 12px;border-radius:12px;background:#FFFFFF0D;border:1px solid #FFFFFF14");
@@ -769,14 +760,13 @@ function fullTestCard(item, mine, me) {
       "display:flex;gap:10px;align-items:center;padding:5px 0;font-size:14px");
     add(row, "span", String(k + 1),
       "flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;" +
-      "background:#C9A45C;color:#111A30;font-weight:bold;font-size:12px");
+      LOOK.num + ";font-weight:bold;font-size:12px");
     add(row, "span", s.title || "Passage " + (k + 1),
       "color:#E6EAF3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
   });
 
-  const start = add(card, "button", done.length ? "✓ Done – see your result" : "Start test  →",
-    "width:100%;margin-top:14px;padding:13px;border:0;border-radius:12px;font-size:15px;" +
-    "font-weight:bold;color:#111A30;background:linear-gradient(90deg,#E8C77E,#C9A45C)");
+  const start = add(card, "button", "", LOOK.whiteBtn);
+  startLabel(start, done.length, "Start test");
   start.type = "button";
   start.addEventListener("click", () => renderTest(item, me));
 
@@ -790,32 +780,27 @@ function passageCard(item, mine, me) {
   const passage = sectionsOf(item)[0].passage || "";
 
   const card = document.createElement("div");
-  card.style.cssText =
-    "margin:0 0 12px;padding:16px;border-radius:16px;background:#fff;color:#17233B;" +
-    "border:1px solid #E6EAF2;box-shadow:0 4px 14px rgba(17,26,48,.06)";
+  card.style.cssText = LOOK.card;
 
   const top = add(card, "div", "", "display:flex;gap:12px;align-items:flex-start");
-  add(top, "div", "📄",
-    "flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;" +
-    "background:linear-gradient(135deg,#E6EEFF,#D3DFFF);font-size:20px");
+  iconTile(top, "book");
   const text = add(top, "div", "", "flex:1;min-width:0");
   add(text, "h3", item.title || "Reading passage",
-    "margin:0 0 4px;font-size:16px;line-height:1.35;color:#111A30");
-  add(text, "p", (item.module === "general" ? "GT  ·  " : item.module === "academic" ? "Academic  ·  " : "") +
-    "⏱ " + minutesOf(item) + " min  ·  📝 " + total + " questions" +
-    (done.length ? "  ·  🔁 " + done.length + "×" : ""),
-    "margin:0;font-size:12px;color:#65718A");
+    "margin:0 0 4px;font-size:16px;line-height:1.35;color:" + LOOK.ink);
+  metaRow(text, [
+    item.module === "general" ? ["file", "GT"] : item.module === "academic" ? ["file", "Academic"] : null,
+    ["clock", minutesOf(item) + " min"],
+    ["list", total + " questions"],
+    done.length && ["repeat", done.length + "×"]
+  ], "font-size:12px;gap:4px 12px;color:" + LOOK.muted);
   bandPill(top, best, false);
 
   add(card, "p", passage,
     "margin:12px 0 0;font-size:13px;line-height:1.6;color:#5A6680;" +
     "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden");
 
-  const start = add(card, "button", done.length ? "✓ Done – see your result" : "Start practice  →",
-    "width:100%;margin-top:12px;padding:11px;border-radius:10px;font-size:14px;font-weight:bold;" +
-    (done.length
-      ? "background:white;color:#1746A2;border:1.5px solid #1746A2"
-      : "background:#1746A2;color:white;border:1.5px solid #1746A2"));
+  const start = add(card, "button", "", LOOK.btn(done.length));
+  startLabel(start, done.length, "Start practice");
   start.type = "button";
   start.addEventListener("click", () => renderTest(item, me));
 
@@ -1735,8 +1720,10 @@ function resultCard(attempt, item, mode) {
 
   add(info, "div", data.correct + " / " + data.total + " correct  ·  " + percent + "%",
     "margin-top:4px;font-size:13px;font-weight:bold;color:" + fg);
-  add(info, "div", fmtDate(attempt.submittedAt) + "  ·  ⏱ " +
-    fmtTime(attempt.timeSpentSeconds || 0), "margin-top:2px;font-size:12px;color:#8A94AA");
+  metaRow(info, [
+    ["calendar", fmtDate(attempt.submittedAt)],
+    ["clock", fmtTime(attempt.timeSpentSeconds || 0)]
+  ], "margin-top:3px;font-size:12px;gap:4px 12px;color:#7A84A0");
 
   if (item && isFullTest(item)) {
     const parts = add(card, "div", "",

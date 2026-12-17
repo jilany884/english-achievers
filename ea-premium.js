@@ -4,6 +4,8 @@
 //   and an optional button for the next step)
 // - typeBreakdown(): score by question type after a Reading or
 //   Listening test, with the weakest type to practise
+// - LOOK, withIcon(), metaRow() ...: logo colours and line icons
+//   for the Reading, Listening, Speaking and Writing list pages
 // - Writing criteria (IELTS: TR/TA, CC, LR, GRA) kept at the top of
 //   the feedback, the same way Speaking keeps its four scores
 // Other files use: import { emptyCard, typeBreakdown, ... } from "./ea-premium.js"
@@ -45,6 +47,17 @@ const CSS = `
 .ea-cr-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
 .ea-cr-tags span{background:#fff;border:1px solid #E1E6EF;border-radius:9px;padding:5px 9px;font-size:12.5px;color:#3A4560}
 .ea-cr-tags b{color:#10173A}
+.ea-wi{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.ea-wi-ic{display:inline-flex;line-height:0;font-style:normal;flex:none}
+h2.ea-wi,h3.ea-wi{display:flex;justify-content:flex-start}
+.ea-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.ea-meta .ea-wi{gap:5px;justify-content:flex-start;white-space:nowrap}
+.ea-ltile{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#ECEEFB;color:#283593}
+.ea-ltile.red{background:#FDE8EB;color:#C8102E}
+.ea-hico{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#FFFFFF1F;
+  border:1px solid #FFFFFF2E;color:#fff;flex:none}
+html.ea-dark .ea-ltile{background:#252C5A!important;color:#A9B4FF!important}
+html.ea-dark .ea-ltile.red{background:#3A1A2A!important;color:#FF7A8E!important}
 html.ea-dark .ea-nil,html.ea-dark .ea-qt{background:#1A2040;border-color:#2A3158;box-shadow:none}
 html.ea-dark .ea-nil-ic{background:#252C5A;color:#A9B4FF}
 html.ea-dark .ea-nil.ok .ea-nil-ic{background:#16352A;color:#7CE0A8}
@@ -76,6 +89,97 @@ function el(parent, tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   if (parent) parent.appendChild(e);
   return e;
+}
+
+// ---------- List pages: logo colours and line icons ----------
+// The Reading, Listening, Speaking and Writing list pages share these,
+// so every page looks the same (logo blue, a thin red edge, white text).
+export const LOOK = {
+  hero: "position:relative;overflow:hidden;border-radius:20px;padding:20px 18px 16px;color:white;" +
+    "background:linear-gradient(135deg,#1A2270 0%,#283593 70%,#3442A6 100%);" +
+    "border-bottom:4px solid #C8102E;box-shadow:0 10px 26px rgba(26,34,112,.22)",
+  glow: "position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;" +
+    "background:radial-gradient(circle,#C8102E3D,transparent 70%)",
+  eyebrow: "#FF9AA5",
+  sub: "#D5DAF5",
+  ink: "#141C5E",
+  muted: "#5A6482",
+  blue: "#283593",
+  heroBtn: "flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #FFFFFF33;" +
+    "background:#FFFFFF14;color:white;display:grid;place-items:center;padding:0",
+  fullCard: "position:relative;overflow:hidden;margin:0 0 14px;padding:18px;border-radius:18px;color:white;" +
+    "background:linear-gradient(150deg,#1A2270 0%,#283593 100%);border-bottom:4px solid #C8102E;" +
+    "box-shadow:0 8px 22px rgba(26,34,112,.2)",
+  num: "background:#fff;color:#283593",
+  whiteBtn: "width:100%;margin-top:14px;padding:13px;border:0;border-radius:12px;font-size:15px;" +
+    "font-weight:bold;color:#283593;background:#fff",
+  card: "margin:0 0 12px;padding:16px;border-radius:16px;background:#fff;color:#10173A;" +
+    "border:1px solid #E5E8F2;box-shadow:0 4px 14px rgba(26,34,112,.06)",
+  tabOn: "background:white;color:#283593;font-weight:bold;box-shadow:0 2px 8px rgba(26,34,112,.12)",
+  tabOff: "background:transparent;color:#5A6482",
+  btn(done) {
+    return "width:100%;margin-top:12px;padding:11px;border-radius:10px;font-size:14px;font-weight:bold;" +
+      (done ? "background:white;color:#283593;border:1.5px solid #283593"
+            : "background:#283593;color:white;border:1.5px solid #283593");
+  }
+};
+
+// Puts a line icon before (or after) the text. Text stays plain text.
+export function withIcon(target, name, text, opts = {}) {
+  addCss();
+  target.textContent = "";
+  target.classList.add("ea-wi");
+  const i = el(null, "i", "ea-wi-ic");
+  i.innerHTML = icon(name, opts.size || 16, opts.stroke || 2);
+  const t = el(null, "span", "", text);
+  if (opts.after) target.append(t, i);
+  else target.append(i, t);
+  return target;
+}
+
+// A button that shows only an icon (it keeps a name for screen readers)
+export function iconOnly(target, name, label, size = 18) {
+  target.textContent = "";
+  target.innerHTML = icon(name, size);
+  target.setAttribute("aria-label", label);
+  target.title = label;
+  return target;
+}
+
+// The big title on a list page: an icon in a soft box, then the name
+export function heroTitle(target, name, text) {
+  addCss();
+  target.textContent = "";
+  target.classList.add("ea-wi");
+  target.style.gap = "10px";
+  const i = el(target, "i", "ea-hico");
+  i.innerHTML = icon(name, 20);
+  el(target, "span", "", text);
+  return target;
+}
+
+// A line of small facts, each with its own icon: [["clock", "60 min"], ...]
+export function metaRow(parent, items, style) {
+  addCss();
+  const row = el(parent, "div", "ea-meta");
+  if (style) row.style.cssText = style;
+  items.filter(Boolean).forEach(([name, text]) => withIcon(el(row, "span"), name, text, { size: 15 }));
+  return row;
+}
+
+// The small square icon at the left of a card
+export function iconTile(parent, name, red) {
+  addCss();
+  const t = el(parent, "div", "ea-ltile" + (red ? " red" : ""));
+  t.innerHTML = icon(name, 22);
+  return t;
+}
+
+// The start button on a card: "Start test →" or "✓ Done · See your result"
+export function startLabel(button, done, startText) {
+  return done
+    ? withIcon(button, "done", "Done · See your result", { size: 17, stroke: 2.4 })
+    : withIcon(button, "go", startText, { size: 17, after: true });
 }
 
 // ---------- Empty page ----------

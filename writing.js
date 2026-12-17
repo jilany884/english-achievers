@@ -11,7 +11,7 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper, chartPicker } from "./task-image.js";
-import { emptyCard, criteriaPicker, criteriaTags, readCriteria } from "./ea-premium.js";
+import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel } from "./ea-premium.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
 const $ = id => document.getElementById(id);
@@ -250,16 +250,21 @@ async function renderStudentWriting() {
   if (!content) return;
 
   content.innerHTML = `
-    <div style="padding:5px">
-      <span class="eyebrow">IELTS WRITING</span>
-      <h2 style="margin:8px 0">Writing Practice</h2>
-      <p style="${MUTED}">
-        Choose a question, write your answer within the time limit,
-        and submit it for your teacher to score.
-      </p>
-      <button id="wsRefresh" class="tool-item" type="button">
-        ↻ Refresh
-      </button>
+    <div style="padding:4px 2px 20px">
+      <div style="${LOOK.hero}">
+        <div style="${LOOK.glow}"></div>
+        <div style="position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+          <div>
+            <p style="margin:0;font-size:11px;letter-spacing:2px;color:${LOOK.eyebrow};font-weight:bold">IELTS · WRITING</p>
+            <h2 id="wsTitle" style="margin:8px 0 6px;font-size:23px;color:white">Writing Practice</h2>
+            <p style="margin:0;font-size:13px;line-height:1.5;color:${LOOK.sub}">
+              Choose a question, write your answer within the time limit,
+              and submit it for your teacher to score.
+            </p>
+          </div>
+          <button id="wsRefresh" type="button" style="${LOOK.heroBtn}"></button>
+        </div>
+      </div>
       <h3 style="margin-top:18px">Questions</h3>
       <div id="wsQuestions">Loading questions...</div>
       <h3 style="margin-top:22px">My Writing Attempts</h3>
@@ -269,6 +274,8 @@ async function renderStudentWriting() {
 
   const questionsBox = $("wsQuestions");
   const attemptsBox = $("wsAttempts");
+  heroTitle($("wsTitle"), "pen", "Writing Practice");
+  iconOnly($("wsRefresh"), "refresh", "Refresh");
 
   async function load() {
     questionsBox.textContent = "Loading questions...";
@@ -312,12 +319,14 @@ async function renderStudentWriting() {
 
       questionsBox.innerHTML = "";
 
-      add(questionsBox, "p", module
-        ? "🎓 Your IELTS test: " + MODULES[module]
-        : "🎓 Your test type (Academic or General Training) is not set yet, so you see " +
-          "both kinds of Task 1. Please ask your teacher.",
-        "margin:0 0 6px;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:bold;" +
-        (module ? "background:#E6EEFF;color:#1746A2" : "background:#FFF6E3;color:#7A5A12"));
+      withIcon(add(questionsBox, "p", "",
+        "display:flex;justify-content:flex-start;align-items:flex-start;margin:0 0 6px;padding:10px 12px;" +
+        "border-radius:10px;font-size:13px;font-weight:bold;line-height:1.45;" +
+        (module ? "background:#ECEEFB;color:#283593" : "background:#FFF6E3;color:#7A5A12")),
+      "school", module
+        ? "Your IELTS test: " + MODULES[module]
+        : "Your test type (Academic or General Training) is not set yet, so you see " +
+          "both kinds of Task 1. Please ask your teacher.", { size: 16 });
 
       if (!items.length) {
         questionsBox.textContent = "";
@@ -361,17 +370,18 @@ async function renderStudentWriting() {
         const done = attempts.filter(a => a.practiceId === item.id);
 
         const card = document.createElement("div");
-        card.style.cssText = CARD;
+        card.style.cssText = LOOK.card;
 
-        badge(card, taskLabel(item.task), "#E8EDFF", "#344A9A");
+        badge(card, taskLabel(item.task), "#ECEEFB", "#283593");
         if (done.length) {
           badge(card, "Attempted " + done.length + "×", "#E7F8EF", "#16865B");
         }
 
-        add(card, "h3", item.title || "Writing question", "margin:8px 0 4px");
-        add(card, "p",
-          "⏱ " + item.minutes + " minutes   ✍️ At least " +
-          item.minWords + " words", MUTED);
+        add(card, "h3", item.title || "Writing question", "margin:8px 0 6px;color:" + LOOK.ink);
+        metaRow(card, [
+          ["clock", item.minutes + " minutes"],
+          ["pen", "At least " + item.minWords + " words"]
+        ], "font-size:13px;color:" + LOOK.muted);
 
         // the question shows in two lines; "See more" opens the rest
         const prompt = add(card, "div", item.prompt || "",
@@ -386,10 +396,9 @@ async function renderStudentWriting() {
           more.textContent = open ? "See less ▴" : "See more ▾";
         });
 
-        const start = add(card, "button",
-          done.length ? "✓ Done – see your result" : "Start writing", BTN);
+        const start = add(card, "button", "", LOOK.btn(done.length));
+        startLabel(start, done.length, "Start writing");
         start.type = "button";
-        start.style.width = "100%";
 
         start.addEventListener("click", () => {
           renderWritingScreen(item, me);
@@ -877,7 +886,7 @@ function buildAttemptCard(a, options) {
   }
 
   const paper = isPaperAnswer(a);
-  if (paper) badge(card, "📝 Paper – hard copy", "#FFF1EB", "#B0421F");
+  if (paper) badge(card, "On paper · hard copy", "#FFF1EB", "#B0421F");
 
   add(card, "p",
     "Submitted " + fmtDate(a.submittedAt) + "  |  " +

@@ -15,7 +15,7 @@ import {
 } from "./firebase.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
-import { emptyCard } from "./ea-premium.js";
+import { emptyCard, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -440,19 +440,14 @@ async function renderStudentSpeaking() {
 
   const page = add(content, "div", "", "padding:4px 2px 20px");
 
-  const hero = add(page, "div", "",
-    "position:relative;overflow:hidden;border-radius:20px;padding:20px 18px 18px;color:white;" +
-    "background:linear-gradient(135deg,#0E1630 0%,#1B2B52 60%,#2C4378 100%);" +
-    "box-shadow:0 10px 28px rgba(17,26,48,.25)");
-  add(hero, "div", "",
-    "position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;" +
-    "background:radial-gradient(circle,#C9A45C55,transparent 70%)");
+  const hero = add(page, "div", "", LOOK.hero + ";padding-bottom:18px");
+  add(hero, "div", "", LOOK.glow);
   const eyebrow = add(hero, "p", "SPEAKING",
-    "position:relative;margin:0;font-size:11px;letter-spacing:2px;color:#C9A45C;font-weight:bold");
-  const title = add(hero, "h2", "🎙️ Speaking Practice",
-    "position:relative;margin:6px 0 4px;font-size:24px;color:white");
+    "position:relative;margin:0;font-size:11px;letter-spacing:2px;color:" + LOOK.eyebrow + ";font-weight:bold");
+  const title = heroTitle(add(hero, "h2", "",
+    "position:relative;margin:8px 0 6px;font-size:23px;color:white"), "mic", "Speaking Practice");
   add(hero, "p", "Listen to the question, then answer out loud. Your teacher will score you.",
-    "position:relative;margin:0;font-size:13px;color:#C8D0E4;line-height:1.5");
+    "position:relative;margin:0;font-size:13px;color:" + LOOK.sub + ";line-height:1.5");
 
   const tabBar = add(page, "div", "",
     "display:flex;gap:4px;margin:16px 0 12px;padding:4px;border-radius:14px;background:#EEF1F7");
@@ -461,22 +456,21 @@ async function renderStudentSpeaking() {
   let tab = "tests";
   let data = null;
 
-  const tabs = [["tests", "🎙️ Practice"], ["results", "📊 My Results"]].map(([id, text]) => {
+  const tabs = [["tests", "Practice", "mic"], ["results", "My Results", "bars"]].map(([id, text, ic]) => {
     const b = add(tabBar, "button", text);
     b.type = "button";
     b.addEventListener("click", () => { tab = id; draw(); });
-    return [b, id, text];
+    return [b, id, text, ic];
   });
 
   function draw() {
-    tabs.forEach(([b, id, text]) => {
+    tabs.forEach(([b, id, text, ic]) => {
       const on = id === tab;
       const n = data ? (id === "tests" ? data.items.length : data.mine.length) : "";
-      b.textContent = text + (n !== "" ? " " + n : "");
+      withIcon(b, ic, text + (n !== "" ? " " + n : ""), { size: 15 });
       b.style.cssText =
-        "flex:1;padding:10px 4px;border:0;border-radius:10px;font-size:13px;" +
-        (on ? "background:white;color:#111A30;font-weight:bold;box-shadow:0 2px 8px rgba(17,26,48,.12)"
-            : "background:transparent;color:#65718A");
+        "flex:1;padding:10px 4px;border:0;border-radius:10px;font-size:13px;gap:5px;" +
+        (on ? LOOK.tabOn : LOOK.tabOff);
     });
     if (!data) return;
     body.innerHTML = "";
@@ -511,7 +505,7 @@ async function renderStudentSpeaking() {
 
     if (course === "spoken") {
       eyebrow.textContent = "SPOKEN ENGLISH · COMMUNICATION";
-      title.textContent = "🗣️ Communication Practice";
+      heroTitle(title, "users", "Communication Practice");
     } else if (course === "ielts") {
       eyebrow.textContent = "IELTS · SPEAKING";
     }
@@ -557,39 +551,39 @@ function practiceCard(item, mine, me) {
   const spoken = item.course === "spoken";
 
   const card = document.createElement("div");
-  card.style.cssText =
-    "position:relative;overflow:hidden;margin:0 0 14px;padding:18px;border-radius:18px;" +
-    (spoken
-      ? "background:#fff;color:#17233B;border:1px solid #E6EAF2;box-shadow:0 4px 14px rgba(17,26,48,.06)"
-      : "color:white;background:linear-gradient(150deg,#111A30 0%,#1F3160 100%);" +
-        "box-shadow:0 8px 22px rgba(17,26,48,.22)");
+  card.style.cssText = spoken ? LOOK.card + ";position:relative;overflow:hidden;margin:0 0 14px;padding:18px;border-radius:18px"
+    : LOOK.fullCard;
+  if (!spoken) card.setAttribute("data-ea-nodark", "");
 
   const top = add(card, "div", "", "display:flex;justify-content:space-between;gap:10px");
   const left = add(top, "div", "", "min-width:0");
   add(left, "p", spoken ? "COMMUNICATION PRACTICE" :
     "IELTS SPEAKING · " + (item.parts || []).map(p => "P" + p.part).join(" + "),
-    "margin:0;font-size:11px;letter-spacing:1.5px;font-weight:bold;color:" + (spoken ? "#1746A2" : "#C9A45C"));
+    "margin:0;font-size:11px;letter-spacing:1.5px;font-weight:bold;color:" + (spoken ? "#C8102E" : LOOK.eyebrow));
   add(left, "h3", item.title || "Speaking practice",
-    "margin:6px 0 0;font-size:18px;line-height:1.3;color:" + (spoken ? "#111A30" : "white"));
+    "margin:6px 0 0;font-size:18px;line-height:1.3;color:" + (spoken ? LOOK.ink : "white"));
 
   const pill = add(top, "div", "",
     "flex:none;align-self:flex-start;text-align:center;padding:6px 10px;border-radius:12px;" +
-    (spoken ? "background:#E6EEFF" : "background:#FFFFFF14;border:1px solid #FFFFFF26"));
+    (spoken ? "background:#ECEEFB" : "background:#FFFFFF14;border:1px solid #FFFFFF26"));
   if (best >= 0) {
-    add(pill, "div", "BEST", "font-size:9px;letter-spacing:1px;font-weight:bold;color:" + (spoken ? "#1746A2" : "#AEB8D0"));
-    add(pill, "div", String(best), "font-size:20px;font-weight:bold;line-height:1.1;color:" + (spoken ? "#1746A2" : "#E8C77E"));
+    add(pill, "div", "BEST", "font-size:9px;letter-spacing:1px;font-weight:bold;color:" + (spoken ? "#283593" : "#C5CBF0"));
+    add(pill, "div", String(best), "font-size:20px;font-weight:bold;line-height:1.1;color:" + (spoken ? "#283593" : "#fff"));
   } else {
     add(pill, "div", done.length ? "WAITING" : "NEW",
-      "font-size:11px;font-weight:bold;letter-spacing:1px;color:" + (spoken ? "#1746A2" : "#E8C77E"));
+      "font-size:11px;font-weight:bold;letter-spacing:1px;color:" + (spoken ? "#283593" : "#fff"));
   }
 
-  add(card, "p", "🎙️ " + answerCount(item) + " answers  ·  ⏱ about " +
-    Math.max(1, Math.round(estimateSeconds(item) / 60)) + " min" + (done.length ? "  ·  🔁 " + done.length + "×" : ""),
-    "margin:10px 0 0;font-size:13px;color:" + (spoken ? "#65718A" : "#C8D0E4"));
+  metaRow(card, [
+    ["mic", answerCount(item) + " answers"],
+    ["clock", "about " + Math.max(1, Math.round(estimateSeconds(item) / 60)) + " min"],
+    done.length && ["repeat", done.length + "×"]
+  ], "margin:10px 0 0;color:" + (spoken ? LOOK.muted : "#D5DAF5"));
 
-  const start = add(card, "button", done.length ? "✓ Done – see your result" : "Start speaking  →",
-    "width:100%;margin-top:14px;padding:13px;font-size:15px;" +
-    (spoken ? "border:0;border-radius:12px;font-weight:bold;background:#1746A2;color:white" : GOLD_BTN));
+  const start = add(card, "button", "", spoken
+    ? "width:100%;margin-top:14px;padding:13px;font-size:15px;border:0;border-radius:12px;font-weight:bold;background:#283593;color:white"
+    : LOOK.whiteBtn);
+  startLabel(start, done.length, "Start speaking");
   start.type = "button";
   start.addEventListener("click", () => renderIntro(item, me));
 
@@ -1043,7 +1037,9 @@ function attemptCard(attempt, item, mode) {
     "flex:none;display:grid;place-items:center;width:58px;height:58px;border-radius:50%;" +
     "background:" + bg + ";color:" + fg + ";text-align:center;line-height:1");
   const inner = add(circle, "div");
-  add(inner, "div", reviewed ? String(band) : "⏳", "font-size:" + (reviewed ? "20px" : "22px") + ";font-weight:bold");
+  const mark = add(inner, "div", reviewed ? String(band) : "", "font-size:20px;font-weight:bold;line-height:0");
+  if (reviewed) mark.style.lineHeight = "1";
+  else iconOnly(mark, "hourglass", "Waiting for score", 22);
   if (reviewed) add(inner, "div", "BAND", "font-size:8px;letter-spacing:1px;margin-top:2px");
 
   const info = add(row, "div", "", "flex:1;min-width:0");
@@ -1072,9 +1068,10 @@ function attemptCard(attempt, item, mode) {
   // Students see only their score after the test, not the questions or recordings
   if (mode === "student") return card;
 
-  const open = add(card, "button", mode === "student" ? "🎧 Listen to my answers  ›" : "🎧 Listen & score  ›",
+  const open = add(card, "button", "",
     "width:100%;margin-top:12px;padding:10px;border:0;border-radius:10px;font-size:13px;" +
-    "font-weight:bold;background:#F3F6FF;color:#1746A2");
+    "font-weight:bold;background:#ECEEFB;color:#283593");
+  withIcon(open, "headphones", mode === "student" ? "Listen to my answers" : "Listen & score", { size: 16 });
   open.type = "button";
 
   let box = null;
