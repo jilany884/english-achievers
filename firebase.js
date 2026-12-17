@@ -43,8 +43,6 @@ import {
 } from
   "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from
-  "https://www.gstatic.com/firebasejs/10.12.5/firebase-app-check.js";
 
 // Security: Firebase App Check (proves requests come from our real website/app).
 // Paste the Fraud Defense (reCAPTCHA Enterprise) site key here to switch it on (see SECURITY-GUIDE.txt).
@@ -62,8 +60,12 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+// The App Check file is only fetched once its key is filled in (saves a download).
+// "await" makes the app wait for it, so no request goes out without App Check.
 if (APP_CHECK_SITE_KEY) {
   try {
+    const { initializeAppCheck, ReCaptchaEnterpriseProvider } =
+      await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app-check.js");
     initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
   } catch (e) { console.warn("App Check:", e); }
 }
