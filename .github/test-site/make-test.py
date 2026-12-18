@@ -1,0 +1,46 @@
+# Turns a copy of the main site into the TEST site (test.englishachievers.com).
+# Runs only inside the "Deploy test site" workflow. The main site is never changed.
+import json, re, pathlib
+
+TEST_CONFIG = """const firebaseConfig = {
+  apiKey: "AIzaSyCQZL-KEdHnXglseXvU9DRkxy35yvcCb7w",
+  authDomain: "english-achievers-test.firebaseapp.com",
+  databaseURL: "https://english-achievers-test-default-rtdb.firebaseio.com",
+  projectId: "english-achievers-test",
+  storageBucket: "english-achievers-test.firebasestorage.app",
+  messagingSenderId: "732607676572",
+  appId: "1:732607676572:web:77983f113044ecc0bf2d59"
+};"""
+
+root = pathlib.Path(".")
+
+fb = root / "firebase.js"
+text = fb.read_text(encoding="utf8")
+new, n = re.subn(r"const firebaseConfig = \{.*?\};", TEST_CONFIG, text, count=1, flags=re.S)
+assert n == 1, "firebaseConfig not found in firebase.js"
+fb.write_text(new, encoding="utf8")
+
+for f in root.glob("*.js"):
+    t = f.read_text(encoding="utf8")
+    if "english-achievers-33cd0" in t:
+        f.write_text(t.replace("english-achievers-33cd0", "english-achievers-test"), encoding="utf8")
+
+idx = root / "index.html"
+h = idx.read_text(encoding="utf8")
+h = h.replace("<head>", '<head>\n<meta name="robots" content="noindex,nofollow">', 1)
+banner = ('<div style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;'
+          'background:#C0392B;color:#fff;text-align:center;font:bold 11px/18px sans-serif;'
+          'pointer-events:none;opacity:.9">TEST SITE · not the real app</div>')
+h = h.replace("</body>", banner + "\n</body>", 1)
+idx.write_text(h, encoding="utf8")
+
+mf = root / "manifest.json"
+m = json.loads(mf.read_text(encoding="utf8"))
+m["name"] = "EA Test"
+m["short_name"] = "EA Test"
+mf.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf8")
+
+c = root / "CNAME"
+if c.exists():
+    c.unlink()
+print("Test site ready")

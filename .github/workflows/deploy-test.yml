@@ -1,0 +1,38 @@
+# Deploys the "test" branch to the TEST site (test.englishachievers.com) by FTP.
+# Uses the separate Firebase project english-achievers-test, so test data never
+# touches the real app. Needs 3 repository secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+name: Deploy test site
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-test
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Switch the copy to the test Firebase project
+        run: python3 .github/test-site/make-test.py
+      - name: Upload to the test folder by FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          server-dir: ./
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            rules-tests/**
+            notify-job/**
