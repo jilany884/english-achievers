@@ -15,6 +15,8 @@ import {
 } from "./firebase.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
+import { registerSkill } from "./ea-registry.js";
+import { cambridgePicker } from "./ea-cambridge.js";
 import { emptyCard, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
@@ -1415,6 +1417,7 @@ function speakingForm(parent, batches, item, onSave) {
   course.value = v.course || "ielts";
   parent.appendChild(course);
 
+  const getBook = cambridgePicker(parent, item, INPUT);
   const getAudience = audiencePicker(parent, batches, item ? (item.batchIds || []) : ["ALL"], !!(item && item.forMock));
 
   // IELTS parts
@@ -1499,6 +1502,7 @@ function speakingForm(parent, batches, item, onSave) {
         task: course.value === "spoken" ? "spoken" : "ielts-speaking",
         batchIds: getAudience(),
         forMock: getAudience.isMock(),
+        ...getBook(),
         parts,
         questionCount: parts.reduce((n, p) => n + (p.kind === "cue" ? 1 : p.questions.length), 0)
       });
@@ -1767,3 +1771,6 @@ document.addEventListener("click", event => {
   showContent();
   handler();
 }, true);
+
+// the Cambridge IELTS page opens a task with this
+registerSkill("speaking", { open: (item, me) => { showContent(); return renderIntro(item, me); } });

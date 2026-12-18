@@ -11,6 +11,8 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 import { examPaper, chartPicker } from "./task-image.js";
+import { registerSkill } from "./ea-registry.js";
+import { cambridgePicker } from "./ea-cambridge.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
 import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
@@ -1420,6 +1422,7 @@ async function renderAdminQuestions(box) {
     task.addEventListener("change", applyDefaults);
     applyDefaults();
 
+    const getBook = cambridgePicker(form, null, INPUT);
     const getAudience = buildAudiencePicker(form, batches);
 
     const create = add(form, "button", "+ Create Question", BTN);
@@ -1458,6 +1461,7 @@ async function renderAdminQuestions(box) {
           minutes: Number(minutes.value) || TASKS[task.value].minutes,
           batchIds,
           forMock: getAudience.isMock(),
+          ...getBook(),
           createdBy: profile.uid,
           createdByName: profile.name || "Admin",
           createdAt: serverTimestamp()
@@ -1593,6 +1597,7 @@ async function renderAdminQuestions(box) {
     const isTask1 = String(item.task || "").startsWith("task1");
     const chart = isTask1 ? chartPicker(edit, item.imageUrl || "", profile) : null;
 
+    const getBook = cambridgePicker(edit, item, INPUT);
     const getAudience = buildAudiencePicker(
       edit, batches, Array.isArray(item.batchIds) ? item.batchIds : [], !!item.forMock
     );
@@ -1621,7 +1626,8 @@ async function renderAdminQuestions(box) {
           prompt: p.value.trim(),
           imageUrl: chart ? await chart.get() : (item.imageUrl || null),
           batchIds: getAudience(),
-          forMock: getAudience.isMock()
+          forMock: getAudience.isMock(),
+          ...getBook()
         }));
         await load();
       } catch (error) {
@@ -1742,3 +1748,6 @@ document.addEventListener("click", event => {
   showContent();
   handler();
 }, true);
+
+// the Cambridge IELTS page opens a task with this
+registerSkill("writing", { open: (item, me) => { showContent(); return renderWritingScreen(item, me); } });

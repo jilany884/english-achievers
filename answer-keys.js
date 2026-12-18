@@ -52,6 +52,14 @@ export function splitKeys(item) {
   });
   const types = qs.map(q => (q && q.type) || "");
   const extra = {};
+  // "Where is the answer" lines give the answer away: kept with the keys
+  if (qs.some(q => q && q.evidence)) {
+    extra.evidence = qs.map(q => {
+      const e = (q && q.evidence) || "";
+      if (q) delete q.evidence;
+      return e;
+    });
+  }
   if (Array.isArray(clean.sections) && clean.sections.some(x => x && x.transcript)) {
     extra.transcripts = clean.sections.map(x => (x && x.transcript) || "");
     clean.sections.forEach(x => { if (x) delete x.transcript; });
@@ -70,6 +78,9 @@ export function mergeKeys(item, keyDoc) {
     });
   }
   if (!Array.isArray(keyDoc)) {
+    if (Array.isArray(keyDoc.evidence)) {
+      questionsOf(item).forEach((q, i) => { if (q && !q.evidence && keyDoc.evidence[i]) q.evidence = keyDoc.evidence[i]; });
+    }
     if (Array.isArray(keyDoc.transcripts) && Array.isArray(item.sections)) {
       item.sections.forEach((x, k) => { if (x && !x.transcript && keyDoc.transcripts[k]) x.transcript = keyDoc.transcripts[k]; });
     }
