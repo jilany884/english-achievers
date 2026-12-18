@@ -1,0 +1,265 @@
+// =====================================================
+// ENGLISH ACHIEVERS – PREMIUM LOOK (v2)
+// One look for Student, Teacher and Admin, with its own layout
+// for each screen size:
+//   - phone (under 600px):  floating dark menu at the bottom
+//   - tablet (600–1023px):  icon menu down the left side
+//   - laptop (1024px+):     dark side menu with words
+// Also: deep blue cards with gold, a gold ring with the estimated
+// band on the student home, white cards with a soft edge and the
+// Inter font.
+// Only the look changes: every button keeps its old job.
+// Turn it off on one device: localStorage "ea-v2-off" = "1".
+// =====================================================
+
+const OFF = (() => { try { return localStorage.getItem("ea-v2-off") === "1"; } catch (e) { return false; } })();
+
+const GOLD = "linear-gradient(135deg,#F7D774,#E0A93A)";
+
+const CSS = `
+body.ea-v2{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#F4F6FB;letter-spacing:-.1px}
+body.ea-v2 button,body.ea-v2 input,body.ea-v2 select,body.ea-v2 textarea{font-family:inherit}
+
+/* ---------- header ---------- */
+body.ea-v2 .topbar{background:linear-gradient(120deg,#151D57,#1F2B7A 60%,#283593)!important;box-shadow:0 2px 0 #E0A93A!important}
+
+/* ---------- big blue cards (student, teacher) ---------- */
+body.ea-v2 #studentDashboard .hero-card,body.ea-v2 #teacherDashboard .hero-card{position:relative;overflow:hidden;border-radius:22px!important;
+  background:linear-gradient(135deg,#1F2B7A 0%,#151D57 55%,#0C1238 100%)!important;box-shadow:0 14px 30px rgba(12,18,56,.28)!important}
+body.ea-v2 #studentDashboard .hero-card::before,body.ea-v2 #teacherDashboard .hero-card::before{content:"";position:absolute;width:230px;height:230px;
+  border-radius:50%;right:-80px;top:-100px;background:rgba(242,196,90,.12);pointer-events:none}
+body.ea-v2 #studentDashboard .hero-card::after,body.ea-v2 #teacherDashboard .hero-card::after{content:"";position:absolute;width:150px;height:150px;
+  border-radius:50%;right:30px;bottom:-90px;background:rgba(255,255,255,.06);pointer-events:none}
+body.ea-v2 #studentDashboard .hero-card > *,body.ea-v2 #teacherDashboard .hero-card > *{position:relative;z-index:1}
+body.ea-v2 .hero-card .hero-tag{color:#F2C45A!important;letter-spacing:.12em}
+body.ea-v2 .ux-strip{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.14)!important}
+body.ea-v2 .ux-strip > div:nth-child(2) b{color:#F2C45A}
+body.ea-v2 .ux-hero-btn{background:${GOLD}!important;color:#3A2600!important;box-shadow:0 2px 0 #B9862A}
+
+/* gold ring with the estimated band (student) */
+.v2-ring{position:absolute!important;top:16px;right:16px;width:96px;height:96px;z-index:2!important;pointer-events:none}
+.v2-ring svg{display:block;width:96px;height:96px}
+.v2-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:25px;font-weight:800;color:#fff;letter-spacing:-.5px}
+.v2-ring small{position:absolute;left:0;right:0;bottom:-15px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.1em;color:#AEB7E6}
+body.ea-v2 #studentDashboard .hero-card.v2-has-ring .hero-tag,
+body.ea-v2 #studentDashboard .hero-card.v2-has-ring h2{padding-right:108px}
+
+/* ---------- white cards: round corners and a soft edge at the bottom ---------- */
+html:not(.ea-dark) body.ea-v2 #studentDashboard .skill-card,
+html:not(.ea-dark) body.ea-v2 #clHome:not(.live),
+html:not(.ea-dark) body.ea-v2 #eaMyTests,
+html:not(.ea-dark) body.ea-v2 .ea-box,
+html:not(.ea-dark) body.ea-v2 .ea-tcard,
+html:not(.ea-dark) body.ea-v2 .tp-card,
+html:not(.ea-dark) body.ea-v2 .ad-card,
+html:not(.ea-dark) body.ea-v2 .ad-kpi{background:#fff!important;border:1px solid #E7EBF3!important;border-bottom:3px solid #DDE3EE!important;
+  box-shadow:0 8px 22px rgba(15,26,61,.06)!important;border-radius:18px!important}
+body.ea-v2 #studentDashboard .skill-card .ea-band{background:${GOLD}!important;color:#3A2600!important;font-weight:800}
+body.ea-v2 #studentDashboard .skill-card strong{font-weight:700}
+body.ea-v2 .section-heading h2{font-weight:800;letter-spacing:-.3px}
+body.ea-v2 .section-heading span{color:#B9862A!important}
+
+/* next online class */
+html:not(.ea-dark) body.ea-v2 #clHome:not(.live){background:linear-gradient(135deg,#FFFFFF,#F6F3E8)!important}
+body.ea-v2 #clHome.live{background:linear-gradient(135deg,#1F2B7A,#0C1238)!important;border-color:#E0A93A!important}
+body.ea-v2 #clHome .cl-eye{color:#B9862A}
+body.ea-v2 #clHome.live .cl-eye{color:#F2C45A}
+body.ea-v2 #clHome .cl-btn{background:${GOLD}!important;color:#3A2600!important;border:0!important;box-shadow:0 2px 0 #B9862A}
+
+/* today's goal: white card, gold days */
+html:not(.ea-dark) body.ea-v2 .ea-goal{background:#fff!important;color:#0F1A3D;border:1px solid #E7EBF3;border-bottom:3px solid #DDE3EE;
+  box-shadow:0 8px 22px rgba(15,26,61,.06)}
+html:not(.ea-dark) body.ea-v2 .ea-goal-top small,html:not(.ea-dark) body.ea-v2 .ea-goal-week small,html:not(.ea-dark) body.ea-v2 .ea-goal p{color:#6B7590}
+html:not(.ea-dark) body.ea-v2 .ea-goal-streak b{color:#B9862A}
+html:not(.ea-dark) body.ea-v2 .ea-goal-week span{background:#EEF1F7;color:#9AA3B8;border-radius:10px}
+body.ea-v2 .ea-goal-week span.on{background:${GOLD}!important;color:#3A2600!important;border-radius:10px}
+html:not(.ea-dark) body.ea-v2 .ea-goal-week span.today{background:transparent;border:2px dashed #E0A93A;color:#B9862A}
+body.ea-v2 .ea-goal button{background:${GOLD}!important;color:#3A2600!important;box-shadow:0 2px 0 #B9862A}
+
+/* round quick icons and the More grid */
+html:not(.ea-dark) body.ea-v2 .ux-q i,html:not(.ea-dark) body.ea-v2 #studentDashboard .tools-list.ea-more .tool-item .ea-ic{
+  border:1px solid #E7EBF3;border-bottom:3px solid #DDE3EE;box-shadow:0 6px 16px rgba(15,26,61,.07)}
+
+/* admin */
+html:not(.ea-dark) body.ea-v2 .ad-kpi .ad-kn{color:#0F1A3D}
+body.ea-v2 .ad-side{background:linear-gradient(180deg,#151D57,#0C1238)!important}
+body.ea-v2 .ad-nav h4{color:#8F99C9!important}
+body.ea-v2 .ad-nav button.on{background:rgba(242,196,90,.14)!important;color:#F2C45A!important;box-shadow:inset 3px 0 0 #F2C45A}
+body.ea-v2 .ad-foot div{color:#F2C45A!important;border-color:rgba(242,196,90,.25)!important;background:rgba(242,196,90,.08)}
+body.ea-v2 .ad-foot button{color:#AEB7E6!important}
+body.ea-v2 .ad-brand small{color:#F2C45A!important}
+body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!important;border-color:#151D57!important}
+
+/* ---------- PHONE: floating dark menu at the bottom ---------- */
+@media (max-width:599px){
+  body.ea-v2 #bottomNav{left:12px!important;right:12px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;width:auto!important;
+    max-width:none!important;transform:none!important;border:0!important;border-radius:22px!important;background:#0F1A3D!important;
+    padding:8px 4px!important;box-shadow:0 12px 30px rgba(12,18,56,.35)!important;z-index:900}
+  body.ea-v2 #bottomNav button{color:#8F99C9!important;flex:1 1 0;min-width:0}
+  body.ea-v2 #bottomNav button small{color:inherit!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  html body.ea-v2 #bottomNav button.ea-active,html body.ea-v2 #bottomNav button.ea-active small{color:#F2C45A!important;font-weight:700}
+  body.ea-v2 footer{padding-bottom:110px!important}
+}
+
+/* ---------- TABLET + LAPTOP: the bottom menu becomes a side menu ---------- */
+@media (min-width:600px){
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav{position:fixed!important;top:0!important;bottom:0!important;left:0!important;right:auto!important;
+    transform:none!important;width:88px!important;max-width:none!important;display:flex;flex-direction:column!important;justify-content:flex-start!important;
+    align-items:stretch!important;gap:4px!important;padding:84px 8px 16px!important;border:0!important;border-radius:0!important;
+    background:linear-gradient(180deg,#151D57,#0C1238)!important;box-shadow:none!important;z-index:900;overflow-y:auto}
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav::before{content:"";position:absolute;top:18px;left:50%;width:46px;height:46px;margin-left:-23px;
+    border-radius:14px;background:#fff url(icons/icon-192.png) center/86% no-repeat;box-shadow:0 0 0 2px #E0A93A}
+  body.ea-v2.ea-v2-rail #bottomNav button{flex:none!important;flex-direction:column!important;gap:3px!important;padding:10px 2px!important;border-radius:14px!important;
+    background:transparent!important;color:#8F99C9!important;font-size:11px}
+  body.ea-v2.ea-v2-rail #bottomNav button small{font-size:11px!important;color:inherit!important;font-weight:600!important;line-height:1.2;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  body.ea-v2.ea-v2-rail #bottomNav button .ea-nav-ic{margin:0 auto!important}
+  body.ea-v2.ea-v2-rail #bottomNav button:hover{color:#fff!important;background:rgba(255,255,255,.06)!important}
+  body.ea-v2.ea-v2-rail #bottomNav button.ea-active,body.ea-v2.ea-v2-rail #bottomNav button.ea-active small{background:rgba(242,196,90,.14)!important;color:#F2C45A!important;font-weight:700!important}
+  body.ea-v2.ea-v2-rail{padding-left:88px}
+  body.ea-v2.ea-v2-rail footer{padding-bottom:24px!important}
+}
+/* phone turned sideways: little height, so no logo */
+@media (min-width:600px) and (max-height:560px){
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav{padding-top:10px!important}
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav::before{display:none}
+  body.ea-v2.ea-v2-rail #bottomNav button{padding:6px 2px!important}
+}
+/* tablet: student home in two columns */
+@media (min-width:768px){
+  body.ea-v2 .skills-grid{grid-template-columns:repeat(2,1fr)}
+  body.ea-v2 #studentDashboard{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  body.ea-v2 #studentDashboard > *{grid-column:1;min-width:0}
+  body.ea-v2 #studentDashboard > .hero-card{grid-row:1 / span 2}
+  body.ea-v2 #studentDashboard > #clHome{grid-column:2;grid-row:1}
+  body.ea-v2 #studentDashboard > #eaMyTests{grid-column:2;grid-row:2 / span 30}
+  body.ea-v2 #studentDashboard:not(:has(> #clHome)) > #eaMyTests{grid-row:1 / span 30}
+  body.ea-v2.ea-v2-rail .container{max-width:none!important;padding-left:22px;padding-right:22px}
+}
+/* laptop: side menu with words */
+@media (min-width:1024px){
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav{width:232px!important;padding:92px 14px 16px!important}
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav::before{left:18px;margin-left:0;top:22px;width:42px;height:42px;border-radius:12px}
+  html body.ea-v2.ea-v2-rail:not(.ea-auth-on) #bottomNav::after{content:"English Achievers";position:absolute;top:24px;left:72px;color:#fff;font-weight:800;font-size:15px;
+    line-height:1.2;white-space:nowrap}
+  body.ea-v2.ea-v2-rail #bottomNav button{flex-direction:row!important;justify-content:flex-start!important;gap:12px!important;padding:11px 14px!important;
+    border-radius:12px!important;font-size:14px}
+  body.ea-v2.ea-v2-rail #bottomNav button small{font-size:14px!important}
+  body.ea-v2.ea-v2-rail #bottomNav button .ea-nav-ic{margin:0!important}
+  body.ea-v2.ea-v2-rail #bottomNav button.ea-active{box-shadow:inset 3px 0 0 #F2C45A}
+  body.ea-v2.ea-v2-rail{padding-left:232px}
+  body.ea-v2.ea-v2-rail .topbar .brand{visibility:hidden}
+  body.ea-v2.ea-v2-rail .container{max-width:1200px!important;padding-left:28px;padding-right:28px}
+  body.ea-v2 .skills-grid{grid-template-columns:repeat(4,1fr)}
+  body.ea-v2 #studentDashboard{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);column-gap:22px}
+}
+
+/* ---------- ADMIN on tablet and laptop: its own side menu stays open ---------- */
+@media (min-width:600px){
+  body.ea-v2.ea-v2-adside #bottomNav{display:none!important}
+  body.ea-v2.ea-v2-adside .ad-side{transform:none!important;box-shadow:none!important;z-index:900!important}
+  body.ea-v2.ea-v2-adside .ad-shade{display:none!important}
+  body.ea-v2.ea-v2-adside .ad-topmenu,body.ea-v2.ea-v2-adside .ad-burger{display:none!important}
+}
+@media (min-width:600px) and (max-width:1023px){
+  body.ea-v2.ea-v2-adside{padding-left:92px!important}
+  body.ea-v2.ea-v2-adside .ad-side{width:92px!important}
+  body.ea-v2.ea-v2-adside .ad-brand{padding:16px 10px!important;border-bottom:0!important}
+  body.ea-v2.ea-v2-adside .ad-logo{width:46px;height:46px;padding:0!important;margin:0 auto;border-radius:14px!important;
+    background:#fff url(icons/icon-192.png) center/86% no-repeat!important;box-shadow:0 0 0 2px #E0A93A}
+  body.ea-v2.ea-v2-adside .ad-logo img,body.ea-v2.ea-v2-adside .ad-brand small,body.ea-v2.ea-v2-adside .ad-nav h4,
+  body.ea-v2.ea-v2-adside .ad-foot div{display:none!important}
+  body.ea-v2.ea-v2-adside .ad-nav{padding:4px 8px!important}
+  body.ea-v2.ea-v2-adside .ad-nav button,body.ea-v2.ea-v2-adside .ad-foot button{flex-direction:column!important;gap:3px!important;padding:9px 2px!important;
+    font-size:10.5px!important;text-align:center!important;justify-content:center}
+  body.ea-v2.ea-v2-adside .ad-nav button span,body.ea-v2.ea-v2-adside .ad-foot button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;line-height:1.2;max-width:100%}
+  body.ea-v2.ea-v2-adside .ad-nav button.on{box-shadow:none}
+}
+@media (min-width:1024px){
+  body.ea-v2.ea-v2-adside{padding-left:250px!important}
+  body.ea-v2.ea-v2-adside .container{max-width:1280px}
+  body.ea-v2.ea-v2-adside .topbar .brand{visibility:hidden}
+}
+`;
+
+function injectCss() {
+  if (document.getElementById("eaV2Css")) return;
+  const font = document.createElement("link");
+  font.rel = "stylesheet";
+  font.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+  document.head.appendChild(font);
+  const s = document.createElement("style");
+  s.id = "eaV2Css";
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+// The side menu is shown only when the bottom menu is (not on the login page)
+// and not for the admin, who has a side menu of their own.
+function syncRail() {
+  const nav = document.getElementById("bottomNav");
+  const on = !!nav && !nav.classList.contains("hidden") && !document.body.classList.contains("ea-admin-on") &&
+    !document.body.classList.contains("ea-auth-on");
+  document.body.classList.toggle("ea-v2-rail", on);
+  // admin: keep its own side menu open on tablet/laptop, only once it exists
+  document.body.classList.toggle("ea-v2-adside", document.body.classList.contains("ea-admin-on") && !!document.getElementById("adSide"));
+}
+
+// Gold ring on the student's big card: the estimated band out of 9
+function ring() {
+  const hero = document.querySelector("#studentDashboard .hero-card");
+  if (!hero) return;
+  const score = hero.querySelector(".hero-score");
+  // only after the real band is filled in (the page starts with a sample number)
+  const shown = score && hero.querySelector(".ux-strip") && score.style.display !== "none" &&
+    /^\d+(\.\d+)?$/.test((score.textContent || "").trim());
+  let r = hero.querySelector(".v2-ring");
+  if (!shown) {
+    if (r) r.remove();
+    hero.classList.remove("v2-has-ring");
+    return;
+  }
+  const band = Math.max(0, Math.min(9, parseFloat(score.textContent)));
+  const sig = String(band);
+  if (r && r.dataset.sig === sig) return;
+  if (!r) {
+    r = document.createElement("div");
+    r.className = "v2-ring";
+    r.setAttribute("aria-hidden", "true");
+    hero.appendChild(r);
+  }
+  r.dataset.sig = sig;
+  const R = 41, C = 2 * Math.PI * R, len = C * band / 9;
+  r.innerHTML =
+    '<svg viewBox="0 0 96 96"><defs><linearGradient id="v2g" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#F7D774"/><stop offset="1" stop-color="#E0A93A"/></linearGradient></defs>' +
+    '<circle cx="48" cy="48" r="' + R + '" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="9"/>' +
+    '<circle cx="48" cy="48" r="' + R + '" fill="none" stroke="url(#v2g)" stroke-width="9" stroke-linecap="round" ' +
+    'stroke-dasharray="' + len.toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 48 48)"/></svg>' +
+    "<b>" + (Number.isInteger(band) ? band.toFixed(1) : String(band)) + "</b><small>BAND</small>";
+  hero.classList.add("v2-has-ring");
+}
+
+let busy = false;
+function tick() {
+  if (busy) return;
+  busy = true;
+  requestAnimationFrame(() => {
+    busy = false;
+    syncRail();
+    ring();
+  });
+}
+
+function start() {
+  document.body.classList.add("ea-v2");
+  tick();
+  new MutationObserver(tick).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+}
+
+if (!OFF) {
+  injectCss();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+}

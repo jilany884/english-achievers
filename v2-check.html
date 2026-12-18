@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Design check (test only)</title>
+<link rel="stylesheet" href="style.css">
+<!-- TEST ONLY: sample screens for the new look. Remove before main. -->
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="brand-icon">EA</div><div><h2>English Achievers</h2><small>Dream Big – It Will Come True</small></div></div>
+  <button id="logoutBtn" class="logout-btn">Logout</button>
+</header>
+<main class="container">
+  <section id="dashboardSection">
+    <div class="dashboard-heading"><div><small>Welcome back</small><h1 id="userName">Rafi Ahmed</h1><p id="userRole">Student</p></div></div>
+    <div id="studentDashboard">
+      <div class="hero-card">
+        <span class="hero-tag">YOUR IELTS SUCCESS PLAN</span>
+        <h2>Practice Today.<br>Achieve Tomorrow.</h2>
+        <p>Your learning facilities are included with your enrolled batch.</p>
+        <span class="hero-score">6.5</span>
+        <div class="ux-strip"><div><b>6.5</b><small>Now</small></div><div><b>7.5</b><small>Target</small></div><div><b>4</b><small>This week</small></div><div><b>24 Dec</b><small>Next mock</small></div></div>
+        <button type="button" class="ux-hero-btn">My progress →</button>
+      </div>
+      <div class="ea-goal"><div class="ea-goal-top"><div><small>TODAY'S GOAL</small><b>1 practice · 0 of 1 done</b></div><div class="ea-goal-streak"><b>🔥 3</b><small>days in a row</small></div></div>
+        <div class="ea-goal-week"><div><span class="on">✓</span><small>Fri</small></div><div><span></span><small>Sat</small></div><div><span class="on">✓</span><small>Sun</small></div><div><span class="on">✓</span><small>Mon</small></div><div><span class="on">✓</span><small>Tue</small></div><div><span></span><small>Wed</small></div><div><span class="today"></span><small>Thu</small></div></div>
+        <button>Start today's practice →</button></div>
+      <div id="clHome" class="cl-home"><div class="cl-eye">NEXT ONLINE CLASS</div><h3>Writing Task 2 – Opinion essays</h3><p>Today, 7:00 PM · Ms. Nadia</p><button class="cl-btn">Join class</button></div>
+      <div class="section-heading"><h2>IELTS Preparation</h2><span>FREE FOR ENROLLED STUDENTS</span></div>
+      <div class="skills-grid">
+        <button class="skill-card" data-page="listening"><span>🎧</span><strong>Listening</strong><small>Audio practice</small><em class="ea-band" style="font-style:normal">Band 7.0</em></button>
+        <button class="skill-card" data-page="reading"><span>📖</span><strong>Reading</strong><small>Reading practice</small><em class="ea-band" style="font-style:normal">Band 6.5</em></button>
+        <button class="skill-card" data-page="writing"><span>✍️</span><strong>Writing</strong><small>Writing evaluation</small><em class="ea-band" style="font-style:normal">Band 6.0</em></button>
+        <button class="skill-card" data-page="speaking"><span>🎙️</span><strong>Speaking</strong><small>Speaking practice</small></button>
+      </div>
+      <div id="eaMyTests" style="padding:16px;margin:16px 0"><b>My tests</b><p style="margin:6px 0 0;color:#6B7590">Reading Test 3 · Band 6.5 · 2 days ago</p></div>
+    </div>
+  </section>
+</main>
+<footer style="text-align:center;padding:24px;color:#8A92AD">Developed by MJ Universe</footer>
+<nav id="bottomNav" class="bottom-nav">
+  <button data-page="dashboard" class="ea-active">⌂<small>Home</small></button>
+  <button data-page="mock">▤<small>Practice</small></button>
+  <button data-page="assignments">▣<small>Tasks</small></button>
+  <button data-page="profile">●<small>Profile</small></button>
+</nav>
+<script type="module">
+// pull the page's own styles out of the app files, so this sample looks like the app
+const grab = async (f, re) => { const t = await (await fetch(f)).text(); const m = [...t.matchAll(re)].map(x => x[1]); return m.join("\n"); };
+const add = css => { const s = document.createElement("style"); s.textContent = css.replace(/\$\{[^}]*\}/g, ""); document.head.appendChild(s); };
+const q = new URLSearchParams(location.search);
+await import("./theme.js");
+add(await grab("profile.js", /s\.textContent = `([\s\S]*?)`;/g));
+add(await grab("classes.js", /textContent = `([\s\S]*?)`;/g));
+if (q.get("role") === "admin") {
+  add(await grab("admin-home.js", /const CSS = `([\s\S]*?)`;/g));
+  document.body.classList.add("ea-admin-on");
+  document.getElementById("studentDashboard").innerHTML =
+    '<div id="adRoot" class="ad"><div class="ad-kpis">' +
+    ["Students|128", "Waiting|6", "Teachers|9", "Batches|12"].map(x => { const [a, b] = x.split("|"); return '<div class="ad-kpi"><small>' + a + '</small><b class="ad-kn">' + b + "</b></div>"; }).join("") +
+    '</div><div class="ad-card" style="padding:16px;margin-top:14px"><b>To do today</b><p>6 students wait for approval</p></div></div>';
+  const side = document.createElement("aside"); side.className = "ad-side"; side.id = "adSide";
+  side.innerHTML = '<div class="ad-brand"><div class="ad-logo"><img src="icons/logo-full.png" alt=""></div><small>IELTS Learning Management</small></div><nav class="ad-nav"><button class="on"><span>⌂</span><span>Overview</span></button><h4>PEOPLE</h4><button><span>●</span><span>Students</span></button><button><span>●</span><span>Teachers</span></button><button><span>●</span><span>Batches</span></button><h4>TESTS</h4><button><span>●</span><span>Reading tests</span></button><button><span>●</span><span>Listening tests</span></button></nav><div class="ad-foot"><div>Admin</div><button><span>⎋</span><span>Logout</span></button></div>';
+  document.body.appendChild(side);
+}
+await import("./ea-v2.js");
+</script>
+</body>
+</html>
