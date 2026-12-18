@@ -28,6 +28,10 @@
   padding:4px 9px;border-radius:14px;font-size:12px;font-weight:bold;line-height:1.3;
   background:#F1F2F7;color:#5D667A;border:1px solid #E1E4EE;cursor:pointer;white-space:nowrap}
 .ea-flag.on{background:#FDE8EB;color:#C8102E;border-color:#F3C4CC}
+.ea-cell-ans:focus{border-color:#283593 !important;box-shadow:0 0 0 3px rgba(40,53,147,.15)}
+html.ea-dark .ea-cell-ans{background:#1B2133 !important;color:#AFC4FF !important;border-color:#3A4466 !important}
+.ea-flag.ea-flag-mini{float:none;margin:0 0 0 2px;padding:0;width:26px;height:26px;justify-content:center;
+  border-radius:50%;font-size:14px;vertical-align:middle}
 .ea-flagged{box-shadow:inset 3px 0 0 #C8102E;padding-left:8px !important;margin-left:-8px}
 .ea-qflash{animation:eaQFlash 1.4s ease-out}
 @keyframes eaQFlash{0%{background:#FFF3C4}100%{background:transparent}}
@@ -99,16 +103,18 @@ html.ea-dark .ea-qgrid .cells button.flag{background:#161C2E;color:#FF9AAA;borde
       if (!b || !b.isConnected) return;
       const on = flags.has(i);
       b.classList.toggle("on", on);
-      b.textContent = (on ? "⚑" : "⚐") + " Review later";
+      b.textContent = (on ? "⚑" : "⚐") + (b.classList.contains("ea-flag-mini") ? "" : " Review later");
+      b.title = on ? "Marked to review later" : "Review later";
       b.setAttribute("aria-pressed", on ? "true" : "false");
       const row = b.closest("[data-q]") || b.parentElement;
       if (row) row.classList.toggle("ea-flagged", on);
     }
 
-    function flagButton(i) {
+    // mini: just the flag, for table cells where room is short
+    function flagButton(i, mini) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "ea-flag";
+      b.className = "ea-flag" + (mini ? " ea-flag-mini" : "");
       b.setAttribute("aria-label", "Review question " + (i + 1) + " later");
       b.addEventListener("click", () => {
         if (flags.has(i)) flags.delete(i); else flags.add(i);

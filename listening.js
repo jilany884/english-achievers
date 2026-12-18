@@ -15,6 +15,7 @@ import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, sav
 
 import { practiceAllowed } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
+import { editToolbar, openStudentPreview, previewQuestions } from "./ea-editkit.js";
 import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
@@ -66,6 +67,7 @@ const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 let profile = null;
 let timerHandle = null;
 let mockHooks = null;     // set when the test runs inside a Mock Test
+let previewRun = null;    // set when an admin opens Student preview (nothing is saved)
 
 // Used by mock.js: runs this exam screen and hands the result back
 export function runMockListening(item, me, hooks) {
@@ -872,32 +874,39 @@ function renderTestNow(item, me) {
 }
 
 function runTest(item, me, fromStart) {
+  // Admin "Student preview": drawn in its own screen, nothing is saved or handed in
+  const pv = previewRun;
+  previewRun = null;
+  const mem = {};
+  const sGet = pv ? k => (k in mem ? mem[k] : null) : storageGet;
+  const sSet = pv ? (k, v) => { mem[k] = v; } : storageSet;
+  const toTop = () => { if (pv) pv.scroller.scrollTop = 0; else window.scrollTo(0, 0); };
   stopTimer();
   const mySession = session;
 
-  const content = $("pageContent");
+  const content = pv ? pv.box : $("pageContent");
   content.innerHTML = "";
-  window.scrollTo(0, 0);
+  toTop();
 
   const sections = sectionsOf(item);
   const starts = sectionStarts(item);
   const questions = allQuestions(item);
-  const hooks = mockHooks;
-  const draftKey = (hooks ? "ea-mock-" : "ea-listening-") + me.uid + "-" + item.id;
+  const hooks = pv ? null : mockHooks;
+  const draftKey = (pv ? "ea-preview-" : hooks ? "ea-mock-" : "ea-listening-") + me.uid + "-" + item.id;
   const fullTest = sections.length === MAX_SECTIONS;
   const limit = minutesOf(item) * 60;
 
   // The clock keeps running if the student leaves and comes back
   const startKey = draftKey + "-start";
-  let startedAt = Number(storageGet(startKey)) || 0;
+  let startedAt = Number(sGet(startKey)) || 0;
   if (!startedAt || Date.now() - startedAt > limit * 1000 + 6 * 3600 * 1000) {
     startedAt = Date.now();
-    storageSet(startKey, String(startedAt));
+    sSet(startKey, String(startedAt));
   }
   let submitting = false;
 
   let answers = {};
-  try { answers = JSON.parse(storageGet(draftKey) || "{}"); } catch (e) { answers = {}; }
+  try { answers = JSON.parse(sGet(draftKey) || "{}"); } catch (e) { answers = {}; }
 
   // "All questions" sheet and "Review later" flags (ea-testkit.js).
   // Kept on this phone only, for this test; removed when it is handed in.
@@ -913,9 +922,10 @@ function runTest(item, me, fromStart) {
   const wrap = add(content, "div", "", "padding:5px");
   wrap.className = "ea-listen-run";   // laptop: player on the left, questions on the right (style.css)
 
-  const back = add(wrap, "button", hooks ? "← Back to Mock Test" : "← Back to Listening", GREY_BTN);
+  const back = add(wrap, "button", pv ? "✕ Close preview" : hooks ? "← Back to Mock Test" : "← Back to Listening", GREY_BTN);
   back.type = "button";
   back.addEventListener("click", async () => {
+    if (pv) { stopTimer(); if (kit) kit.clear(); stopAllAudio(); pv.close(); return; }
     if (!(await eaConfirm("Leave the test? The timer and the recording keep running."))) return;
     stopTimer();
     stopAllAudio();
@@ -974,7 +984,7 @@ function runTest(item, me, fromStart) {
   });
 
   const audioKey = draftKey + "-audio";
-  let audioStartedAt = Number(storageGet(audioKey)) || 0;
+  let audioStartedAt = Number(sGet(audioKey)) || 0;
   let seg = -1;
   let finished = false;
   let failed = false;
@@ -993,7 +1003,7 @@ function runTest(item, me, fromStart) {
 
   // Block the phone's media controls (lock screen / notification)
   try {
-    if (navigator.mediaSession) {
+    if (navigator.mediaSession && !pv) {
       ["pause", "seekbackward", "seekforward", "seekto", "previoustrack", "nexttrack", "stop"]
         .forEach(action => {
           try { navigator.mediaSession.setActionHandler(action, () => {}); } catch (e) { /* not supported */ }
@@ -1073,7 +1083,7 @@ function runTest(item, me, fromStart) {
   function startRecording() {
     if (!segments.length) return;
     audioStartedAt = Date.now();
-    storageSet(audioKey, String(audioStartedAt));
+    sSet(audioKey, String(audioStartedAt));
     playSegment(0, 0);
     current = segments[0].part;
   }
@@ -1145,6 +1155,15 @@ function runTest(item, me, fromStart) {
 
     const box = add(playerBox, "div", "",
       "padding:10px 12px;border-radius:12px;background:#FFFFFF12;border:1px solid #FFFFFF1F");
+
+    if (pv) {
+      add(box, "p", "🔊 Recording", "margin:0 0 4px;font-size:12px;font-weight:bold;color:#E8C77E");
+      add(box, "p", "In the real test the recording starts here by itself and plays " +
+        (sections.length > 1 ? "Part 1 to Part " + sections.length + " " : "") +
+        "without stopping. It does not play in this preview.",
+        "margin:0;font-size:12px;color:#C8D0E4;line-height:1.5");
+      return;
+    }
 
     if (failed) {
       const preview = drivePreview(segments[Math.max(0, seg)].url);
@@ -1244,13 +1263,13 @@ function runTest(item, me, fromStart) {
   function save(i, value) {
     answers[i] = value;
     if (kit) kit.seen(i);
-    storageSet(draftKey, JSON.stringify(answers));
+    sSet(draftKey, JSON.stringify(answers));
     updateBar();
   }
 
   function draw() {
     body.innerHTML = "";
-    window.scrollTo(0, 0);
+    toTop();
     updateBar();
     drawPlayer();
 
@@ -1289,28 +1308,45 @@ function runTest(item, me, fromStart) {
     let groupTable = false;   // this Fill in the blank group shows as a table
     let formTable = null;
 
-    // One row of a form table: "Label: text ______" -> label | text with the box
-    const formRow = (table, text, i) => {
-      const tr = add(table, "tr");
-      const cell = "border:1px solid #C9D1E0;padding:8px 9px;vertical-align:middle;" +
-        "line-height:2;font-size:15px;color:#17233B";
+    // One row of a form table. "Label: text ______" -> label | text with the box.
+    // More columns: split with |, e.g. "US | Made using old ______ | Leisure".
+    // An info row with | at the top of the table is the heading row.
+    const cellsOf = text => {
       const raw = String(text || "");
+      if (raw.includes("|")) return raw.split("|").map(s => s.trim());
       const cut = raw.indexOf(":");
-      let right;
-      if (cut > 0) {
-        add(tr, "td", raw.slice(0, cut + 1).trim(), cell + ";width:42%;background:#F7F9FC;color:#3A4560");
-        right = add(tr, "td", "", cell);
-      } else {
-        right = add(tr, "td", "", cell);
-        right.colSpan = 2;
-      }
-      const rest = cut > 0 ? raw.slice(cut + 1).trim() : raw.trim();
+      return cut > 0 ? [raw.slice(0, cut + 1).trim(), raw.slice(cut + 1).trim()] : [raw.trim()];
+    };
+    const formRow = (table, text, i) => {
+      const cols = Number(table.dataset.cols) || 2;
+      const raw = String(text || "");
+      const piped = raw.includes("|");
+      const head = i === null && piped && !table.rows.length;
+      const cells = cellsOf(raw);
+      const tr = add(table, "tr");
+      const wide = cols >= 3;   // 3 or more columns: smaller text, so it fits a phone
+      const cell = "border:1px solid #C9D1E0;padding:" + (wide ? "7px 6px" : "8px 9px") +
+        ";vertical-align:middle;line-height:1.7;font-size:" + (wide ? "14px" : "15px") +
+        ";color:#17233B;overflow-wrap:break-word";
+      const tds = cells.map((c, k) => {
+        const td = add(tr, head ? "th" : "td", "", cell + (head
+          ? ";background:#EEF2FA;font-weight:bold;text-align:left;line-height:1.5"
+          : k === 0 && cells.length > 1 ? ";background:#F7F9FC;color:#3A4560" : ""));
+        if (k === 0 && cells.length > 1 && !piped && cols === 2) td.style.width = "42%";
+        if (k === 0 && wide && tr === table.rows[0]) td.style.width = "24%";
+        if (k === cells.length - 1 && cells.length < cols) td.colSpan = cols - k;
+        return td;
+      });
       if (i === null) {
-        right.textContent = rest;
+        cells.forEach((c, k) => { tds[k].textContent = c; });
         return;
       }
       tr.dataset.q = String(i);
-      if (kit) right.appendChild(kit.flagButton(i));
+      // the cell with ______ gets the answer box (or the last cell)
+      let at = cells.findIndex(c => /_{3,}/.test(c));
+      if (at < 0) at = cells.length - 1;
+      cells.forEach((c, k) => { if (k !== at) tds[k].textContent = c; });
+      const right = tds[at];
       const input = document.createElement("input");
       input.type = "text";
       input.autocomplete = "off";
@@ -1320,25 +1356,29 @@ function runTest(item, me, fromStart) {
       input.setAttribute("data-answer", "1");
       input.value = answers[i] || "";
       input.setAttribute("aria-label", "Answer " + (i + 1));
+      input.className = "ea-cell-ans";   // a neat box that fits the table
+      const boxWidth = wide ? "width:calc(100% - 32px);min-width:64px" : "width:110px;max-width:calc(100% - 34px)";
       input.style.cssText =
-        "width:110px;max-width:100%;padding:2px 6px;margin:0 3px;font-size:15px;" +
-        "border:0;border-bottom:2px solid #1746a2;background:#F3F6FF;" +
-        "border-radius:4px 4px 0 0;color:#1746a2;font-weight:bold";
+        boxWidth + ";height:34px;box-sizing:border-box;padding:4px 8px;" +
+        "margin:2px 3px;font-size:15px;border:1.5px solid #B9C3DA;border-radius:8px;background:#fff;" +
+        "color:#1746a2;font-weight:bold;vertical-align:middle;outline:none";
       input.addEventListener("input", () => save(i, input.value.trim()));
       const num = () => {
         const b = document.createElement("strong");
         b.textContent = String(i + 1);
         right.appendChild(b);
         right.appendChild(input);
+        // small flag next to the box, so the table keeps its room
+        if (kit) right.appendChild(kit.flagButton(i, true));
       };
-      const parts = rest.split(/_{3,}/);
+      const parts = cells[at].split(/_{3,}/);
       if (parts.length > 1) {
         if (parts[0].trim()) right.appendChild(document.createTextNode(parts[0].trim() + " "));
         num();
         const after = parts.slice(1).join(" ").trim();
         if (after) right.appendChild(document.createTextNode(" " + after));
       } else {
-        if (rest) right.appendChild(document.createTextNode(rest + " "));
+        if (cells[at]) right.appendChild(document.createTextNode(cells[at] + " "));
         num();
       }
     };
@@ -1467,6 +1507,12 @@ function runTest(item, me, fromStart) {
         if (!formTable) {
           formTable = add(paper, "table", "",
             "width:100%;border-collapse:collapse;margin:6px 0 14px;table-layout:fixed");
+          // as many columns as the widest row of this group
+          let cols = 2;
+          for (let k = j; qs[k] && qs[k].type === "GAP" && (k === j || !qs[k].instruction); k++) {
+            (qs[k].rows || []).concat(qs[k].text).forEach(t => { cols = Math.max(cols, cellsOf(t).length); });
+          }
+          formTable.dataset.cols = String(cols);
         }
         (q.rows || []).forEach(r => formRow(formTable, r, null));
         formRow(formTable, q.text, i);
@@ -1599,6 +1645,17 @@ function runTest(item, me, fromStart) {
 
   async function submitTest(timeUp) {
     if (submitting) return;
+    if (pv) {
+      // Preview: show what these answers would score, hand nothing in
+      let r = null;
+      try { r = mark(item, answers); } catch (e) { r = null; }
+      if (message) {
+        message.style.color = "#16865B";
+        message.textContent = "Preview only: nothing was handed in." +
+          (r && r.total ? " With these answers: " + r.correct + " / " + r.total + " correct." : "");
+      }
+      return;
+    }
     if (timeUp && window.eaDialogClose) window.eaDialogClose();   // time is up: close an open "Submit anyway?" box
 
     const unanswered = questions.filter((q, i) =>
@@ -1620,10 +1677,10 @@ function runTest(item, me, fromStart) {
       const r = keyed ? mark(item, answers) : { correct: null, total: allQuestions(item).length };
       submitting = true;
       stopTimer();
-      storageSet(draftKey, "");
+      sSet(draftKey, "");
       if (kit) kit.clear();
-      storageSet(startKey, "");
-      storageSet(audioKey, "");
+      sSet(startKey, "");
+      sSet(audioKey, "");
       hooks.onDone({
         answers, correct: r.correct, total: r.total,
         band: keyed ? bandEstimate(r.correct, r.total) : null,
@@ -1666,10 +1723,10 @@ function runTest(item, me, fromStart) {
         submittedAt: serverTimestamp()
       }, answers, mark), 25000);
 
-      storageSet(draftKey, "");
+      sSet(draftKey, "");
       if (kit) kit.clear();
-      storageSet(startKey, "");
-      storageSet(audioKey, "");
+      sSet(startKey, "");
+      sSet(audioKey, "");
       stopTimer();
 
       if (timeUp) alert("⏱ Time's up! Your test has been submitted.");
@@ -1696,8 +1753,8 @@ function runTest(item, me, fromStart) {
     }
   }
 
-  document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
-  const tnote = window.eaTestKit ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
+  if (!pv) document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
+  const tnote = window.eaTestKit && !pv ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
   timerHandle = setInterval(() => {
     if (!document.body.contains(timerText)) {
       stopTimer();
@@ -1708,7 +1765,7 @@ function runTest(item, me, fromStart) {
       timerText.textContent = "⏱ Time's up";
       timerText.style.color = "#FF9A9A";
       // Handed in automatically, like the real exam
-      if (!submitting) submitTest(true);
+      if (!submitting && !pv) submitTest(true);
     } else {
       timerText.textContent = "⏱ " + fmtTime(left);
       timerText.style.color = left < 300 ? "#FFD27A" : "white";
@@ -1721,7 +1778,8 @@ function runTest(item, me, fromStart) {
 
   draw();
 
-  if (fromStart || !audioStartedAt) startRecording();
+  if (pv) { /* preview: the recording does not play */ }
+  else if (fromStart || !audioStartedAt) startRecording();
   else resumeRecording();
 
   drawPlayer();
@@ -2390,7 +2448,9 @@ function formTableBox(card, q, i, questions, redraw) {
     });
     if (q.table) {
       add(card, "p", "Write each question as Label: text ______ . The part before : goes in the " +
-        "left column. Every Fill in the blank after this one joins the table until new instructions start.",
+        "left column. For more columns put | between them, like US | Made using old ______ | Leisure. " +
+        "An info row with | at the top becomes the heading row, like Country | Type | Purpose. " +
+        "Every Fill in the blank after this one joins the table until new instructions start.",
         "margin:-4px 0 8px;font-size:12px;color:#65718A;line-height:1.5");
     }
   }
@@ -2405,7 +2465,7 @@ function formTableBox(card, q, i, questions, redraw) {
     const input = document.createElement("input");
     input.type = "text";
     input.value = r;
-    input.placeholder = "Example: Family name: Lee";
+    input.placeholder = "Example: Family name: Lee  or  Country | Type | Purpose";
     input.style.cssText =
       "flex:1;min-width:0;padding:8px;border:1px solid #C9D1E0;border-radius:8px;background:white";
     input.addEventListener("input", () => { q.rows[k] = input.value; });
@@ -2939,6 +2999,34 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 // =====================================
 
 function testForm(parent, batches, item, onSave) {
+  // Undo / Redo and Student preview (ea-editkit.js), on top of the form
+  const tools = editToolbar(parent, {
+    read: () => ({
+      title: title.value, minutes: minutes.value,
+      sections: sections.map(s => ({ title: s.title.value, audio: s.audio.value, transcript: s.passage.value, questions: s.builder.raw() }))
+    }),
+    write: data => {
+      title.value = data.title || "";
+      minutes.value = data.minutes;
+      rebuild(data.sections);
+    },
+    preview: openPreview,
+    draftKey: "ea-qdraft-listening-" + (item && item.id ? item.id : "new")
+  });
+
+  function openPreview() {
+    const test = {
+      id: "preview",
+      title: title.value.trim() || "Untitled test",
+      minutes: sections.length === MAX_SECTIONS ? FULL_TEST_MINUTES : Number(minutes.value) || 20,
+      sections: sections.map(s => ({ title: s.title.value.trim(), audio: s.audio.value.trim(), questions: previewQuestions(s.builder.raw()) }))
+    };
+    openStudentPreview((box, close, scroller) => {
+      previewRun = { box, close, scroller };
+      runTest(test, { uid: "preview", name: "Preview" });
+    });
+  }
+
   // Step 1 – details
   stepTitle(parent, 1, "Details");
 
@@ -3174,6 +3262,7 @@ function testForm(parent, batches, item, onSave) {
   addButton.style.display = sections.length < MAX_SECTIONS ? "block" : "none";
   syncMinutes();
   redrawAll();
+  tools.start(parent);
 
   // Save
   const save = add(parent, "button", item ? "Save Changes" : "✓ Create", BTN);
@@ -3229,6 +3318,7 @@ function testForm(parent, batches, item, onSave) {
         passage: null,
         questions: null
       });
+      tools.clearDraft();          // saved: the draft on this phone is not needed
     } catch (error) {
       console.error("Save listening error:", error);
       message.textContent = "Could not save: " + error.message;
@@ -3366,11 +3456,13 @@ async function renderAdminTests(box) {
 
     delBtn.addEventListener("click", async () => {
       if (used) {
-        alert("Students have already done this test (" + used + " attempts), so it " +
-          "cannot be deleted. Edit it and choose \"Hidden (draft)\" instead.");
-        return;
-      }
-      if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
+        // Students' scores stay in their results; only the questions go
+        if (!(await eaConfirm("Delete \"" + item.title + "\" for ever?\n" +
+          "Students did this test " + used + " time(s). Their scores stay in Results, but " +
+          "they will not see these questions and answers again. To only hide it from " +
+          "students, choose Cancel, then Edit and pick \"Hidden\".",
+          { typeWord: "DELETE", ok: "Delete for ever", danger: true }))) return;
+      } else if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
 
       delBtn.disabled = true;
       try {
