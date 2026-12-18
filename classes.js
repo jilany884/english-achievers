@@ -573,24 +573,31 @@ async function loadAttendance(b, c, box) {
   function draw() {
     box.innerHTML = "";
     const present = students.filter(s => marks[s.uid] && marks[s.uid].present !== false).length;
-    add(box, "p", present + " of " + students.length + " present · tap to change", "cl-sub").style.margin = "0 0 4px";
+    const late = students.filter(s => marks[s.uid] && marks[s.uid].present !== false && marks[s.uid].late === true).length;
+    add(box, "p", present + " of " + students.length + " present" + (late ? " · " + late + " late" : "") + " · tap to change", "cl-sub").style.margin = "0 0 4px";
     if (!students.length) add(box, "p", "No students in this batch.", "cl-sub");
     students.forEach(s => {
       const m = marks[s.uid];
       const on = !!m && m.present !== false;
+      const isLate = on && m.late === true;
       const r = add(box, "button", null, "cl-row");
       r.type = "button";
       const tx = add(r, "div", null, "cl-rt");
       add(tx, "b", s.name || "Student");
       add(tx, "small", m && m.by === "join" ? "Joined " + new Date(ms(m.joinedAt) || Date.now()).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" }) : m ? "Marked by teacher" : "Not joined");
-      const p = add(r, "span", on ? "✓ Present" : "Absent", "cl-pill");
-      p.style.background = on ? "#E5F4EC" : "#F1F3F8"; p.style.color = on ? "#17724B" : "#5A6482";
+      const p = add(r, "span", isLate ? "Late" : on ? "Present" : "Absent", "cl-pill");
+      p.style.background = isLate ? "#FFF4DB" : on ? "#E5F4EC" : "#F1F3F8";
+      p.style.color = isLate ? "#8A5A00" : on ? "#17724B" : "#5A6482";
+      r.title = "Tap: Absent → Present → Late → Absent";
       r.addEventListener("click", async () => {
         const ref = doc(db, "classAttendance", b.id + "_" + c.date + "_" + s.uid);
+        // Absent -> Present -> Late -> Absent
+        const nextPresent = !on || !isLate;
+        const nextLate = on && !isLate;
         try {
           await setDoc(ref, { batchId: b.id, date: c.date, n: c.n || 0, uid: s.uid, name: s.name || "", role: "student",
-            present: !on, by: (m && m.by === "join" && !on) ? "join" : "teacher", markedBy: me.uid, markedAt: serverTimestamp() }, { merge: true });
-          marks[s.uid] = { ...(m || {}), present: !on, by: m && m.by === "join" ? "join" : "teacher" };
+            present: nextPresent, late: nextLate, by: (m && m.by === "join" && nextPresent) ? "join" : "teacher", markedBy: me.uid, markedAt: serverTimestamp() }, { merge: true });
+          marks[s.uid] = { ...(m || {}), present: nextPresent, late: nextLate, by: m && m.by === "join" && nextPresent ? "join" : "teacher" };
           draw();
         } catch (e) { toast("Could not save: " + e.message, true); }
       });

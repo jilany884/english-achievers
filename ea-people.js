@@ -28,7 +28,7 @@ export const STAFF_JOBS = [
 ];
 export const TEACHER_PERMS = [
   ["tests", "Make tests", "Create and edit Reading, Writing and Speaking tests"],
-  ["files", "Upload study files", "Add PDF and picture files to Study Materials"]
+  ["files", "Add study files", "Add PDF and picture files to Study Materials"]
 ];
 const COURSES = { academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" };
 

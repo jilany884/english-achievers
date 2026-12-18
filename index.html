@@ -77,6 +77,7 @@
   <link rel="modulepreload" href="ea-v2.js">
   <link rel="modulepreload" href="ea-payments.js">
   <link rel="modulepreload" href="ea-people.js">
+  <link rel="modulepreload" href="ea-lms.js">
   <!-- Installable app (PWA / APK) -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -556,6 +557,9 @@
           <!-- Listening, Reading, Writing and Vocabulary & Grammar
                are added here automatically. Keep this hidden anchor. -->
           <button class="tool-item" data-page="adminTestResults" hidden></button>
+          <button class="tool-item" data-page="studyFiles">
+            <span>Study Files</span> ›
+          </button>
         </div>
       </div>
 
@@ -603,6 +607,27 @@
           </button>
           <button class="tool-item" data-page="adminReports">
             📑 <span>Reports &amp; Export</span> ›
+          </button>
+          <button class="tool-item" data-page="leaderboard">
+            <span>Leaderboard</span> ›
+          </button>
+        </div>
+      </div>
+
+      <div class="ea-group ea-rose">
+        <div class="ea-group-head">
+          <h3>Settings</h3>
+          <span>INSTITUTE</span>
+        </div>
+        <div class="ea-tiles">
+          <button class="tool-item" data-page="adminCourses">
+            <span>Courses</span> ›
+          </button>
+          <button class="tool-item" data-page="adminSettings">
+            <span>Institute Settings</span> ›
+          </button>
+          <button class="tool-item" data-page="adminBackup">
+            <span>Backup &amp; Monthly Report</span> ›
           </button>
         </div>
       </div>
@@ -678,6 +703,7 @@
 <script type="module" src="ea-v2.js"></script>
 <script type="module" src="ea-payments.js"></script>
 <script type="module" src="ea-people.js"></script>
+<script type="module" src="ea-lms.js"></script>
 <script type="module" src="idle-logout.js"></script>
 <script src="boot-sw.js"></script>
 

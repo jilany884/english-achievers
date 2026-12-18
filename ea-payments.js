@@ -239,6 +239,7 @@ export async function showReceipt(p, student, after) {
   const sign = add(rc, "div", null, "rc-sign");
   add(sign, "span", "Received by: " + (p.byName || "Office"));
   add(sign, "span", "Student signature");
+  if (inst.receiptNote) add(rc, "p", inst.receiptNote, "rc-no").style.marginTop = "14px";
   const act = add(rc, "div", null, "rc-act");
   const close = add(act, "button", "Close");
   close.type = "button";

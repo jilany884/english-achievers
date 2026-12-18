@@ -946,7 +946,10 @@ service cloud.firestore {
         (isStudent() &&
           request.resource.data.uid == request.auth.uid &&
           userProfile().batchId == request.resource.data.batchId &&
-          request.resource.data.present == true);
+          request.resource.data.present == true &&
+          // a student cannot change a "Late" mark
+          (!('late' in request.resource.data) ||
+            (resource != null && 'late' in resource.data && request.resource.data.late == resource.data.late)));
       allow delete: if isAdmin() || teacherHasBatch(resource.data.batchId);
     }
 
@@ -1077,6 +1080,29 @@ service cloud.firestore {
 
     // ---------- PAYMENTS & FEES ----------
     // Fee of one student (doc id = the student's uid)
+    // Study files: links to PDFs, pictures or pages for a batch (or "all")
+    match /studyFiles/{id} {
+      allow read: if isAdmin() || isTeacher() ||
+        (isStudent() && (resource.data.batchId == 'all' || studentOwnsBatch(resource.data.batchId)));
+      allow create: if request.resource.data.createdBy == request.auth.uid &&
+        (isAdmin() || (isTeacherWith('files') && teacherHasBatch(request.resource.data.batchId))) &&
+        request.resource.data.keys().hasOnly(['title', 'note', 'url', 'kind', 'batchId', 'batchName',
+          'createdBy', 'createdByName', 'createdByRole', 'createdAt']) &&
+        safeText(request.resource.data.title) && request.resource.data.title.size() <= 150 &&
+        request.resource.data.url is string && request.resource.data.url.size() <= 1000 &&
+        request.resource.data.url.matches('^https://[^ <>]+$') &&
+        request.resource.data.kind in ['pdf', 'image', 'link'] &&
+        request.resource.data.batchId is string;
+      allow update: if false;
+      allow delete: if isAdmin() || (isTeacher() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // Leaderboard of one batch for this month (saved by Admin or its teacher)
+    match /leaderboards/{batchId} {
+      allow read: if isAdmin() || isTeacher() || studentOwnsBatch(batchId);
+      allow write: if isAdmin() || teacherHasBatch(batchId);
+    }
+
     match /studentFees/{uid} {
       allow read: if isAdmin() || isStaffWith('payments') ||
         (isStudent() && request.auth.uid == uid);

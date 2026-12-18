@@ -22,7 +22,14 @@
     adminAccountHistory: "Approvals & status",
     adminBatchProgress: "Progress by batch",
     adminReports: "Download data",
-    adminBugs: "Problems sent by users"
+    adminBugs: "Problems sent by users",
+    adminPayments: "Fees, payments & receipts",
+    adminStaff: "Office staff & their jobs",
+    adminCourses: "Name, fee & length",
+    adminSettings: "Name, address & phone",
+    adminBackup: "Download data & month numbers",
+    leaderboard: "Points by batch",
+    studyFiles: "PDF, pictures & links"
   };
   var PRACTICE_ORDER = ["adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "manageMaterials"];
 
