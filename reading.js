@@ -1118,28 +1118,45 @@ function runTest(item, me) {
     let groupTable = false;   // this Fill in the blank group shows as a table
     let formTable = null;
 
-    // One row of a form table: "Label: text ______" -> label | text with the box
-    const formRow = (table, text, i) => {
-      const tr = add(table, "tr");
-      const cell = "border:1px solid #C9D1E0;padding:8px 9px;vertical-align:middle;" +
-        "line-height:2;font-size:15px;color:#17233B";
+    // One row of a form table. "Label: text ______" -> label | text with the box.
+    // More columns: split with |, e.g. "US | Made using old ______ | Leisure".
+    // An info row with | at the top of the table is the heading row.
+    const cellsOf = text => {
       const raw = String(text || "");
+      if (raw.includes("|")) return raw.split("|").map(s => s.trim());
       const cut = raw.indexOf(":");
-      let right;
-      if (cut > 0) {
-        add(tr, "td", raw.slice(0, cut + 1).trim(), cell + ";width:42%;background:#F7F9FC;color:#3A4560");
-        right = add(tr, "td", "", cell);
-      } else {
-        right = add(tr, "td", "", cell);
-        right.colSpan = 2;
-      }
-      const rest = cut > 0 ? raw.slice(cut + 1).trim() : raw.trim();
+      return cut > 0 ? [raw.slice(0, cut + 1).trim(), raw.slice(cut + 1).trim()] : [raw.trim()];
+    };
+    const formRow = (table, text, i) => {
+      const cols = Number(table.dataset.cols) || 2;
+      const raw = String(text || "");
+      const piped = raw.includes("|");
+      const head = i === null && piped && !table.rows.length;
+      const cells = cellsOf(raw);
+      const tr = add(table, "tr");
+      const wide = cols >= 3;   // 3 or more columns: smaller text, so it fits a phone
+      const cell = "border:1px solid #C9D1E0;padding:" + (wide ? "7px 6px" : "8px 9px") +
+        ";vertical-align:middle;line-height:1.7;font-size:" + (wide ? "14px" : "15px") +
+        ";color:#17233B;overflow-wrap:break-word";
+      const tds = cells.map((c, k) => {
+        const td = add(tr, head ? "th" : "td", "", cell + (head
+          ? ";background:#EEF2FA;font-weight:bold;text-align:left;line-height:1.5"
+          : k === 0 && cells.length > 1 ? ";background:#F7F9FC;color:#3A4560" : ""));
+        if (k === 0 && cells.length > 1 && !piped && cols === 2) td.style.width = "42%";
+        if (k === 0 && wide && tr === table.rows[0]) td.style.width = "24%";
+        if (k === cells.length - 1 && cells.length < cols) td.colSpan = cols - k;
+        return td;
+      });
       if (i === null) {
-        right.textContent = rest;
+        cells.forEach((c, k) => { tds[k].textContent = c; });
         return;
       }
       tr.dataset.q = String(i);
-      if (kit) right.appendChild(kit.flagButton(i));
+      // the cell with ______ gets the answer box (or the last cell)
+      let at = cells.findIndex(c => /_{3,}/.test(c));
+      if (at < 0) at = cells.length - 1;
+      cells.forEach((c, k) => { if (k !== at) tds[k].textContent = c; });
+      const right = tds[at];
       const input = document.createElement("input");
       input.type = "text";
       input.autocomplete = "off";
@@ -1149,25 +1166,29 @@ function runTest(item, me) {
       input.setAttribute("data-answer", "1");
       input.value = answers[i] || "";
       input.setAttribute("aria-label", "Answer " + (i + 1));
+      input.className = "ea-cell-ans";   // a neat box that fits the table
+      const boxWidth = wide ? "width:calc(100% - 32px);min-width:64px" : "width:110px;max-width:calc(100% - 34px)";
       input.style.cssText =
-        "width:110px;max-width:100%;padding:2px 6px;margin:0 3px;font-size:15px;" +
-        "border:0;border-bottom:2px solid #1746a2;background:#F3F6FF;" +
-        "border-radius:4px 4px 0 0;color:#1746a2;font-weight:bold";
+        boxWidth + ";height:34px;box-sizing:border-box;padding:4px 8px;" +
+        "margin:2px 3px;font-size:15px;border:1.5px solid #B9C3DA;border-radius:8px;background:#fff;" +
+        "color:#1746a2;font-weight:bold;vertical-align:middle;outline:none";
       input.addEventListener("input", () => save(i, input.value.trim()));
       const num = () => {
         const b = document.createElement("strong");
         b.textContent = String(i + 1);
         right.appendChild(b);
         right.appendChild(input);
+        // small flag next to the box, so the table keeps its room
+        if (kit) right.appendChild(kit.flagButton(i, true));
       };
-      const parts = rest.split(/_{3,}/);
+      const parts = cells[at].split(/_{3,}/);
       if (parts.length > 1) {
         if (parts[0].trim()) right.appendChild(document.createTextNode(parts[0].trim() + " "));
         num();
         const after = parts.slice(1).join(" ").trim();
         if (after) right.appendChild(document.createTextNode(" " + after));
       } else {
-        if (rest) right.appendChild(document.createTextNode(rest + " "));
+        if (cells[at]) right.appendChild(document.createTextNode(cells[at] + " "));
         num();
       }
     };
@@ -1296,6 +1317,12 @@ function runTest(item, me) {
         if (!formTable) {
           formTable = add(paper, "table", "",
             "width:100%;border-collapse:collapse;margin:6px 0 14px;table-layout:fixed");
+          // as many columns as the widest row of this group
+          let cols = 2;
+          for (let k = j; qs[k] && qs[k].type === "GAP" && (k === j || !qs[k].instruction); k++) {
+            (qs[k].rows || []).concat(qs[k].text).forEach(t => { cols = Math.max(cols, cellsOf(t).length); });
+          }
+          formTable.dataset.cols = String(cols);
         }
         (q.rows || []).forEach(r => formRow(formTable, r, null));
         formRow(formTable, q.text, i);
@@ -2219,7 +2246,9 @@ function formTableBox(card, q, i, questions, redraw) {
     });
     if (q.table) {
       add(card, "p", "Write each question as Label: text ______ . The part before : goes in the " +
-        "left column. Every Fill in the blank after this one joins the table until new instructions start.",
+        "left column. For more columns put | between them, like US | Made using old ______ | Leisure. " +
+        "An info row with | at the top becomes the heading row, like Country | Type | Purpose. " +
+        "Every Fill in the blank after this one joins the table until new instructions start.",
         "margin:-4px 0 8px;font-size:12px;color:#65718A;line-height:1.5");
     }
   }
@@ -2234,7 +2263,7 @@ function formTableBox(card, q, i, questions, redraw) {
     const input = document.createElement("input");
     input.type = "text";
     input.value = r;
-    input.placeholder = "Example: Family name: Lee";
+    input.placeholder = "Example: Family name: Lee  or  Country | Type | Purpose";
     input.style.cssText =
       "flex:1;min-width:0;padding:8px;border:1px solid #C9D1E0;border-radius:8px;background:white";
     input.addEventListener("input", () => { q.rows[k] = input.value; });
@@ -3197,11 +3226,13 @@ async function renderAdminTests(box) {
 
     delBtn.addEventListener("click", async () => {
       if (used) {
-        alert("Students have already done this test (" + used + " attempts), so it " +
-          "cannot be deleted. Edit it and choose \"Hidden (draft)\" instead.");
-        return;
-      }
-      if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
+        // Students' scores stay in their results; only the questions go
+        if (!(await eaConfirm("Delete \"" + item.title + "\" for ever?\n" +
+          "Students did this test " + used + " time(s). Their scores stay in Results, but " +
+          "they will not see these questions and answers again. To only hide it from " +
+          "students, choose Cancel, then Edit and pick \"Hidden\".",
+          { typeWord: "DELETE", ok: "Delete for ever", danger: true }))) return;
+      } else if (!(await eaConfirm("Delete \"" + item.title + "\" permanently?"))) return;
 
       delBtn.disabled = true;
       try {
