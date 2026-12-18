@@ -39,8 +39,11 @@ body.ea-v2 .ux-hero-btn{background:${GOLD}!important;color:#3A2600!important;box
 /* gold ring with the estimated band (student) */
 .v2-ring{position:absolute!important;top:16px;right:16px;width:96px;height:96px;z-index:2!important;pointer-events:none}
 .v2-ring svg{display:block;width:96px;height:96px}
-.v2-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:25px;font-weight:800;color:#fff;letter-spacing:-.5px}
-.v2-ring small{position:absolute;left:0;right:0;bottom:-15px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.1em;color:#AEB7E6}
+.v2-ring b{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;
+  font-size:24px;font-weight:800;color:#fff;letter-spacing:-.5px}
+.v2-ring small{display:block;margin-top:4px;font-size:9px;font-weight:700;letter-spacing:.12em;color:#AEB7E6}
+@media (max-width:420px){.v2-ring{width:80px;height:80px;top:14px;right:14px}.v2-ring svg{width:80px;height:80px}.v2-ring b{font-size:20px}
+  body.ea-v2 #studentDashboard .hero-card.v2-has-ring .hero-tag,body.ea-v2 #studentDashboard .hero-card.v2-has-ring h2{padding-right:90px}}
 body.ea-v2 #studentDashboard .hero-card.v2-has-ring .hero-tag,
 body.ea-v2 #studentDashboard .hero-card.v2-has-ring h2{padding-right:108px}
 
@@ -96,7 +99,7 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
     max-width:none!important;transform:none!important;border:0!important;border-radius:22px!important;background:#0F1A3D!important;
     padding:8px 4px!important;box-shadow:0 12px 30px rgba(12,18,56,.35)!important;z-index:900}
   body.ea-v2 #bottomNav button{color:#8F99C9!important;flex:1 1 0;min-width:0}
-  body.ea-v2 #bottomNav button small{color:inherit!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  body.ea-v2 #bottomNav button small{color:inherit!important;white-space:nowrap}
   html body.ea-v2 #bottomNav button.ea-active,html body.ea-v2 #bottomNav button.ea-active small{color:#F2C45A!important;font-weight:700}
   body.ea-v2 footer{padding-bottom:110px!important}
 }
@@ -111,8 +114,7 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
     border-radius:14px;background:#fff url(icons/icon-192.png) center/86% no-repeat;box-shadow:0 0 0 2px #E0A93A}
   body.ea-v2.ea-v2-rail #bottomNav button{flex:none!important;flex-direction:column!important;gap:3px!important;padding:10px 2px!important;border-radius:14px!important;
     background:transparent!important;color:#8F99C9!important;font-size:11px}
-  body.ea-v2.ea-v2-rail #bottomNav button small{font-size:11px!important;color:inherit!important;font-weight:600!important;line-height:1.2;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  body.ea-v2.ea-v2-rail #bottomNav button small{font-size:11px!important;color:inherit!important;font-weight:600!important;line-height:1.2;white-space:nowrap}
   body.ea-v2.ea-v2-rail #bottomNav button .ea-nav-ic{margin:0 auto!important}
   body.ea-v2.ea-v2-rail #bottomNav button:hover{color:#fff!important;background:rgba(255,255,255,.06)!important}
   body.ea-v2.ea-v2-rail #bottomNav button.ea-active,body.ea-v2.ea-v2-rail #bottomNav button.ea-active small{background:rgba(242,196,90,.14)!important;color:#F2C45A!important;font-weight:700!important}
@@ -163,6 +165,7 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
 }
 @media (min-width:600px) and (max-width:1023px){
   body.ea-v2.ea-v2-adside{padding-left:92px!important}
+  body.ea-v2.ea-v2-adside .container{max-width:none!important;padding-left:22px;padding-right:22px}
   body.ea-v2.ea-v2-adside .ad-side{width:92px!important}
   body.ea-v2.ea-v2-adside .ad-brand{padding:16px 10px!important;border-bottom:0!important}
   body.ea-v2.ea-v2-adside .ad-logo{width:46px;height:46px;padding:0!important;margin:0 auto;border-radius:14px!important;
@@ -237,7 +240,7 @@ function ring() {
     '<circle cx="48" cy="48" r="' + R + '" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="9"/>' +
     '<circle cx="48" cy="48" r="' + R + '" fill="none" stroke="url(#v2g)" stroke-width="9" stroke-linecap="round" ' +
     'stroke-dasharray="' + len.toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 48 48)"/></svg>' +
-    "<b>" + (Number.isInteger(band) ? band.toFixed(1) : String(band)) + "</b><small>BAND</small>";
+    "<b>" + (Number.isInteger(band) ? band.toFixed(1) : String(band)) + "<small>BAND</small></b>";
   hero.classList.add("v2-has-ring");
 }
 
