@@ -890,7 +890,7 @@ function runTest(item, me) {
   const mem = {};
   const sGet = pv ? k => (k in mem ? mem[k] : null) : storageGet;
   const sSet = pv ? (k, v) => { mem[k] = v; } : storageSet;
-  const toTop = () => { if (pv) pv.scroller.scrollTop = 0; else toTop(); };
+  const toTop = () => { if (pv) pv.scroller.scrollTop = 0; else window.scrollTo(0, 0); };
   stopTimer();
 
   const content = pv ? pv.box : $("pageContent");
