@@ -14,6 +14,7 @@ import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, sav
 
 import { practiceAllowed } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
+import { editToolbar, openStudentPreview, previewQuestions } from "./ea-editkit.js";
 import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
@@ -58,6 +59,7 @@ const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 let profile = null;
 let timerHandle = null;
 let mockHooks = null;     // set when the test runs inside a Mock Test
+let previewRun = null;    // set when an admin opens Student preview (nothing is saved)
 
 // Used by mock.js: runs this exam screen and hands the result back
 export function runMockReading(item, me, hooks) {
@@ -882,31 +884,38 @@ function renderTestNow(item, me) {
 }
 
 function runTest(item, me) {
+  // Admin "Student preview": drawn in its own screen, nothing is saved or handed in
+  const pv = previewRun;
+  previewRun = null;
+  const mem = {};
+  const sGet = pv ? k => (k in mem ? mem[k] : null) : storageGet;
+  const sSet = pv ? (k, v) => { mem[k] = v; } : storageSet;
+  const toTop = () => { if (pv) pv.scroller.scrollTop = 0; else toTop(); };
   stopTimer();
 
-  const content = $("pageContent");
+  const content = pv ? pv.box : $("pageContent");
   content.innerHTML = "";
-  window.scrollTo(0, 0);
+  toTop();
 
   const sections = sectionsOf(item);
   const starts = sectionStarts(item);
   const questions = allQuestions(item);
-  const hooks = mockHooks;
-  const draftKey = (hooks ? "ea-mock-" : "ea-reading-") + me.uid + "-" + item.id;
+  const hooks = pv ? null : mockHooks;
+  const draftKey = (pv ? "ea-preview-" : hooks ? "ea-mock-" : "ea-reading-") + me.uid + "-" + item.id;
   const fullTest = sections.length === MAX_SECTIONS;
   const limit = minutesOf(item) * 60;
 
   // The clock keeps running if the student leaves and comes back
   const startKey = draftKey + "-start";
-  let startedAt = Number(storageGet(startKey)) || 0;
+  let startedAt = Number(sGet(startKey)) || 0;
   if (!startedAt || Date.now() - startedAt > limit * 1000 + 6 * 3600 * 1000) {
     startedAt = Date.now();
-    storageSet(startKey, String(startedAt));
+    sSet(startKey, String(startedAt));
   }
   let submitting = false;
 
   let answers = {};
-  try { answers = JSON.parse(storageGet(draftKey) || "{}"); } catch (e) { answers = {}; }
+  try { answers = JSON.parse(sGet(draftKey) || "{}"); } catch (e) { answers = {}; }
 
   // "All questions" sheet and "Review later" flags (ea-testkit.js).
   // Kept on this phone only, for this test; removed when it is handed in.
@@ -923,9 +932,10 @@ function runTest(item, me) {
 
   const wrap = add(content, "div", "", "padding:5px");
 
-  const back = add(wrap, "button", hooks ? "← Back to Mock Test" : "← Back to Reading", GREY_BTN);
+  const back = add(wrap, "button", pv ? "✕ Close preview" : hooks ? "← Back to Mock Test" : "← Back to Reading", GREY_BTN);
   back.type = "button";
   back.addEventListener("click", async () => {
+    if (pv) { stopTimer(); if (kit) kit.clear(); if (marker) { marker.clear(); marker.stop(); } pv.close(); return; }
     if (!(await eaConfirm("Leave the test? The timer keeps running."))) return;
     stopTimer();
     if (hooks) hooks.onBack();
@@ -1034,13 +1044,13 @@ function runTest(item, me) {
   function save(i, value) {
     answers[i] = value;
     if (kit) kit.seen(i);
-    storageSet(draftKey, JSON.stringify(answers));
+    sSet(draftKey, JSON.stringify(answers));
     updateBar();
   }
 
   function draw() {
     body.innerHTML = "";
-    window.scrollTo(0, 0);
+    toTop();
     updateBar();
 
     const s = sections[current];
@@ -1419,6 +1429,17 @@ function runTest(item, me) {
 
   async function submitTest(timeUp) {
     if (submitting) return;
+    if (pv) {
+      // Preview: show what these answers would score, hand nothing in
+      let r = null;
+      try { r = mark(item, answers); } catch (e) { r = null; }
+      if (message) {
+        message.style.color = "#16865B";
+        message.textContent = "Preview only: nothing was handed in." +
+          (r && r.total ? " With these answers: " + r.correct + " / " + r.total + " correct." : "");
+      }
+      return;
+    }
     if (timeUp && window.eaDialogClose) window.eaDialogClose();   // time is up: close an open "Submit anyway?" box
 
     const unanswered = questions.filter((q, i) =>
@@ -1440,10 +1461,10 @@ function runTest(item, me) {
       const r = keyed ? mark(item, answers) : { correct: null, total: allQuestions(item).length };
       submitting = true;
       stopTimer();
-      storageSet(draftKey, "");
+      sSet(draftKey, "");
       if (kit) kit.clear();
       if (marker) { marker.clear(); marker.stop(); }
-      storageSet(startKey, "");
+      sSet(startKey, "");
       hooks.onDone({
         answers, correct: r.correct, total: r.total,
         band: keyed ? bandEstimate(r.correct, r.total, bandModuleFor(item)) : null,
@@ -1486,10 +1507,10 @@ function runTest(item, me) {
         submittedAt: serverTimestamp()
       }, answers, mark), 25000);
 
-      storageSet(draftKey, "");
+      sSet(draftKey, "");
       if (kit) kit.clear();
       if (marker) { marker.clear(); marker.stop(); }
-      storageSet(startKey, "");
+      sSet(startKey, "");
       stopTimer();
 
       if (timeUp) alert("⏱ Time's up! Your test has been submitted.");
@@ -1516,8 +1537,8 @@ function runTest(item, me) {
     }
   }
 
-  document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
-  const tnote = window.eaTestKit ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
+  if (!pv) document.documentElement.dataset.eaTest = "1";   // test running: no auto logout (idle-logout.js)
+  const tnote = window.eaTestKit && !pv ? window.eaTestKit.timeNotice() : null;   // 10 and 5 minutes left
   timerHandle = setInterval(() => {
     if (!document.body.contains(timerText)) {
       stopTimer();
@@ -1528,7 +1549,7 @@ function runTest(item, me) {
       timerText.textContent = "⏱ Time's up";
       timerText.style.color = "#FF9A9A";
       // Handed in automatically, like the real exam
-      if (!submitting) submitTest(true);
+      if (!submitting && !pv) submitTest(true);
     } else {
       timerText.textContent = "⏱ " + fmtTime(left);
       timerText.style.color = left < 300 ? "#FFD27A" : "white";
@@ -2754,6 +2775,36 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 // =====================================
 
 function testForm(parent, batches, item, onSave) {
+  // Undo / Redo and Student preview (ea-editkit.js), on top of the form
+  const tools = editToolbar(parent, {
+    read: () => ({
+      title: title.value, minutes: minutes.value, testType: testType.value,
+      sections: sections.map(s => ({ title: s.title.value, passage: s.passage.value, questions: s.builder.raw() }))
+    }),
+    write: data => {
+      title.value = data.title || "";
+      minutes.value = data.minutes;
+      testType.value = data.testType;
+      rebuild(data.sections);
+    },
+    preview: openPreview,
+    draftKey: "ea-qdraft-reading-" + (item && item.id ? item.id : "new")
+  });
+
+  function openPreview() {
+    const test = {
+      id: "preview",
+      title: title.value.trim() || "Untitled test",
+      minutes: sections.length === MAX_SECTIONS ? FULL_TEST_MINUTES : Number(minutes.value) || 20,
+      module: testType.value,
+      sections: sections.map(s => ({ title: s.title.value.trim(), passage: s.passage.value, questions: previewQuestions(s.builder.raw()) }))
+    };
+    openStudentPreview((box, close, scroller) => {
+      previewRun = { box, close, scroller };
+      runTest(test, { uid: "preview", name: "Preview" });
+    });
+  }
+
   // Step 1 – details
   stepTitle(parent, 1, "Details");
 
@@ -2953,6 +3004,7 @@ function testForm(parent, batches, item, onSave) {
   addButton.style.display = sections.length < MAX_SECTIONS ? "block" : "none";
   syncMinutes();
   redrawAll();
+  tools.start(parent);
 
   // Save
   const save = add(parent, "button", item ? "Save Changes" : "✓ Create", BTN);
@@ -3006,6 +3058,7 @@ function testForm(parent, batches, item, onSave) {
         passage: null,
         questions: null
       });
+      tools.clearDraft();          // saved: the draft on this phone is not needed
     } catch (error) {
       console.error("Save reading error:", error);
       message.textContent = "Could not save: " + error.message;
