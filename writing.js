@@ -1730,7 +1730,7 @@ document.addEventListener("click", event => {
     handler = renderStudentWriting;
   } else if (page === "teacherWriting" && profile.role === "teacher") {
     handler = renderTeacherWriting;
-  } else if (page === "adminWriting" && profile.role === "admin") {
+  } else if (page === "adminWriting" && (profile.role === "admin" || (profile.role === "teacher" && Array.isArray(profile.permissions) && profile.permissions.includes("tests")))) {
     handler = () => renderAdminWriting("questions");
   }
 

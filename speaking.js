@@ -1758,7 +1758,7 @@ document.addEventListener("click", event => {
 
   if (page === "speaking" && profile.role === "student") handler = renderStudentSpeaking;
   else if (page === "teacherSpeaking" && profile.role === "teacher") handler = renderTeacherSpeaking;
-  else if (page === "adminSpeaking" && profile.role === "admin") handler = () => renderAdminSpeaking("tests");
+  else if (page === "adminSpeaking" && (profile.role === "admin" || (profile.role === "teacher" && Array.isArray(profile.permissions) && profile.permissions.includes("tests")))) handler = () => renderAdminSpeaking("tests");
 
   if (!handler) return;
 

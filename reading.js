@@ -3355,7 +3355,7 @@ document.addEventListener("click", event => {
     handler = renderStudentReading;
   } else if (page === "teacherReading" && profile.role === "teacher") {
     handler = renderTeacherReading;
-  } else if (page === "adminReading" && profile.role === "admin") {
+  } else if (page === "adminReading" && (profile.role === "admin" || (profile.role === "teacher" && Array.isArray(profile.permissions) && profile.permissions.includes("tests")))) {
     handler = () => renderAdminReading("tests");
   }
 

@@ -75,6 +75,8 @@
   <link rel="modulepreload" href="ea-premium.js">
   <link rel="modulepreload" href="ea-editkit.js">
   <link rel="modulepreload" href="ea-v2.js">
+  <link rel="modulepreload" href="ea-payments.js">
+  <link rel="modulepreload" href="ea-people.js">
   <!-- Installable app (PWA / APK) -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -468,6 +470,9 @@
     </div>
 
 
+    <!-- OFFICE STAFF DASHBOARD (drawn by ea-people.js) -->
+    <div id="staffDashboard" class="hidden"></div>
+
     <!-- ADMIN DASHBOARD -->
 
     <div id="adminDashboard" class="hidden ea-admin">
@@ -671,6 +676,8 @@
 <script type="module" src="mock-only.js"></script>
 <script type="module" src="test-history.js"></script>
 <script type="module" src="ea-v2.js"></script>
+<script type="module" src="ea-payments.js"></script>
+<script type="module" src="ea-people.js"></script>
 <script type="module" src="idle-logout.js"></script>
 <script src="boot-sw.js"></script>
 

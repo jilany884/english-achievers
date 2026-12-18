@@ -34,6 +34,24 @@ service cloud.firestore {
         userProfile().status == 'active';
     }
 
+    // Office staff: role "staff" with a list of jobs the Admin allowed
+    // (for example ['payments', 'students']).
+    function isStaffWith(job) {
+      return signedIn() &&
+        userProfile().role == 'staff' &&
+        userProfile().status == 'active' &&
+        userProfile().permissions is list &&
+        userProfile().permissions.hasAny([job]);
+    }
+
+    // A teacher with an extra permission from the Admin
+    // (for example 'tests' = may make Reading/Writing/Speaking tests)
+    function isTeacherWith(perm) {
+      return isTeacher() &&
+        userProfile().permissions is list &&
+        userProfile().permissions.hasAny([perm]);
+    }
+
     // Any approved (active) admin, teacher or student
     function activeUser() {
       return signedIn() &&
@@ -142,6 +160,11 @@ service cloud.firestore {
             )
           ) ||
           (
+            // Office staff with the Students or Payments job see students
+            (isStaffWith('students') || isStaffWith('payments')) &&
+            resource.data.role == 'student'
+          ) ||
+          (
             // Students can see the name of their own batch's teacher
             isStudent() &&
             resource.data.role == 'teacher' &&
@@ -178,10 +201,51 @@ service cloud.firestore {
           request.resource.data.email is string &&
           request.resource.data.assignedBatches is list &&
           request.resource.data.createdBy == request.auth.uid
+        )
+        ||
+        (
+          // Admin or office staff (Students job) adds an approved student
+          (isAdmin() || isStaffWith('students')) &&
+          request.resource.data.role == 'student' &&
+          request.resource.data.status == 'active' &&
+          request.resource.data.name is string &&
+          safeText(request.resource.data.name) &&
+          request.resource.data.email is string &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.keys().hasOnly([
+            'name', 'email', 'phone', 'role', 'status', 'ieltsModule', 'batchId', 'batchName',
+            'emailVerified', 'createdAt', 'createdBy', 'addedByOffice'
+          ]) &&
+          (!('phone' in request.resource.data) || safeText(request.resource.data.phone)) &&
+          (request.resource.data.batchId == null || isAdmin())
+        )
+        ||
+        (
+          // Admin adds an office staff account
+          isAdmin() &&
+          request.resource.data.role == 'staff' &&
+          request.resource.data.status == 'active' &&
+          request.resource.data.name is string &&
+          request.resource.data.email is string &&
+          request.resource.data.permissions is list &&
+          request.resource.data.createdBy == request.auth.uid
         );
 
       allow update: if
         isAdmin()
+        ||
+        (
+          // Office staff (Students job) fixes a student's name, phone or address
+          isStaffWith('students') &&
+          resource.data.role == 'student' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'phone', 'address']) &&
+          safeText(request.resource.data.name) &&
+          request.resource.data.name.size() >= 2 &&
+          request.resource.data.name.size() <= 60 &&
+          (!('phone' in request.resource.data) || safeText(request.resource.data.phone)) &&
+          (!('address' in request.resource.data) || safeText(request.resource.data.address))
+        )
         ||
         (
           isTeacher() &&
@@ -318,7 +382,22 @@ service cloud.firestore {
           )
         );
 
-      allow create, update, delete: if isAdmin();
+      allow create: if isAdmin() ||
+        (
+          isTeacherWith('tests') &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.skill in ['reading', 'writing', 'speaking']
+        );
+      // a teacher changes or deletes only their own tests
+      allow update: if isAdmin() ||
+        (
+          isTeacherWith('tests') &&
+          resource.data.createdBy == request.auth.uid &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.skill in ['reading', 'writing', 'speaking']
+        );
+      allow delete: if isAdmin() ||
+        (isTeacherWith('tests') && resource.data.createdBy == request.auth.uid);
     }
 
     // Correct answers (and Listening transcripts) of practiceItems.
@@ -329,7 +408,19 @@ service cloud.firestore {
           isStudent() &&
           exists(/databases/$(database)/documents/keyAccess/$(request.auth.uid + '_' + practiceId))
         );
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() ||
+        (
+          isTeacherWith('tests') &&
+          getAfter(/databases/$(database)/documents/practiceItems/$(practiceId)).data.createdBy == request.auth.uid
+        );
+      allow delete: if isAdmin() ||
+        (
+          isTeacherWith('tests') &&
+          (
+            !exists(/databases/$(database)/documents/practiceItems/$(practiceId)) ||
+            get(/databases/$(database)/documents/practiceItems/$(practiceId)).data.createdBy == request.auth.uid
+          )
+        );
     }
 
     // Written together with the student's attempt: opens that test's answers
@@ -981,6 +1072,37 @@ service cloud.firestore {
       allow create: if teacherHasBatch(request.resource.data.batchId) &&
         request.resource.data.teacherId == request.auth.uid;
       allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- PAYMENTS & FEES ----------
+    // Fee of one student (doc id = the student's uid)
+    match /studentFees/{uid} {
+      allow read: if isAdmin() || isStaffWith('payments') ||
+        (isStudent() && request.auth.uid == uid);
+      allow create, update: if (isAdmin() || isStaffWith('payments')) &&
+        request.resource.data.studentId == uid &&
+        request.resource.data.courseFee is number &&
+        request.resource.data.courseFee > 0 &&
+        request.resource.data.discount is number &&
+        request.resource.data.discount >= 0 &&
+        request.resource.data.discount <= request.resource.data.courseFee &&
+        safeText(request.resource.data.note);
+      allow delete: if isAdmin();
+    }
+    // One payment = one money receipt. Never changed; only the Admin can delete.
+    match /payments/{id} {
+      allow read: if isAdmin() || isStaffWith('payments') ||
+        (isStudent() && resource.data.studentId == request.auth.uid);
+      allow create: if (isAdmin() || isStaffWith('payments')) &&
+        request.resource.data.amount is number &&
+        request.resource.data.amount > 0 &&
+        request.resource.data.studentId is string &&
+        request.resource.data.by == request.auth.uid &&
+        safeText(request.resource.data.method) &&
+        safeText(request.resource.data.note) &&
+        safeText(request.resource.data.studentName);
+      allow update: if false;
       allow delete: if isAdmin();
     }
 

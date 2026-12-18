@@ -15,6 +15,7 @@ import {
   onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
+import { feeTotals, money } from "./ea-payments.js";
 
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
@@ -239,10 +240,11 @@ const GROUPS = [
 const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 
 const MENU = [
-  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminTests", "adminMock", "adminListening",
+  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminCourses", "adminPayments", "adminClasses", "adminTests", "adminMock", "adminListening",
     "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "videoLessons", "adminNotices", "adminNotify", "adminPartner"]],
   ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminAuditLogs", "adminBugs"]],
-  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminReports"]]
+  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],
+  ["04 · SETTINGS", ["adminSettings", "adminBackup"]]
 ];
 
 function closeSide() {
@@ -361,7 +363,7 @@ function buildSide() {
 
 async function load() {
   const safe = p => p.catch(() => null);
-  const [users, batches, assigns, subs, attempts, items, mocks, logs] = await Promise.all([
+  const [users, batches, assigns, subs, attempts, items, mocks, logs, fees] = await Promise.all([
     safe(getDocs(collection(db, "users"))),
     safe(getDocs(collection(db, "batches"))),
     safe(getDocs(collection(db, "assignments"))),
@@ -369,12 +371,13 @@ async function load() {
     safe(recentWork("practiceAttempts", 92)),
     safe(getDocs(collection(db, "practiceItems"))),
     safe(getDocs(collection(db, "mockResults"))),
-    safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5))))
+    safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5)))),
+    safe(feeTotals())                              // Payments & Fees (null until the rules are published)
   ]);
   const list = s => { const a = []; if (s) s.forEach(d => a.push({ id: d.id, ...d.data() })); return a; };
   return {
     users: list(users), batches: list(batches), assigns: list(assigns), subs: list(subs), attempts: list(attempts),
-    items: list(items), mocks: list(mocks), logs: list(logs)
+    items: list(items), mocks: list(mocks), logs: list(logs), fees
   };
 }
 
@@ -614,6 +617,15 @@ function draw() {
     Object.entries(mix).map(([c, n]) => c + " " + n).join(" · ") || "No batches yet", "#9A6200", "adminBatches");
   kpi(k1, "book", "#FDE8EB", "#C8102E", "IELTS & Mock Tests", String(tests.length),
     "Practice " + tests.filter(i => !i.forMock).length + " · Mock " + tests.filter(i => i.forMock).length, "#C8102E", "adminTests");
+
+  if (D.fees) {
+    const kf = add(m, "div", null, "ad-kpis");
+    kpi(kf, "wallet", "#E5F4EC", "#17724B", "Fees this month", money(D.fees.collectedMonth),
+      D.fees.paymentsMonth + (D.fees.paymentsMonth === 1 ? " payment" : " payments"), "#17724B", "adminPayments");
+    kpi(kf, "clock", "#FDE8EB", "#C8102E", "Fees due", money(D.fees.due),
+      D.fees.dueStudents ? D.fees.dueStudents + (D.fees.dueStudents === 1 ? " student" : " students") + " still to pay" : "Nobody owes",
+      D.fees.dueStudents ? "#C8102E" : "#17724B", "adminPayments");
+  }
 
   const m2 = add(m, "div", null, "ad-two");
   const ap = card(m2, "Students waiting for approval", "Open Students", "adminStudents");

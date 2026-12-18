@@ -613,6 +613,7 @@ async function loadDashboard(user) {
   $("studentDashboard").classList.add("hidden");
   $("teacherDashboard").classList.add("hidden");
   $("adminDashboard").classList.add("hidden");
+  if ($("staffDashboard")) $("staffDashboard").classList.add("hidden");
   $("bottomNav").classList.add("hidden");
 
   try {
@@ -652,7 +653,7 @@ async function loadDashboard(user) {
       return;
     }
 
-    if (!["student", "teacher", "admin"].includes(data.role)) {
+    if (!["student", "teacher", "admin", "staff"].includes(data.role)) {
       $("restrictedMessage").textContent =
         "Invalid or missing role field: " + JSON.stringify(data.role);
       showSection("restrictedSection");
@@ -696,12 +697,16 @@ async function loadDashboard(user) {
 
       if (data.role === "teacher") {
         $("teacherDashboard").classList.remove("hidden");
+      } else if (data.role === "staff") {
+        // Office staff: their home is drawn by ea-people.js
+        if ($("staffDashboard")) $("staffDashboard").classList.remove("hidden");
+        $("userRole").textContent = "Office";
       } else {
         $("adminDashboard").classList.remove("hidden");
       }
     }
 
-    $("bottomNav").classList.remove("hidden");
+    if (data.role !== "staff") $("bottomNav").classList.remove("hidden");
     showSection("dashboardSection");
 
     startPresence(user);
@@ -1378,6 +1383,7 @@ function decisionBox(student) {
 
 function createStudentCard(student, batches, allowStatusActions = false) {
   const card = document.createElement("div");
+  if (allowStatusActions && student.uid) card.dataset.uid = student.uid;   // ea-people.js: Edit name & phone
   const look = STATUS_LOOK[student.status] || STATUS_LOOK.active;
 
   card.style.cssText =
@@ -2226,6 +2232,7 @@ async function loadAdminTeachers() {
       ], findText());
 
       const card = line.more;
+      card.dataset.teacherUid = teacherId;   // ea-people.js adds the permission switches
 
       const heading = document.createElement("h4");
       heading.textContent = "Assign Batches";
