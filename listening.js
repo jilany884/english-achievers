@@ -16,7 +16,10 @@ import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, sav
 import { practiceAllowed } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
 import { editToolbar, openStudentPreview, previewQuestions } from "./ea-editkit.js";
+import { registerSkill } from "./ea-registry.js";
+import { mistakeCards } from "./ea-mistakes.js";
 import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
+import { cambridgePicker } from "./ea-cambridge.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -1901,6 +1904,9 @@ function renderReview(item, attempt, justFinished) {
   typeBreakdown(wrap, allQuestions(item), data.answers, isCorrect, q =>
     q.type === "MATCH" && q.labels === "roman" ? "Matching headings" : (TYPES[q.type] || {}).label);
 
+  // wrong answers first, with the right answer and a tip (normal tests only)
+  mistakeCards(wrap, item, data.answers, { skill: "listening", isCorrect, answerLabel, correctLabel, allQuestions });
+
   if (data.total !== 40) {
     add(wrap, "p", "The band is an estimate based on the official 40-question " +
       "IELTS Listening scale.", MUTED);
@@ -2489,6 +2495,22 @@ function formTableBox(card, q, i, questions, redraw) {
   });
 }
 
+// Optional "where is the answer" line (kept with the answer keys, shown after the test)
+function evidenceField(card, q) {
+  const evBox = add(card, "details", "", "margin:8px 0 0;font-size:12px");
+  if (q.evidence) evBox.open = true;
+  add(evBox, "summary", "📍 Where is it heard? (optional)",
+    "cursor:pointer;color:#65718A;font-weight:bold");
+  const ev = document.createElement("textarea");
+  ev.rows = 2;
+  ev.maxLength = 400;
+  ev.value = q.evidence || "";
+  ev.placeholder = "Copy the line from the transcript, e.g. \"It's 6379, sorry, 6379\"";
+  ev.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
+  ev.addEventListener("input", () => { q.evidence = ev.value; });
+  evBox.appendChild(ev);
+}
+
 function questionBuilder(parent, initial, numberOffset, onChange) {
   let questions = (initial || []).map(q => ({ ...q, options: q.options ? [...q.options] : undefined,
     rows: q.rows ? [...q.rows] : undefined }));
@@ -2746,6 +2768,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           add(card, "p",
             "Tip: the next Matching / Map question you add copies these letters automatically.",
             "margin:8px 0 0;font-size:12px;color:#9A6A00");
+          evidenceField(card, q);
           return;
         }
 
@@ -2805,6 +2828,8 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         answer.addEventListener("input", () => { q.answer = answer.value.trim(); });
         card.appendChild(answer);
       }
+
+      evidenceField(card, q);
     });
 
     if (onChange) onChange();
@@ -2941,6 +2966,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.title || "").trim()) out.title = q.title.trim();
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
+          if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
           clean.push(out);
           for (let k = 1; k < q.pick; k++) {
             clean.push({ type: "MCQ", pickNext: true, text, options: filled, answer: out.answer });
@@ -2967,6 +2993,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.title || "").trim()) out.title = q.title.trim();
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
+          if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
           clean.push(out);
           return;
         }
@@ -2986,6 +3013,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         if ((q.title || "").trim()) out.title = q.title.trim();
         if ((q.heading || "").trim()) out.heading = q.heading.trim();
         if (q.image) out.image = q.image;
+        if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
         clean.push(out);
       });
 
@@ -3063,6 +3091,7 @@ function testForm(parent, batches, item, onSave) {
     minutesNote.style.display = full ? "block" : "none";
   }
 
+  const getBook = cambridgePicker(parent, item, INPUT);
   const getAudience = audiencePicker(parent, batches, item ? (item.batchIds || []) : ["ALL"], !!(item && item.forMock));
 
 
@@ -3312,6 +3341,7 @@ function testForm(parent, batches, item, onSave) {
           : Number(minutes.value) || 20,
         batchIds: getAudience(),
         forMock: getAudience.isMock(),
+        ...getBook(),
         sections: out,
         questionCount: out.reduce((n, s) => n + s.questions.length, 0),
         // Old single-passage fields are cleared so only `sections` is used
@@ -3599,3 +3629,11 @@ document.addEventListener("click", event => {
   showContent();
   handler();
 }, true);
+
+// shared with My mistakes and the Cambridge IELTS page
+registerSkill("listening", {
+  isCorrect, answerLabel, correctLabel, allQuestions, sectionsOf, sectionStarts, labelsOf, mark,
+  bandOf: (item, a) => { const d = readAttempt(a); return d.pending ? null : bandEstimate(d.correct, d.total); },
+  open: (item, me) => { showContent(); return renderTest(item, me); },
+  review: (item, attempt) => { showContent(); renderReview(item, attempt, false); }
+});
