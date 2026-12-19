@@ -54,7 +54,7 @@ onAuthStateChanged(auth, async user => {
   try {
     const s = await getDoc(doc(db, "users", user.uid));
     const p = s.exists() ? s.data() : {};
-    me = { uid: user.uid, name: p.name || user.email || "", role: p.role || "" };
+    me = { uid: user.uid, name: p.name || user.email || "", role: p.role || "", email: user.email || "", phone: p.phone || "" };
     if (me.role === "admin") startAdmin();
   } catch (e) { me = { uid: user.uid, name: user.email || "", role: "" }; }
 });
@@ -182,12 +182,12 @@ let loadedAt = 0;
 function startAdmin() {
   if (adminOn) return;
   adminOn = true;
-  const obs = new MutationObserver(() => place());
-  (function watch() {
-    const d = $("adminDashboard");
-    if (d) { obs.observe(d, { childList: true, subtree: true }); place(); }
-    else setTimeout(watch, 600);
-  })();
+  // System health now lives in the Admin's own Profile page
+  document.addEventListener("click", event => {
+    const b = event.target.closest('[data-page="profile"]');
+    if (!b || !me || me.role !== "admin") return;
+    setTimeout(openAdminProfile, 60);   // after the normal page switch
+  });
   setInterval(() => { if (Date.now() - loadedAt > 120000) load(); }, 30000);
   load();
 }
@@ -205,9 +205,8 @@ async function load() {
     out.crashes = s.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { /* rules not published yet */ }
   info = out;
-  const c = $("eaHealthCard");
-  if (c) c.remove();
-  place();
+  const box = $("eaHealthBox");
+  if (box) drawHealth(box);
 }
 
 function status() {
@@ -272,58 +271,64 @@ function status() {
   return rows;
 }
 
-function place() {
-  if (!adminOn || !info) return;
-  const root = $("adRoot");
-  const dash = $("adminDashboard");
-  if (!dash) return;
-  const anchor = root ? root.querySelector(".ad-banner") : null;
-  const existing = $("eaHealthCard");
-  if (existing) {
-    // the dashboard is drawn again: keep the chip on the banner
-    if (anchor && existing.parentElement !== anchor) { existing.style.margin = ""; anchor.appendChild(existing); }
-    return;
+// ---------- Admin › Profile: account + System health
+function openAdminProfile() {
+  const content = $("pageContent");
+  if (!content || !me || me.role !== "admin") return;
+  content.innerHTML = "";
+  const CARD = "margin:0 0 14px;padding:16px 18px;border-radius:20px;background:#fff;border:1px solid #E6EAF2;" +
+    "box-shadow:0 6px 18px rgba(26,34,112,.06);font-family:inherit";
+  const wrap = add(content, "div", null, "padding:5px;max-width:720px;margin:0 auto");
+  add(wrap, "h2", "My Profile", "margin:4px 0 14px;font-size:22px;color:#10173A");
+
+  // account
+  const acc = add(wrap, "div", null, CARD + ";display:flex;align-items:center;gap:14px");
+  const at = add(acc, "div", null, "flex:1;min-width:0");
+  add(at, "div", me.name || "Admin", "font-weight:800;font-size:17px;color:#10173A");
+  add(at, "div", me.email || "", "font-size:13px;color:#5A6482;overflow-wrap:anywhere");
+  add(at, "span", "Admin", "display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:#ECEEFB;color:#1A2270;font-size:12px;font-weight:800");
+
+  // system health
+  const hb = add(wrap, "div", null, CARD);
+  hb.id = "eaHealthBox";
+  if (info) drawHealth(hb); else { add(hb, "p", "Checking the system…", "margin:0;color:#5A6482;font-size:13px"); load(); }
+
+  // dark mode (dark-mode.js)
+  if (window.eaDark) {
+    const dm = add(wrap, "div", null, CARD + ";display:flex;justify-content:space-between;align-items:center;gap:12px");
+    const dt = add(dm, "div");
+    add(dt, "div", "🌙 Dark mode", "font-weight:800;font-size:15px;color:#10173A");
+    add(dt, "div", "Easier on the eyes at night.", "font-size:13px;color:#5A6482;margin-top:2px");
+    const sw = add(dm, "button", null, "flex:none;position:relative;width:52px;height:30px;border-radius:15px;border:0;padding:0;cursor:pointer");
+    sw.type = "button";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("data-ea-nodark", "");
+    sw.setAttribute("aria-label", "Dark mode");
+    const knob = add(sw, "span", null, "position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#FDFDFF;transition:left .2s");
+    const show = () => {
+      const on = window.eaDark.on();
+      sw.setAttribute("aria-checked", on ? "true" : "false");
+      sw.style.background = on ? "#C8102E" : "#C9CEDB";
+      knob.style.left = on ? "25px" : "3px";
+    };
+    sw.addEventListener("click", () => { window.eaDark.set(!window.eaDark.on()); show(); });
+    show();
   }
-  const rows = status();
-  const nBad = rows.filter(r => r.bad).length;
-
-  // Small chip on the Admin home banner; the full list opens in a sheet
-  const chip = document.createElement("button");
-  chip.id = "eaHealthCard";
-  chip.type = "button";
-  chip.textContent = nBad ? "⚠️ " + nBad + " issue" + (nBad > 1 ? "s" : "") + "  ›" : "🟢 System OK  ›";
-  chip.title = "System health";
-  chip.style.cssText = "flex:none;align-self:flex-start;border-radius:999px;padding:8px 14px;font:700 13px inherit;cursor:pointer;" +
-    (nBad ? "background:#FFF1F1;border:1.5px solid #F5C2C2;color:#B42318"
-      : "background:#EAF8F0;border:1.5px solid #BFE6CF;color:#16865B");
-  chip.addEventListener("click", () => openHealth(rows));
-
-  if (anchor) anchor.appendChild(chip);
-  else { chip.style.margin = "10px 0"; dash.prepend(chip); }
 }
 
-function openHealth(rows) {
-  const old = $("eaHealthSheet");
-  if (old) old.remove();
-  const shade = add(document.body, "div", null,
-    "position:fixed;inset:0;z-index:10030;background:rgba(17,26,48,.45);display:flex;align-items:flex-end;justify-content:center");
-  shade.id = "eaHealthSheet";
-  const sheet = add(shade, "div", null,
-    "width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#fff;border-radius:22px 22px 0 0;padding:18px 18px 26px;font-family:inherit");
-  shade.addEventListener("click", e => { if (e.target === shade) shade.remove(); });
+function drawHealth(box) {
+  box.innerHTML = "";
+  const rows = status();
   const nBad = rows.filter(r => r.bad).length;
-  const head = add(sheet, "div", null, "display:flex;align-items:center;gap:10px;margin-bottom:6px");
+  const head = add(box, "div", null, "display:flex;align-items:center;gap:10px;margin-bottom:6px");
   add(head, "span", nBad ? "⚠️" : "✅", "font-size:20px");
   const ht = add(head, "div", null, "flex:1");
-  add(ht, "b", "System health", "font-size:17px;color:#10173A");
-  add(ht, "div", nBad ? "Something needs your attention" : "Everything is working",
+  add(ht, "b", "System health", "font-size:16px;color:#10173A");
+  add(ht, "div", nBad ? nBad + " thing" + (nBad > 1 ? "s need" : " needs") + " your attention" : "Everything is working",
     "font-size:13px;color:" + (nBad ? "#A30D25" : "#17724B") + ";font-weight:600");
-  const x = add(head, "button", "✕", "border:0;background:#EEF0F7;border-radius:999px;width:34px;height:34px;font-size:15px;cursor:pointer;color:#10173A");
-  x.type = "button";
-  x.addEventListener("click", () => shade.remove());
 
   rows.forEach(r => {
-    const row = add(sheet, "div", null, "display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #EEF0F7");
+    const row = add(box, "div", null, "display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #EEF0F7");
     add(row, "span", r.bad ? "🔴" : "🟢", "font-size:12px;margin-top:4px");
     const t = add(row, "div", null, "flex:1;min-width:0");
     add(t, "div", r.title, "font-weight:700;font-size:14px;color:#10173A");
@@ -335,17 +340,12 @@ function openHealth(rows) {
     if (r.action) {
       const b = add(t, "button", r.action, "margin-top:8px;border:0;border-radius:10px;padding:8px 12px;font:700 13px inherit;background:#ECEEFB;color:#1A2270;cursor:pointer");
       b.type = "button";
-      b.addEventListener("click", () => { shade.remove(); (r.onAction || openErrors)(); });
+      b.addEventListener("click", r.onAction || openErrors);
     }
   });
-  const ref = add(sheet, "button", "↻ Check again", "margin-top:8px;border:0;background:none;color:#1A2270;font:700 13px inherit;cursor:pointer;padding:6px 0");
+  const ref = add(box, "button", "↻ Check again", "margin-top:8px;border:0;background:none;color:#1A2270;font:700 13px inherit;cursor:pointer;padding:6px 0");
   ref.type = "button";
-  ref.addEventListener("click", async () => {
-    ref.disabled = true;
-    ref.textContent = "Checking…";
-    await load();
-    openHealth(status());
-  });
+  ref.addEventListener("click", async () => { ref.disabled = true; ref.textContent = "Checking…"; await load(); });
 }
 
 // ---------- error list
@@ -395,8 +395,7 @@ function openErrors() {
         for (const x of g) await deleteDoc(doc(db, "crashReports", x.id));
         box.remove();
         info.crashes = info.crashes.filter(x => !g.includes(x));
-        const card = $("eaHealthCard"); if (card) card.remove();
-        place();
+        const hb = $("eaHealthBox"); if (hb) drawHealth(hb);
       } catch (e) { del.disabled = false; del.textContent = "Not deleted: " + e.message; }
     });
   });
@@ -447,8 +446,7 @@ function openAppVersion() {
       }, { merge: true });
       msg.style.color = "#17724B"; msg.textContent = "Saved. Older apps will show the pop-up the next time they open.";
       info.android = { ...an, versionCode: v, versionName: name.value.trim(), apkUrl: url.value.trim(), notes: notes.value.trim(), force: force.checked };
-      const c = $("eaHealthCard"); if (c) c.remove();
-      place();
+      const hb = $("eaHealthBox"); if (hb) drawHealth(hb);
       setTimeout(() => shade.remove(), 1200);
     } catch (e) { save.disabled = false; msg.style.color = "#A30D25"; msg.textContent = "Not saved: " + e.message; }
   });
