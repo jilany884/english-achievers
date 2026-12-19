@@ -1,4 +1,4 @@
-# Makes Listening recordings with Kokoro (free, open licence) for audioJobs the Admin
+# Makes Listening recordings (Gemini TTS for the conversations, Kokoro for the Announcer) for audioJobs the Admin
 # asked for in the app. Started by the notify job when a new request is waiting.
 name: Make Listening audio
 
@@ -37,4 +37,5 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python audio-job/run.py

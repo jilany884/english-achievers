@@ -4,8 +4,12 @@
 # 3. This script makes ONE recording for the whole test with Kokoro (all parts in a row,
 #    with the reading/checking pauses), uploads it to Supabase (listening-audio bucket,
 #    public) and writes the link + where each part starts back to the job.
-# Secrets: FIREBASE_SERVICE_ACCOUNT, SUPABASE_SERVICE_KEY (GitHub Secrets only).
+#    With GEMINI_API_KEY set, the conversations are made with Gemini TTS (natural voices)
+#    and only the Announcer with Kokoro. When the free Gemini quota for the day runs out,
+#    the job waits ("waiting") and goes on the next day from the pieces already made.
+# Secrets: FIREBASE_SERVICE_ACCOUNT, SUPABASE_SERVICE_KEY, GEMINI_API_KEY (GitHub Secrets only).
 import random
+import re
 import json
 import os
 import sys
@@ -19,6 +23,7 @@ from firebase_admin import credentials, firestore
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_audio_kokoro as K  # noqa: E402
+import gemini_tts as G  # noqa: E402
 
 SUPA_URL = os.environ.get("SUPABASE_URL", "https://jngujnogccvokneubrwx.supabase.co")
 SUPA_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
@@ -44,6 +49,56 @@ def upload(path, file):
     return f"{SUPA_URL}/storage/v1/object/public/{BUCKET}/{path}"
 
 
+def cache_get(name):
+    try:
+        r = requests.get(f"{SUPA_URL}/storage/v1/object/{BUCKET}/{name}", headers=headers(), timeout=60)
+        return r.content if r.status_code == 200 and r.content else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cache_put(name, data):
+    try:
+        requests.post(f"{SUPA_URL}/storage/v1/object/{BUCKET}/{name}",
+                      headers=headers({"Content-Type": "application/octet-stream", "x-upsert": "true"}),
+                      data=data, timeout=120)
+    except Exception as e:  # noqa: BLE001
+        print("cache upload failed:", e)
+
+
+def render_gemini(part, items, shift, progress):
+    """Announcer (and pauses) with Kokoro, every run of other speakers with Gemini."""
+    import numpy as np
+    desc = {s["label"]: s["desc"] for s in part["speakers"]}
+    people = []
+    for it in items:
+        w = it.get("who")
+        if w and not re.match(r"^announcer$", w, re.I) and w not in people:
+            people.append(w)
+    voices = G.pick_voices([(w, desc.get(w, "")) for w in people], shift + part["n"] * 5)
+    style = "Speakers: " + "; ".join(f"{w} – {desc.get(w, 'British')}" for w in people)
+    bufs, run = [], []
+
+    def flush():
+        if not run:
+            return
+        pieces = G._chunks(run)
+        for k, piece in enumerate(pieces):
+            progress(f"conversation piece {k + 1} of {len(pieces)}")
+            bufs.append(G.level(G.synth(piece, voices, style, cache_get, cache_put)))
+            bufs.append(K.quiet(0.35))
+        run.clear()
+
+    for it in items:
+        if "silence" in it:
+            flush(); bufs.append(K.quiet(it["silence"])); continue
+        if re.match(r"^announcer$", it["who"], re.I):
+            flush(); bufs.append(G.level(K.say(it["voice"], it["text"]))); bufs.append(K.quiet(K.GAP)); continue
+        run.append((it["who"], it["text"]))
+    flush()
+    return np.concatenate(bufs) if bufs else K.quiet(1)
+
+
 def make(job_id, ref, text):
     parts = K.parse(text)
     if not parts:
@@ -51,13 +106,19 @@ def make(job_id, ref, text):
     pieces, out_parts, t = [], [], 0.0
     # Different voices for every test: a random announcer for the whole test,
     # and a random turn of the speaker voices
-    rng = random.SystemRandom()
+    # (seeded by the job, so a job that waits for tomorrow's quota keeps the same voices)
+    rng = random.Random(job_id)
     shift = rng.randrange(1000)
     over = {"Announcer": rng.choice(K.MALE)}
     for part in parts:
-        ref.update({"progress": f"Making Part {part['n']} of {len(parts)}…"})
+        msg = f"Making Part {part['n']} of {len(parts)}"
+        ref.update({"progress": msg + "…"})
         voices = K.choose_voices(part, over, shift)
-        audio = K.render(K.plan(part, voices))
+        items = K.plan(part, voices)
+        if G.enabled():
+            audio = render_gemini(part, items, shift, lambda m, msg=msg: ref.update({"progress": f"{msg}: {m}…"}))
+        else:
+            audio = K.render(items)
         out_parts.append({
             "n": part["n"], "start": round(t, 1),
             "transcript": "\n".join(f"{l['who']}: {l['text']}" for l in part["lines"])[:20000]
@@ -95,6 +156,15 @@ def main():
             ref.update({"status": "done", "url": url, "seconds": seconds, "parts": parts, "progress": "",
                         "finishedAt": firestore.SERVER_TIMESTAMP, "workSeconds": round(time.time() - t0)})
             print("Done", url, seconds, "s")
+        except G.QuotaError as e:
+            from datetime import datetime, timedelta, timezone
+            nxt = datetime.now(timezone.utc).replace(hour=8, minute=15, second=0, microsecond=0)
+            if nxt <= datetime.now(timezone.utc):
+                nxt += timedelta(days=1)                       # Gemini's free quota resets at midnight Pacific time
+            print("Quota:", e)
+            ref.update({"status": "waiting", "retryAt": nxt,
+                        "progress": "Today's free Gemini quota is used up. It goes on by itself after 2:15 pm "
+                                    "(Bangladesh time); the parts already made are kept."})
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             ref.update({"status": "failed", "error": str(e)[:300], "progress": "", "finishedAt": firestore.SERVER_TIMESTAMP})

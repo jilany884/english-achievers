@@ -348,7 +348,8 @@ function kokoroPanel(parent, apply) {
         st.textContent = "✗ Not made: " + (j.error || "unknown problem");
       } else {
         st.style.cssText += ";background:#FFF4E0;color:#9A5B00";
-        st.textContent = j.status === "working" ? "🎙️ " + (j.progress || "Making the recording…")
+        st.textContent = j.status === "waiting" ? "⏸ " + (j.progress || "Waiting for tomorrow's free quota…")
+          : j.status === "working" ? "🎙️ " + (j.progress || "Making the recording…")
           : j.status === "starting" ? "⏳ Starting on GitHub…" : "⏳ Waiting to start (within 10 minutes)…";
       }
     });

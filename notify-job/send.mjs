@@ -547,6 +547,11 @@ await step("audio jobs", async () => {
       await d.ref.update({ status: "queued", progress: "" });     // GitHub did not pick it up: try again next time
     }
   }
+  // waiting for the next day's free Gemini quota
+  const later = await db.collection("audioJobs").where("status", "==", "waiting").get();
+  for (const d of later.docs) {
+    if (now >= ms(d.data().retryAt)) await d.ref.update({ status: "queued", progress: "" });
+  }
   const working = await db.collection("audioJobs").where("status", "==", "working").get();
   for (const d of working.docs) {
     if (now - ms(d.data().startedAt) > 100 * 60000) await d.ref.update({ status: "failed", error: "It took too long. Please try again.", progress: "" });
