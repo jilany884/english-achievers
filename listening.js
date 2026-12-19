@@ -238,7 +238,7 @@ function sectionStarts(item) {
 
 function minutesOf(item) {
   return sectionsOf(item).length === MAX_SECTIONS
-    ? FULL_TEST_MINUTES
+    ? Number(item.minutes) || FULL_TEST_MINUTES
     : Number(item.minutes) || 20;
 }
 
@@ -3289,7 +3289,7 @@ function testForm(parent, batches, item, onSave) {
     const test = {
       id: "preview",
       title: title.value.trim() || "Untitled test",
-      minutes: sections.length === MAX_SECTIONS ? FULL_TEST_MINUTES : Number(minutes.value) || 20,
+      minutes: Number(minutes.value) || (sections.length === MAX_SECTIONS ? FULL_TEST_MINUTES : 20),
       sections: sections.map(s => ({ title: s.title.value.trim(), audio: s.audio.value.trim(), questions: previewQuestions(s.builder.raw()) }))
     };
     openStudentPreview((box, close, scroller) => {
@@ -3313,7 +3313,7 @@ function testForm(parent, batches, item, onSave) {
   label(parent, "Time limit");
   const minutes = document.createElement("select");
   minutes.style.cssText = INPUT;
-  [5, 10, 15, 20, 30, 40].forEach(m => {
+  [5, 10, 15, 20, 25, 30, 31, 32, 33, 34, 35, 36, 38, 40, 45].forEach(m => {
     const option = document.createElement("option");
     option.value = m;
     option.textContent = m + " minutes";
@@ -3324,13 +3324,16 @@ function testForm(parent, batches, item, onSave) {
   parent.appendChild(minutes);
 
   const minutesNote = add(parent, "p",
-    "🔒 A full test (4 parts) is always 40 minutes (30 listening + 10 to check).",
+    "🖥 Computer-delivered IELTS: the recording + 2 minutes to check (usually 32 minutes). " +
+    "Paper-based IELTS: 40 minutes (10 extra to copy answers).",
     "display:none;margin:-6px 0 12px;font-size:12px;font-weight:bold;color:#9A6A00");
 
+  let fullBefore = !!(item && sectionsOf(item).length === MAX_SECTIONS);
   function syncMinutes() {
     const full = sections.length === MAX_SECTIONS;
-    if (full) minutes.value = String(FULL_TEST_MINUTES);
-    minutes.disabled = full;
+    if (full && !fullBefore && Number(minutes.value) <= 30) minutes.value = "32";   // a test that just became full: CD time
+    fullBefore = full;
+    minutes.disabled = false;
     minutesNote.style.display = full ? "block" : "none";
   }
 
@@ -3558,7 +3561,7 @@ function testForm(parent, batches, item, onSave) {
     addSection({});
     addButton.style.display = sections.length < MAX_SECTIONS ? "block" : "none";
     syncMinutes();
-    if (!minutes.disabled && Number(minutes.value) < sections.length * 10) {
+    if (sections.length < MAX_SECTIONS && Number(minutes.value) < sections.length * 10) {
       minutes.value = String(Math.min(30, sections.length * 10));
     }
     redrawAll();
@@ -3618,9 +3621,7 @@ function testForm(parent, batches, item, onSave) {
     try {
       await onSave({
         title: title.value.trim(),
-        minutes: sections.length === MAX_SECTIONS
-          ? FULL_TEST_MINUTES
-          : Number(minutes.value) || 20,
+        minutes: Number(minutes.value) || (sections.length === MAX_SECTIONS ? FULL_TEST_MINUTES : 20),
         batchIds: getAudience(),
         forMock: getAudience.isMock(),
         ...getBook(),
