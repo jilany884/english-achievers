@@ -278,8 +278,22 @@ function parseQuestions(text) {
   let title = "";
   let heading = "";
 
+  // ROW lines (text with no answer) and TABLE attach to the next Fill in the blank
+  let rows = [];
+  let table = false;
+
   // Instructions attach to the next question
   const push = q => {
+    if (rows.length || table) {
+      if (q.type === "GAP") {
+        if (rows.length) q.rows = rows;
+        if (table) q.table = true;
+      } else {
+        errors.push("ROW and TABLE lines must come before a GAP question.");
+      }
+      rows = [];
+      table = false;
+    }
     if (note) q.instruction = note;
     if (title) q.title = title;
     if (heading) q.heading = heading;
@@ -307,6 +321,16 @@ function parseQuestions(text) {
 
     if (type === "HEAD") {
       heading = parts.slice(1).join(" | ").trim();
+      return;
+    }
+
+    // ROW = a line of the form/notes/table with no answer; TABLE = show this group as a table
+    if (type === "ROW") {
+      rows.push(parts.slice(1).join(" | ").trim().slice(0, 300));
+      return;
+    }
+    if (type === "TABLE") {
+      table = true;
       return;
     }
 
@@ -344,7 +368,7 @@ function parseQuestions(text) {
     }
 
     if (!TYPES[type]) {
-      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, PICK, MATCH, GAP, WHERE or WHY.");
+      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TABLE, ROW, TFNG, YNNG, MCQ, PICK, MATCH, GAP, WHERE or WHY.");
       return;
     }
 
@@ -381,9 +405,9 @@ function parseQuestions(text) {
       return;
     }
 
-    const answer = (parts[2] || "").trim();
+    const answer = (type === "GAP" && parts.length > 3 ? parts[parts.length - 1] : (parts[2] || "")).trim();
 
-    if (!parts[1] || !answer) {
+    if (!parts[1] && !(type === "GAP" && parts.length > 3) || !answer) {
       errors.push("Line " + n + ": " + type + " | question | answer");
       return;
     }
@@ -398,9 +422,17 @@ function parseQuestions(text) {
       return;
     }
 
+    // a table row with columns: GAP | cell | cell ______ | cell | answer (the answer is the last part)
+    if (parts.length > 3) {
+      const cells = line.split("|").slice(1);
+      const ans = cells.pop().trim();
+      push({ type, text: cells.map(c => c.trim()).join(" | "), answer: ans });
+      return;
+    }
     push({ type, text: parts[1], answer });
   });
 
+  if (rows.length || table) errors.push("ROW and TABLE lines must come before a GAP question.");
   return { questions, errors };
 }
 
@@ -2804,7 +2836,9 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     "GAP | sentence with ______ | answer\n" +
     "PICK | Which TWO things are new? | A) ... ; B) ... ; C) ... ; D) ... ; E) ... | B,D\n" +
     "WHERE | the words in the audio/text   (optional, under any question)\n" +
-    "WHY | why this is the answer   (optional)",
+    "WHY | why this is the answer   (optional)\n" +
+    "TABLE   (the next Fill in the blank group shows as a table)\n" +
+    "ROW | Phone number: 0211558809   (a line with no answer, before the next GAP)",
     "white-space:pre-wrap;font-family:monospace;font-size:12px;background:#F5F7FB;" +
     "padding:10px;border-radius:8px;margin:8px 0;line-height:1.6");
   const bulk = document.createElement("textarea");
