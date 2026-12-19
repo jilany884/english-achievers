@@ -374,7 +374,10 @@ function parseQuestions(text) {
       return;
     }
 
-    const answer = (parts[2] || "").trim();
+    // GAP in a table: more parts = columns, the last part is the answer
+    //   GAP | US | Made using old ______ | Leisure | tyres
+    const answer = (type === "GAP" && parts.length > 3 ? parts[parts.length - 1] : (parts[2] || "")).trim();
+    if (type === "GAP" && parts.length > 3) parts[1] = parts.slice(1, -1).join(" | ");
 
     if (!parts[1] || !answer) {
       errors.push("Line " + n + ": " + type + " | question | answer");
@@ -2899,7 +2902,9 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     "GAP | Name: Sarah ______ | Collins\n" +
     "GAP | Phone number: ______ | 07788 3421/077883421\n" +
     "MCQ | question | A) ... ; B) ... ; C) ... | B\n" +
-    "MATCH | Library | A) ... ; B) ... ; C) ... ; D) ... | C",
+    "MATCH | Library | A) ... ; B) ... ; C) ... ; D) ... | C\n" +
+    "Table with 3 columns (tick \"Show this group as a table\" after adding):\n" +
+    "GAP | Monday | Swimming ______ | 10 am | lesson",
     "white-space:pre-wrap;font-family:monospace;font-size:12px;background:#F5F7FB;" +
     "padding:10px;border-radius:8px;margin:8px 0;line-height:1.6");
   const bulk = document.createElement("textarea");
