@@ -252,11 +252,21 @@ function kokoroPanel(parent, apply) {
   if (!profile || profile.role !== "admin") return;
   const box = add(parent, "details", "",
     "margin:10px 0 0;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid #E1E6EF");
-  add(box, "summary", "🎧 Make the recording here (free, Kokoro voices)", "cursor:pointer;font-weight:bold;color:#1A2270");
+  add(box, "summary", "🎧 Make the recording here (free voices)", "cursor:pointer;font-weight:bold;color:#1A2270");
   add(box, "p", "Paste the whole test file: the PART headings, the speakers and the script. " +
     "GitHub makes ONE recording for the whole test, like the real IELTS, with the reading and checking pauses. " +
     "It starts within 10 minutes and takes about 15–30 minutes. You can close the app meanwhile.",
     MUTED + ";margin:8px 0;line-height:1.5");
+  const engRow = add(box, "div", "", "display:flex;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap");
+  add(engRow, "span", "Voices:", "font-size:13px;font-weight:bold;color:#1A2270");
+  const eng = document.createElement("select");
+  eng.style.cssText = INPUT + ";width:auto;flex:1;min-width:200px;padding:8px 10px";
+  [["edge", "Edge – natural British voices (recommended)"],
+   ["gemini", "Gemini – slow (free daily limit)"],
+   ["kokoro", "Kokoro – simple voices"]].forEach(([v, t]) => {
+    const o = document.createElement("option"); o.value = v; o.textContent = t; eng.appendChild(o);
+  });
+  engRow.appendChild(eng);
   const ta = document.createElement("textarea");
   ta.rows = 6;
   ta.placeholder = "##################################################\n  PART 1\n##################################################\n...";
@@ -277,7 +287,7 @@ function kokoroPanel(parent, apply) {
   const mmss = sec => Math.floor(sec / 60) + " min " + String(Math.round(sec % 60)).padStart(2, "0") + " s";
 
   go.addEventListener("click", async () => {
-    const text = ta.value.trim();
+    const text = "#ENGINE=" + eng.value + "\n" + ta.value.trim();
     msg.style.color = "#C0392B";
     if (!/PART\s+1/i.test(text) || !/--- Script ---/i.test(text)) {
       msg.textContent = "Paste the whole test file, with the PART headings and the \"--- Script ---\" lines.";

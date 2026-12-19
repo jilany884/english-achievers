@@ -24,6 +24,7 @@ from firebase_admin import credentials, firestore
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_audio_kokoro as K  # noqa: E402
 import gemini_tts as G  # noqa: E402
+import edge_voice as E  # noqa: E402
 
 SUPA_URL = os.environ.get("SUPABASE_URL", "https://jngujnogccvokneubrwx.supabase.co")
 SUPA_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
@@ -83,8 +84,11 @@ def render_gemini(part, items, shift, progress):
     def flush():
         if not run:
             return
-        bufs.append(G.level(G.conversation(list(run), voices, style, cache_get, cache_put, progress)))
-        bufs.append(K.quiet(0.35))
+        pieces = G._chunks(run, limit=1800)       # shorter pieces: Gemini keeps the two voices apart better
+        for k, piece in enumerate(pieces):
+            progress(f"conversation piece {k + 1} of {len(pieces)}")
+            bufs.append(G.level(G.synth(piece, voices, style, cache_get, cache_put)))
+            bufs.append(K.quiet(0.35))
         run.clear()
 
     for it in items:
@@ -97,11 +101,42 @@ def render_gemini(part, items, shift, progress):
     return np.concatenate(bufs) if bufs else K.quiet(1)
 
 
+def render_edge(part, items, shift):
+    """Every line with Edge's neural voices (Announcer: Ryan), in order, with natural gaps."""
+    import numpy as np
+    speakers = [(sp["label"], sp["desc"]) for sp in part["speakers"]]
+    for it in items:
+        w = it.get("who")
+        if w and w not in [x for x, _ in speakers]:
+            speakers.append((w, ""))
+    voices = E.pick_voices(speakers, shift + part["n"])
+    print("   Edge voices:", voices)
+    rng = random.Random(shift + part["n"])
+    bufs, prev = [], None
+    for it in items:
+        if "silence" in it:
+            bufs.append(K.quiet(it["silence"])); prev = None; continue
+        if prev:
+            bufs.append(K.quiet(E.gap(prev[0], it["who"], prev[1], rng)))
+        bufs.append(G.level(E.say(it["text"], voices[it["who"]])))
+        prev = (it["who"], it["text"])
+    bufs.append(K.quiet(0.5))
+    return np.concatenate(bufs)
+
+
+def engine_of(text):
+    m = re.search(r"^#ENGINE=(\w+)", text, re.M)
+    e = (m.group(1).lower() if m else "edge")
+    return e if e in ("edge", "gemini", "kokoro") else "edge"
+
+
 def make(job_id, ref, text):
     parts = K.parse(text)
     if not parts:
         raise RuntimeError('No "PART 1" headings found. Paste the whole test file, with the ##### lines around each PART.')
     pieces, out_parts, t = [], [], 0.0
+    engine = engine_of(text)
+    print("Engine:", engine)
     # Different voices for every test: a random announcer for the whole test,
     # and a random turn of the speaker voices
     # (seeded by the job, so a job that waits for tomorrow's quota keeps the same voices)
@@ -113,9 +148,16 @@ def make(job_id, ref, text):
         ref.update({"progress": msg + "…"})
         voices = K.choose_voices(part, over, shift)
         items = K.plan(part, voices)
-        if G.enabled():
+        audio = None
+        if engine == "edge":
+            try:
+                audio = render_edge(part, items, shift)
+            except Exception as e:  # noqa: BLE001
+                print("Edge voices failed, using Kokoro:", e)
+                ref.update({"progress": f"{msg}: Edge voices failed, using Kokoro…"})
+        elif engine == "gemini" and G.enabled():
             audio = render_gemini(part, items, shift, lambda m, msg=msg: ref.update({"progress": f"{msg}: {m}…"}))
-        else:
+        if audio is None:
             audio = K.render(items)
         out_parts.append({
             "n": part["n"], "start": round(t, 1),

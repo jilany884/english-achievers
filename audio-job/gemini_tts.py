@@ -115,7 +115,7 @@ def _chunks(lines, limit=3200):
 
 
 def _cache_name(model, piece, voices, style, separate=False):
-    raw = ("v3s|" if separate else "v2|") + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
+    raw = "v4|" + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
     return "kokoro/cache/" + hashlib.sha256(raw.encode()).hexdigest()[:40] + ".pcm"
 
 
@@ -124,39 +124,19 @@ def _to_audio(pcm):
 
 
 def _request(model, piece, voices, style, separate=False):
-    if separate:
-        w = piece[0][0]
-        name = _alias(w)
-        prompt = (
-            f"You are {name}, a {GENDER.get(voices[w], '')} speaker in a Cambridge IELTS Listening recording. {style}\n"
-            "Say each line below as a separate turn in a natural, relaxed British English conversation, "
-            "exactly as written: do not add, drop or change any words, numbers or spellings. "
-            "After each line, stay completely silent for two seconds before the next line. "
-            "Do not read these instructions aloud.\n\nLINES:\n" + "\n\n".join(t for _, t in piece))
-        speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[w]}}}
-        body = {"contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
-        return requests.post(f"{API}/models/{model}:generateContent", headers=_h(), json=body, timeout=300)
+    """Short lead-in only: Gemini TTS reads long instructions aloud."""
     who = sorted({w for w, _ in piece}, key=[w for w, _ in piece].index)
     alias = {w: _alias(w) for w in who}
     if len(set(alias.values())) < len(who):
         alias = {w: f"Speaker{k + 1}" for k, w in enumerate(who)}
-    body_text = "\n".join(f"{alias[w]}: {t}" for w, t in piece)
-    prompt = (
-        "Read this IELTS Listening recording aloud exactly as written: do not add, drop or change any words, "
-        "numbers or spellings. Use natural British English accents and sound like real people in an unscripted, "
-        "relaxed situation: natural pace, small pauses where people think, normal reactions to each other, "
-        "and clear speech, as in a Cambridge IELTS recording.\n" + style + "\n\n" +
-        ("TRANSCRIPT:\n" if len(who) > 1 else "") + body_text
-    )
     if len(who) > 1:
-        prompt = prompt.replace("TRANSCRIPT:\n", "There are exactly two speakers: " + " and ".join(
-            f"{alias[w]} ({GENDER.get(voices[w], '')} voice)" for w in who) +
-            ". Keep each speaker's own voice for every one of their lines.\n\nTRANSCRIPT:\n")
+        a, b = (alias[w] for w in who)
+        prompt = (f"Read this conversation between {a} and {b} in natural, relaxed British English:\n\n" +
+                  "\n".join(f"{alias[w]}: {t}" for w, t in piece))
         speech = {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": [
             {"speaker": alias[w], "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[w]}}} for w in who]}}
     else:
-        prompt = prompt.replace(body_text, "\n".join(t for _, t in piece))
+        prompt = "Say in a natural, clear British English voice:\n\n" + "\n".join(t for _, t in piece)
         speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[who[0]]}}}
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
@@ -168,6 +148,7 @@ _spent = set()
 def synth(piece, voices, style, cache_get, cache_put):
     """One piece (<= 2 speakers, Gemini multi-speaker) -> float32 audio at 24 kHz."""
     pcm, model, cached = _call(piece, voices, style, cache_get)
+    print(f"   {model}: {len(piece)} lines ({', '.join(sorted({_alias(w) for w, _ in piece}))}){' (kept copy)' if cached else ''}")
     if not cached:
         cache_put(_cache_name(model, piece, voices, style), pcm)
     return _to_audio(pcm)
