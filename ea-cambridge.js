@@ -4,6 +4,7 @@
 //   "Test number" (1–4). Saved on practiceItems as cambridgeBook / cambridgeTest.
 //   Student: "Cambridge IELTS" page → books → Test 1–4 → Listening, Reading,
 //   Writing, Speaking. A tap opens the normal test of that skill.
+//   Cambridge tests can be taken again and again (no test limit, see quota.js).
 // =====================================================
 import {
   auth, db, doc, getDoc, getDocs, collection, query, where, onAuthStateChanged
@@ -71,7 +72,9 @@ function style() {
 .cb-sk{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .cb-sk button,.cb-sk div{border-radius:10px;padding:9px 10px;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;border:1px solid #E3E7F2;background:#fff;color:#1C2340;text-align:left;gap:6px}
 .cb-sk button{cursor:pointer}.cb-sk .d{background:#E5F5EC;border-color:#BFE5CF}.cb-sk .d b{color:#14724A}
-.cb-sk .s{color:#232F7F;font-weight:700;white-space:nowrap}.cb-sk .na{color:#9AA2BF}
+.cb-sk .s{color:#232F7F;font-weight:700;white-space:nowrap}
+.cb-sk .cb-two{padding:0;overflow:hidden;gap:0}.cb-two .cb-res{flex:1;border:0;background:transparent;padding:9px 10px;display:flex;justify-content:space-between;gap:6px;font-size:13.5px;color:#1C2340;cursor:pointer}
+.cb-two .cb-again{border:0;border-left:1px solid #BFE5CF;background:#fff;color:#232F7F;font-weight:700;font-size:12.5px;padding:9px 9px;cursor:pointer;white-space:nowrap;border-radius:0}.cb-sk .na{color:#9AA2BF}
 .cb-back{border:0;background:#EEF1F7;color:#1C2340;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;margin:0 0 10px}
 @media (min-width:760px){.cb-sk{grid-template-columns:repeat(4,1fr)}.cb-list{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}}
 `;
@@ -191,7 +194,7 @@ function openBook(n, data) {
   const top = add(root, "div", null, "cb-top");
   add(top, "small", "CAMBRIDGE IELTS " + n + (me.ieltsModule ? " · " + (me.ieltsModule === "general" ? "GENERAL TRAINING" : "ACADEMIC") : ""));
   add(top, "h2", "4 tests");
-  add(top, "p", "Tap a part to start. Your band shows when it is done.");
+  add(top, "p", "Take any part as many times as you like. Your best band shows.");
   const its = data.items.filter(i => i.cambridgeBook === n);
   [1, 2, 3, 4].forEach(t => {
     const box = add(root, "div", null, "cb-tn");
@@ -205,28 +208,35 @@ function openBook(n, data) {
         return;
       }
       const tries = data.done.get(item.id) || [];
-      const b = add(grid, "button", null, tries.length ? "d" : "");
-      b.type = "button";
-      add(b, "span", emoji + " " + name);
-      if (tries.length) {
-        const band = bandOf(item, tries);
-        add(b, "b", band !== null ? Number(band).toFixed(1) : "Done ✓");
-      } else {
+      const api = skills[skill] || {};
+      const start = async () => {
+        try { if (api.open) await api.open(item, me); } catch (e) { console.error("Cambridge open:", e); }
+      };
+      if (!tries.length) {
+        const b = add(grid, "button");
+        b.type = "button";
+        add(b, "span", emoji + " " + name);
         add(b, "span", "Start ›", "s");
+        b.addEventListener("click", start);
+        return;
       }
-      b.addEventListener("click", async () => {
-        const api = skills[skill];
-        if (!api) return;
+      // taken before: see the result, or take it again (Cambridge tests have no limit)
+      const cell = add(grid, "div", null, "d cb-two");
+      const band = bandOf(item, tries);
+      const res = add(cell, "button", null, "cb-res");
+      res.type = "button";
+      add(res, "span", emoji + " " + name);
+      add(res, "b", band !== null ? Number(band).toFixed(1) : "Done ✓");
+      const again = add(cell, "button", "Again ↻", "cb-again");
+      again.type = "button";
+      again.addEventListener("click", start);
+      res.addEventListener("click", async () => {
+        if (!api.review) { start(); return; }
         try {
-          // a test already taken opens its result (each test can be taken once)
-          if (tries.length && api.review) {
-            const last = [...tries].sort((x, y) => ms(y.submittedAt) - ms(x.submittedAt))[0];
-            await prepareStudent([item], [last], api.mark);
-            api.review(item, last);
-            return;
-          }
-          if (api.open) await api.open(item, me);
-        } catch (e) { console.error("Cambridge open:", e); }
+          const last = [...tries].sort((x, y) => ms(y.submittedAt) - ms(x.submittedAt))[0];
+          await prepareStudent([item], [last], api.mark);
+          api.review(item, last);
+        } catch (e) { console.error("Cambridge result:", e); }
       });
     });
   });

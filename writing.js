@@ -15,7 +15,7 @@ import { registerSkill } from "./ea-registry.js";
 import { cambridgePicker } from "./ea-cambridge.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
-import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
+import { practiceAllowed, attemptRef, addUsage, isCambridge } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -735,7 +735,7 @@ function runWriting(item, me, paper = false) {
         status: "submitted",
         submittedAt: serverTimestamp()
       });
-        addUsage(saveBatch, me.uid, "writing");
+        if (!isCambridge(item)) addUsage(saveBatch, me.uid, "writing");
         await withTimeout(saveBatch.commit());
       }
 
