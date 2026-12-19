@@ -602,6 +602,37 @@ onAuthStateChanged(auth, async user => {
     .ea-safe small{display:block;font-size:12.5px;color:#3A4560}
     #authSection .secure-text{font-size:12.5px;color:#5A6482;margin:12px 0 0;text-align:center}
     .ea-auth-foot{text-align:center;color:#FFD5DB;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
+    /* Phones, Login view: everything on one screen, no scrolling */
+    @media (max-width:600px){
+      body.ea-auth-on:not(.ea-auth-reg){min-height:100dvh}
+      body.ea-auth-on:not(.ea-auth-reg) main,body.ea-auth-on:not(.ea-auth-reg) .container{padding-top:0!important;padding-bottom:0!important}
+      body.ea-auth-on:not(.ea-auth-reg) #authSection{padding:max(8px,env(safe-area-inset-top)) 2px 6px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-motto{margin:0 0 8px;padding:2px 4px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-motto b{font-size:clamp(22px,6.4vw,28px)}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-motto i{width:170px;height:6px}
+      body.ea-auth-on:not(.ea-auth-reg) #authSection .auth-card{padding:16px 18px 14px;border-radius:22px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-logo{max-width:220px;padding:8px 12px;margin:0 auto 6px;border-radius:14px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-hello{margin:0 0 12px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-hello h2{font-size:23px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-hello p{font-size:13px;margin-top:2px}
+      body.ea-auth-on:not(.ea-auth-reg) #authSection .auth-tabs{margin-bottom:12px;padding:4px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-field{margin:0 0 10px}
+      body.ea-auth-on:not(.ea-auth-reg) #authSection .ea-field input{padding-top:12px!important;padding-bottom:12px!important}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-row{margin:0 0 12px}
+      body.ea-auth-on:not(.ea-auth-reg) #authSection #authSubmit{padding:13px;font-size:17px}
+      body.ea-auth-on:not(.ea-auth-reg) #eaGoogle button{padding:10px!important}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-safe,
+      body.ea-auth-on:not(.ea-auth-reg) #authSection .secure-text{display:none!important}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-auth-foot{margin:8px 0 0;font-size:12px}
+      /* "logged out after 5 minutes" note: takes the motto's place */
+      body.ea-auth-on:not(.ea-auth-reg) #authSection:has(#eaIdleNote) .ea-motto{display:none}
+      body.ea-auth-on:not(.ea-auth-reg) #eaIdleNote{margin:0 auto 8px!important;padding:8px 12px!important;font-size:12.5px!important}
+    }
+    @media (max-width:600px) and (max-height:700px){
+      body.ea-auth-on:not(.ea-auth-reg) .ea-logo{max-width:180px;padding:6px 10px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-hello h2{font-size:21px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-auth-foot{display:none}
+    }
     `;
     document.head.appendChild(s);
   }
@@ -720,6 +751,7 @@ onAuthStateChanged(auth, async user => {
       hp.textContent = isReg ? "Start your IELTS journey with us" : "Sign in to continue your IELTS journey";
       row.style.display = isReg ? "none" : "flex";
       if (isReg && panel) panel.style.display = "none";
+      document.body.classList.toggle("ea-auth-reg", !!isReg);
     };
     if (reg) new MutationObserver(greet).observe(reg, { attributes: true, attributeFilter: ["class"] });
     greet();
