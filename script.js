@@ -340,7 +340,7 @@ $("authForm").addEventListener("submit", async event => {
         });
 
         try {
-          const authLib = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
+          const authLib = await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js");
           try {
             await authLib.sendEmailVerification(result.user, { url: location.origin + location.pathname });
           } catch (linkError) {

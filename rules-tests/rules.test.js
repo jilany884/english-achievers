@@ -179,3 +179,14 @@ test('mock: cannot take a mock back without really cancelling', async () => {
 test('mock: registration without the counter is blocked', async () => {
   await assertFails(setDoc(doc(as('w1'), 'mockResults/m1_w1'), registration('w1', 'm1')));
 });
+
+// ---------------- Bug reports: the screenshot must be a real picture ----------------
+test('bug report: only a real picture can be sent as the screenshot', async () => {
+  const db = as('s1');
+  const rep = (id, screenshot) => setDoc(doc(db, 'betaReports/' + id), { reporterId: 's1', status: 'open', message: 'Button broken', screenshot });
+  await assertSucceeds(rep('r1', ''));
+  await assertSucceeds(rep('r2', 'data:image/jpeg;base64,' + 'A'.repeat(600000)));   // a big real photo
+  await assertFails(rep('r3', 'x" onerror="alert(1)'));
+  await assertFails(rep('r4', 'data:image/jpeg;base64,AAAA"><script>'));
+  await assertFails(rep('r5', 'javascript:alert(1)'));
+});

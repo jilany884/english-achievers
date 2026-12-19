@@ -12,16 +12,18 @@
 // Needs the secret FIREBASE_SERVICE_ACCOUNT (the JSON key).
 // =====================================================
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getFirestore, Timestamp, FieldValue } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
+import { getMessaging } from "firebase-admin/messaging";
 
 const SITE = process.env.SITE_URL || "https://app.englishachievers.com/";
 const TZ_OFFSET = 6 * 3600 * 1000;           // Bangladesh, UTC+6 all year
 const REMIND_MIN = 20;                       // class reminder: starts within 20 minutes
 const DUE_HOUR = 18;                         // "due tomorrow" reminder after 6 pm
 
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
-const db = admin.firestore();
-const { Timestamp, FieldValue } = admin.firestore;
+initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+const db = getFirestore();
 
 const now = Number(process.env.TEST_NOW) || Date.now();   // TEST_NOW only for testing
 const ms = v => !v ? 0 : typeof v.toMillis === "function" ? v.toMillis() : v.seconds ? v.seconds * 1000 : (new Date(v).getTime() || 0);
@@ -97,7 +99,7 @@ await step("delete accounts", async () => {
     const uid = r.uid || r.id;
     const prof = (await db.collection("users").doc(uid).get()).data() || {};
     if (prof.role === "admin") { await db.collection("deleteRequests").doc(r.id).delete(); continue; }   // never delete an admin
-    try { await admin.auth().deleteUser(uid); }
+    try { await getAuth().deleteUser(uid); }
     catch (e) { if (e.code !== "auth/user-not-found") throw e; }
     let n = 0;
     for (const [col, field] of [["submissions", "studentId"], ["practiceAttempts", "studentId"], ["mockResults", "studentId"],
@@ -493,7 +495,7 @@ await step("push", async () => {
       const ttl = n.kind === "class" ? 1800 : 86400;
       const send = async (group, msg) => {
         if (!group.length) return;
-        const r = await admin.messaging().sendEachForMulticast({ tokens: group.map(t => t.token), ...msg });
+        const r = await getMessaging().sendEachForMulticast({ tokens: group.map(t => t.token), ...msg });
         r.responses.forEach((x, i) => {
           if (x.success) sent++;
           else if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"].includes(x.error && x.error.code)) dead.add(group[i].id);

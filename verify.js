@@ -15,7 +15,7 @@
 
 import { auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, onAuthStateChanged } from "./firebase.js";
 
-const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+const AUTH_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 const COURSES = { academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" };
 const $ = id => document.getElementById(id);
 let A = null;

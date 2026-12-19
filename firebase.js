@@ -1,5 +1,5 @@
 import { initializeApp } from
-  "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 
 import {
   getAuth,
@@ -8,7 +8,7 @@ import {
   signOut as fbSignOut,
   onAuthStateChanged
 } from
-  "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+  "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 import {
   getFirestore,
@@ -31,7 +31,7 @@ import {
   deleteField,
   increment
 } from
-  "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+  "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 import {
   getDatabase,
@@ -41,7 +41,7 @@ import {
   onDisconnect,
   serverTimestamp as rtdbServerTimestamp
 } from
-  "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+  "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
 
 
 // Security: Firebase App Check (proves requests come from our real website/app).
@@ -65,7 +65,7 @@ const app = initializeApp(firebaseConfig);
 if (APP_CHECK_SITE_KEY) {
   try {
     const { initializeAppCheck, ReCaptchaEnterpriseProvider } =
-      await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app-check.js");
+      await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js");
     initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
   } catch (e) { console.warn("App Check:", e); }
 }

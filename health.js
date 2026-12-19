@@ -19,7 +19,7 @@ import {
   deleteDoc, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 
-const FS_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+const FS_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const USAGE_URL = "https://console.firebase.google.com/project/english-achievers-33cd0/usage";
 const ACTIONS_URL = "https://github.com/jilany884/english-achievers/actions";
 const SUPABASE_URL = "https://supabase.com/dashboard/projects";

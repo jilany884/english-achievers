@@ -34,8 +34,8 @@ import "./certificate.js";
 import "./account-tools.js";
 import "./copy-guard.js";
 
-const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+const AUTH_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+const STORE_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
 const CARD = "padding:16px;border:1px solid #E6EAF2;border-radius:16px;margin:12px 0;background:#fff;color:#17233B";
