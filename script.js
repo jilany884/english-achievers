@@ -225,8 +225,7 @@ function applyCourseVisibility(course) {
         card.className = "skill-card";
         card.dataset.page = page;
         card.dataset.spoken = page;
-        card.innerHTML = "<span>" + icon + "</span><strong>" + title +
-          "</strong><small>" + sub + "</small>";
+        card.innerHTML = "<span>" + icon + "</span><strong>" + title + "</strong>";
         grid.appendChild(card);
       }
       if (card) card.style.display = spoken ? "" : "none";
