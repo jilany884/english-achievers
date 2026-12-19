@@ -114,8 +114,8 @@ def _chunks(lines, limit=3200):
     return out
 
 
-def _cache_name(model, piece, voices, style):
-    raw = "v2|" + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
+def _cache_name(model, piece, voices, style, separate=False):
+    raw = ("v3s|" if separate else "v2|") + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
     return "kokoro/cache/" + hashlib.sha256(raw.encode()).hexdigest()[:40] + ".pcm"
 
 
@@ -123,7 +123,20 @@ def _to_audio(pcm):
     return np.frombuffer(pcm, dtype="<i2").astype("float32") / 32768.0
 
 
-def _request(model, piece, voices, style):
+def _request(model, piece, voices, style, separate=False):
+    if separate:
+        w = piece[0][0]
+        name = _alias(w)
+        prompt = (
+            f"You are {name}, a {GENDER.get(voices[w], '')} speaker in a Cambridge IELTS Listening recording. {style}\n"
+            "Say each line below as a separate turn in a natural, relaxed British English conversation, "
+            "exactly as written: do not add, drop or change any words, numbers or spellings. "
+            "After each line, stay completely silent for two seconds before the next line. "
+            "Do not read these instructions aloud.\n\nLINES:\n" + "\n\n".join(t for _, t in piece))
+        speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[w]}}}
+        body = {"contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
+        return requests.post(f"{API}/models/{model}:generateContent", headers=_h(), json=body, timeout=300)
     who = sorted({w for w, _ in piece}, key=[w for w, _ in piece].index)
     alias = {w: _alias(w) for w in who}
     if len(set(alias.values())) < len(who):
@@ -153,12 +166,106 @@ def _request(model, piece, voices, style):
 _last = [0.0]
 _spent = set()
 def synth(piece, voices, style, cache_get, cache_put):
-    """One piece (<= 2 speakers) -> float32 audio at 24 kHz. Raises QuotaError when today's quota is gone."""
+    """One piece (<= 2 speakers, Gemini multi-speaker) -> float32 audio at 24 kHz."""
+    pcm, model, cached = _call(piece, voices, style, cache_get)
+    if not cached:
+        cache_put(_cache_name(model, piece, voices, style), pcm)
+    return _to_audio(pcm)
+
+
+def _trim(a, thr=0.01):
+    idx = np.where(np.abs(a) > thr)[0]
+    if not len(idx):
+        return a[:0]
+    return a[max(0, idx[0] - int(SR * 0.03)):idx[-1] + int(SR * 0.08)]
+
+
+def _split(audio, texts):
+    """Cut one speaker's recording of several lines at the silences between them; None if unsure."""
+    n = len(texts)
+    if n == 1:
+        return [_trim(audio)]
+    hop = int(SR * 0.02)
+    rms = np.array([np.sqrt(np.mean(audio[i:i + hop] ** 2)) for i in range(0, len(audio) - hop, hop)])
+    if not len(rms):
+        return None
+    thr = max(0.004, float(np.percentile(rms, 95)) * 0.06)
+    quiet, runs, start = rms < thr, [], None
+    for i, q in enumerate(quiet):
+        if q and start is None:
+            start = i
+        if not q and start is not None:
+            if start > 0 and i - start >= 23:                 # 0.46 s or more, not at the very start
+                runs.append((i - start, start, i))
+            start = None
+    if len(runs) < n - 1:
+        return None
+    cuts = sorted(sorted(runs, reverse=True)[:n - 1], key=lambda r: r[1])
+    bounds = [0] + [((a + b) // 2) * hop for _, a, b in cuts] + [len(audio)]
+    segs = [_trim(audio[bounds[k]:bounds[k + 1]]) for k in range(n)]
+    rates = [len(s) / SR / max(8, len(t)) for s, t in zip(segs, texts)]
+    mid = float(np.median(rates))
+    if mid <= 0 or any(r < mid * 0.4 or r > mid * 2.5 for r in rates):
+        return None
+    return segs
+
+
+def speak_lines(lines, voices, style, cache_get, cache_put, depth=0):
+    """lines: [(who, text)] of ONE speaker -> one audio per line (always the right voice)."""
+    texts = [t for _, t in lines]
+    pcm, model, cached = _call(lines, voices, style, cache_get, separate=True)
+    segs = _split(_to_audio(pcm), texts)
+    if segs is not None:
+        print(f"   {model}: {lines[0][0]}, {len(lines)} line(s){' (kept copy)' if cached else ''}")
+        if not cached:
+            cache_put(_cache_name(model, lines, voices, style, True), pcm)
+        return segs
+    half = len(lines) // 2
+    print(f"   could not cut {len(lines)} lines apart: in two halves")
+    return (speak_lines(lines[:half], voices, style, cache_get, cache_put, depth + 1) +
+            speak_lines(lines[half:], voices, style, cache_get, cache_put, depth + 1))
+
+
+def conversation(run, voices, style, cache_get, cache_put, progress=lambda m: None, limit=2200):
+    """A run of turns [(who, text)] -> audio. Each person is made on their own (so a man never gets
+    a woman's voice), then the turns are put back in order with short natural gaps."""
+    import random
+    order = []
+    for w, _ in run:
+        if w not in order:
+            order.append(w)
+    got = {}
+    jobs = []
+    for w in order:
+        idx = [i for i, (x, _) in enumerate(run) if x == w]
+        cur, size = [], 0
+        for i in idx:
+            if cur and size + len(run[i][1]) > limit:
+                jobs.append(cur); cur, size = [], 0
+            cur.append(i); size += len(run[i][1])
+        if cur:
+            jobs.append(cur)
+    for k, idx in enumerate(jobs):
+        progress(f"voice {k + 1} of {len(jobs)}")
+        for i, a in zip(idx, speak_lines([run[i] for i in idx], voices, style, cache_get, cache_put)):
+            got[i] = a
+    rng = random.Random(len(run))
+    out = []
+    for i, (w, t) in enumerate(run):
+        out.append(got[i])
+        if i < len(run) - 1:
+            same = run[i + 1][0] == w
+            out.append(np.zeros(int(SR * (0.35 if same else rng.uniform(0.22, 0.5))), dtype="float32"))
+    return np.concatenate(out) if out else np.zeros(SR, dtype="float32")
+
+
+def _call(piece, voices, style, cache_get, separate=False):
+    """One request (or the kept copy) -> (pcm, model, from_cache). Raises QuotaError when today's quota is gone."""
     ms = models()
-    for name in [_cache_name(m, piece, voices, style) for m in ms]:
-        hit = cache_get(name)
+    for m in ms:
+        hit = cache_get(_cache_name(m, piece, voices, style, separate))
         if hit:
-            return _to_audio(hit)
+            return hit, m, True
     bad = []
     for model in ms:
         if model in _spent:                                  # today's quota of this model is used up
@@ -169,7 +276,7 @@ def synth(piece, voices, style, cache_get, cache_put):
             if wait > 0:
                 time.sleep(wait)
             _last[0] = time.time()
-            r = _request(model, piece, voices, style)
+            r = _request(model, piece, voices, style, separate)
             if r.status_code == 200:
                 try:
                     data = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
@@ -179,9 +286,7 @@ def synth(piece, voices, style, cache_get, cache_put):
                         continue
                     bad.append(f"{model}: no audio in the answer")
                     break
-                pcm = base64.b64decode(data)
-                cache_put(_cache_name(model, piece, voices, style), pcm)
-                return _to_audio(pcm)
+                return base64.b64decode(data), model, False
             txt = r.text[:600]
             if r.status_code == 429:
                 if "limit: 0" in txt or re.search(r"limit\"?:\s*0\b", txt):

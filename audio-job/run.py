@@ -83,11 +83,8 @@ def render_gemini(part, items, shift, progress):
     def flush():
         if not run:
             return
-        pieces = G._chunks(run)
-        for k, piece in enumerate(pieces):
-            progress(f"conversation piece {k + 1} of {len(pieces)}")
-            bufs.append(G.level(G.synth(piece, voices, style, cache_get, cache_put)))
-            bufs.append(K.quiet(0.35))
+        bufs.append(G.level(G.conversation(list(run), voices, style, cache_get, cache_put, progress)))
+        bufs.append(K.quiet(0.35))
         run.clear()
 
     for it in items:
