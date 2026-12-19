@@ -110,6 +110,13 @@ service cloud.firestore {
       return n == usedBefore(kind) + 1 && (l == null || n <= l);
     }
 
+    function cambridgeTest(practiceId) {
+      let p = get(
+        /databases/$(database)/documents/practiceItems/$(practiceId)
+      ).data;
+      return p.get('cambridgeBook', null) is int && p.cambridgeBook >= 1;
+    }
+
     function practiceVisible(practiceId, batchId) {
       let p = get(
         /databases/$(database)/documents/practiceItems/$(practiceId)
@@ -725,11 +732,24 @@ service cloud.firestore {
         )
         || teacherHasBatch(resource.data.batchId);
 
-      // One attempt per test per student (fixed document name) + test limit
+      // One attempt per test per student (fixed document name) + test limit.
+      // Cambridge IELTS tests: any number of tries (id_uid or id_uid_time),
+      // and they do not use up the test limit.
       allow create: if isStudent() &&
-        attemptId == request.resource.data.practiceId + '_' + request.auth.uid &&
         request.resource.data.skill in ['listening', 'reading', 'writing', 'speaking'] &&
-        usageBumped(request.resource.data.skill) &&
+        (
+          (
+            attemptId == request.resource.data.practiceId + '_' + request.auth.uid &&
+            usageBumped(request.resource.data.skill)
+          ) ||
+          (
+            cambridgeTest(request.resource.data.practiceId) &&
+            (
+              attemptId == request.resource.data.practiceId + '_' + request.auth.uid ||
+              attemptId.matches(request.resource.data.practiceId + '_' + request.auth.uid + '_[0-9]{10,16}')
+            )
+          )
+        ) &&
         request.resource.data.studentId == request.auth.uid &&
         request.resource.data.batchId == userProfile().batchId &&
         request.resource.data.status == 'submitted' &&

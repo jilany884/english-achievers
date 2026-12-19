@@ -14,7 +14,7 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 
-import { practiceAllowed, attemptRef, addUsage } from "./quota.js";
+import { practiceAllowed, attemptRef, addUsage, isCambridge } from "./quota.js";
 import { registerSkill } from "./ea-registry.js";
 import { cambridgePicker } from "./ea-cambridge.js";
 import { emptyCard, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
@@ -935,7 +935,7 @@ function runTest(item, me, stream) {
           status: "submitted",
           submittedAt: serverTimestamp()
         });
-        addUsage(saveBatch, me.uid, "speaking");
+        if (!isCambridge(item)) addUsage(saveBatch, me.uid, "speaking");
         await withTimeout(saveBatch.commit());
       }
 

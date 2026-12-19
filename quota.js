@@ -56,6 +56,15 @@ export async function practiceAllowed(me, skill, item) {
   try {
     if (!me || me.role !== "student") return true;
     const used = await practiceUsed(me, skill);
+    // Cambridge IELTS: as many times as the student wants, no test limit
+    if (isCambridge(item)) {
+      if (!used.has(item.id)) { retakes.delete(item.id); return true; }
+      const ask = typeof window !== "undefined" && window.eaConfirm ? window.eaConfirm : m => Promise.resolve(confirm(m));
+      const again = await ask("You have taken this Cambridge test before. Take it again?\n\nYour earlier results stay in Results.");
+      if (!again) return false;
+      retakes.add(item.id);
+      return true;
+    }
     // each test / question only once
     if (item && used.has(item.id)) {
       alert("You have already taken this test. Each test can be taken only once.\n\nYour answers and score are in Results.");
@@ -76,8 +85,16 @@ export async function practiceAllowed(me, skill, item) {
 
 // One attempt per test per student: the answer is saved under a fixed name,
 // and the same write adds 1 to the student's test counter (the server checks both).
+// Cambridge IELTS tests can be taken again and again: a retake gets its own
+// result document (id_uid_time) and does not use up the test limit.
+const retakes = new Set();
+export function isCambridge(item) {
+  return !!(item && item.cambridgeBook);
+}
 export function attemptRef(practiceId, uid) {
-  return doc(db, "practiceAttempts", practiceId + "_" + uid);
+  return doc(db, "practiceAttempts", retakes.has(practiceId)
+    ? practiceId + "_" + uid + "_" + Date.now()
+    : practiceId + "_" + uid);
 }
 export function addUsage(batch, uid, kind) {
   batch.set(doc(db, "testUsage", uid), { [kind]: increment(1) }, { merge: true });

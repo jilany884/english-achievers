@@ -34,6 +34,7 @@ beforeEach(async () => {
     for (const id of ['L1', 'L2', 'L3', 'L4']) {
       await put('practiceItems/' + id, { skill: 'listening', title: id, batchIds: ['ALL'] });
     }
+    await put('practiceItems/C1', { skill: 'listening', title: 'Cambridge 18 Test 1', batchIds: ['ALL'], cambridgeBook: 18, cambridgeTest: 1 });
     await put('classNotes/n1', { batchId: 'b1', text: 'note' });
   });
 });
@@ -189,4 +190,21 @@ test('bug report: only a real picture can be sent as the screenshot', async () =
   await assertFails(rep('r3', 'x" onerror="alert(1)'));
   await assertFails(rep('r4', 'data:image/jpeg;base64,AAAA"><script>'));
   await assertFails(rep('r5', 'javascript:alert(1)'));
+});
+
+// ---------------- Cambridge IELTS: any number of tries, no test limit ----------------
+test('cambridge: a student can take a Cambridge test many times without using the limit', async () => {
+  const db = as('s2');                                   // batch b2 has a limit of 1 listening test
+  await assertSucceeds(submit(db, 's2', 'C1', { batchId: 'b2', bump: 0 }));
+  await assertSucceeds(submit(db, 's2', 'C1', { batchId: 'b2', bump: 0, id: 'C1_s2_1766100000000' }));
+  await assertSucceeds(submit(db, 's2', 'C1', { batchId: 'b2', bump: 0, id: 'C1_s2_1766100000001' }));
+  await assertSucceeds(submit(db, 's2', 'L1', { batchId: 'b2' }));   // the normal limit still works
+  await assertFails(submit(db, 's2', 'L2', { batchId: 'b2' }));
+});
+test('cambridge: retakes only for Cambridge tests, own name only', async () => {
+  const db = as('s1');
+  await assertFails(submit(db, 's1', 'L1', { bump: 0 }));                          // normal test needs the counter
+  await assertFails(submit(db, 's1', 'L1', { id: 'L1_s1_1766100000000' }));        // normal test: one try only
+  await assertFails(submit(db, 's1', 'C1', { bump: 0, id: 'C1_s2_1766100000000' })); // someone else's name
+  await assertFails(submit(db, 's1', 'C1', { bump: 0, id: 'C1_s1_abc' }));
 });

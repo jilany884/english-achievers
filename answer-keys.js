@@ -22,7 +22,7 @@ import {
   writeBatch, deleteField, serverTimestamp
 } from "./firebase.js";
 
-import { attemptRef, addUsage } from "./quota.js";
+import { attemptRef, addUsage, isCambridge } from "./quota.js";
 // ---------- question helpers (same order as listening.js / reading.js) ----------
 
 export function questionsOf(item) {
@@ -169,7 +169,7 @@ export async function submitAttempt(item, fields, answers, mark) {
     const r = mark(item, answers);
     const b1 = writeBatch(db);
     b1.set(ref, { ...fields, answerText: JSON.stringify({ answers, correct: r.correct, total: r.total }), wordCount: r.correct });
-    addUsage(b1, uid, fields.skill);
+    if (!isCambridge(item)) addUsage(b1, uid, fields.skill);
     await b1.commit();
     return r;
   }
@@ -177,7 +177,7 @@ export async function submitAttempt(item, fields, answers, mark) {
   const text = JSON.stringify({ answers, correct: null, total });
   const batch = writeBatch(db);
   batch.set(ref, { ...fields, answerText: text, wordCount: -1 });
-  addUsage(batch, uid, fields.skill);
+  if (!isCambridge(item)) addUsage(batch, uid, fields.skill);
   batch.set(doc(db, "keyAccess", uid + "_" + item.id), {
     studentId: uid, practiceId: item.id, attemptId: ref.id, at: serverTimestamp()
   });
