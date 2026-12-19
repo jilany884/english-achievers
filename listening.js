@@ -498,7 +498,7 @@ function parseQuestions(text) {
     }
 
     // PICK = Choose TWO (to FIVE) letters; the answer lists the correct letters, e.g. B,D
-    if (type === "PICK") {
+    if (type === "PICK" || type === "TICK") {
       const raw = (parts[2] || "").split(";").map(o => o.trim()).filter(Boolean);
       const options = raw.map(o => o.replace(/^[A-Za-z]\)\s*/, ""));
       const letters = options.map((o, k) => String.fromCharCode(65 + k));
@@ -516,7 +516,9 @@ function parseQuestions(text) {
         return;
       }
       if (!note) note = "Choose " + PICK_WORDS[picked.length] + " letters, A–" + letters[letters.length - 1] + ".";
-      push({ type: "MCQ", pick: picked.length, text: parts[1], options, answer: picked.sort().join(",") });
+      const q = { type: "MCQ", pick: picked.length, text: parts[1], options, answer: picked.sort().join(",") };
+      if (type === "TICK") q.oneMark = true;      // ONE question number: tick all the letters for one mark
+      push(q);
       return;
     }
 
@@ -601,6 +603,12 @@ function isCorrect(q, given) {
     return q.answer.split("/").map(normalise).includes(normalise(given));
   }
 
+  // One question, several letters to tick: right only when exactly those letters are ticked
+  if (q.oneMark) {
+    const norm = v => String(v).toUpperCase().split(",").map(x => x.trim()).filter(Boolean).sort().join(",");
+    return norm(given) === norm(q.answer);
+  }
+
   // Choose 2–5 letters: every question of the set shares the key "A,C,E",
   // so each right letter counts, in any order
   if (q.type === "MCQ" && String(q.answer).includes(",")) {
@@ -654,6 +662,9 @@ function readAttempt(attempt) {
 
 function answerLabel(q, value) {
   if (value === undefined || value === null || value === "") return "(no answer)";
+  if (q.type === "MCQ" && String(value).includes(",")) {
+    return String(value).split(",").map(v => answerLabel(q, v.trim())).join("  and  ");
+  }
   if (q.type === "MCQ" || q.type === "MATCH") {
     const k = labelsOf(q).findIndex(l => l.toLowerCase() === String(value).toLowerCase());
     return k >= 0 ? labelsOf(q)[k] + (q.lettersOnly ? "" : ") " + q.options[k]) : String(value);
@@ -1652,14 +1663,16 @@ function runTest(item, me, fromStart) {
         const set = add(paper, "div", "",
           "display:flex;gap:10px;padding:10px 0;border-top:1px solid #F0F2F6");
         set.dataset.q = String(i);
-        add(set, "strong", (i + 1) + "–" + (i + many) + ".",
+        const one = !!q.oneMark;
+        add(set, "strong", one ? (i + 1) + "." : (i + 1) + "–" + (i + many) + ".",
           "min-width:26px;font-size:15px;line-height:1.7;white-space:nowrap");
         const box = add(set, "div", "", "flex:1;min-width:0");
-        for (let k = 1; k < many; k++) add(box, "span", "").dataset.q = String(i + k);  // grid jumps here too
+        if (!one) for (let k = 1; k < many; k++) add(box, "span", "").dataset.q = String(i + k);  // grid jumps here too
         if (kit) box.appendChild(kit.flagButton(i));
         add(box, "p", q.text, "margin:0 0 4px;font-size:15px;line-height:1.7");
         const hint = add(box, "p", "", "margin:0 0 6px;font-size:13px;font-weight:bold");
         const ticked = () => {
+          if (one) return String(answers[i] || "").split(",").filter(Boolean);
           const out = [];
           for (let k = 0; k < many; k++) if (answers[i + k]) out.push(answers[i + k]);
           return out;
@@ -1681,7 +1694,8 @@ function runTest(item, me, fromStart) {
               return;
             }
             now.sort();
-            for (let k = 0; k < many; k++) save(i + k, now[k] || "");
+            if (one) save(i, now.join(","));
+            else for (let k = 0; k < many; k++) save(i + k, now[k] || "");
             paintTicks();
           });
           return [b, value];
@@ -2767,7 +2781,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     questions.forEach(x => {
       if (x.pickNext) return;
       fixed.push(x);
-      for (let k = 1; k < (x.pick || 0); k++) fixed.push({ type: "MCQ", pickNext: true, text: "", answer: "" });
+      if (!x.oneMark) for (let k = 1; k < (x.pick || 0); k++) fixed.push({ type: "MCQ", pickNext: true, text: "", answer: "" });
     });
     questions = fixed;
 
@@ -2788,7 +2802,9 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 
       const head = add(card, "div", "",
         "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px");
-      add(head, "strong", (q.pick
+      add(head, "strong", (q.pick && q.oneMark
+        ? "Q" + (first + i) + " · Tick " + PICK_WORDS[q.pick] + " letters (one question)"
+        : q.pick
         ? "Q" + (first + i) + "–" + (first + i + q.pick - 1) + " · Choose " + PICK_WORDS[q.pick] + " letters"
         : "Q" + (first + i) + " · " + TYPES[q.type].label),
         "font-size:13px;color:#1746a2");
@@ -2801,7 +2817,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         const up = add(tools, "button", "↑", small);
         up.type = "button";
         up.addEventListener("click", () => {
-          const size = q.pick || 1;                               // a Choose 2–5 set moves together
+          const size = q.pick && !q.oneMark ? q.pick : 1;                               // a Choose 2–5 set moves together
           let top = i - 1;
           while (top > 0 && questions[top].pickNext) top--;
           const moving = questions.splice(i, size);
@@ -2814,7 +2830,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
       del.type = "button";
       del.addEventListener("click", async () => {
         if (q.text && !(await eaConfirm("Remove question " + (first + i) + "?"))) return;
-        questions.splice(i, q.pick || 1);
+        questions.splice(i, q.pick && !q.oneMark ? q.pick : 1);
         draw();
       });
 
@@ -3160,7 +3176,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     questions.push(...parsed.questions);
     bulk.value = "";
     bulkMsg.style.color = "#16865B";
-    bulkMsg.textContent = "✓ Added " + parsed.questions.reduce((t, q) => t + (q.pick || 1), 0) + " question(s).";
+    bulkMsg.textContent = "✓ Added " + parsed.questions.reduce((t, q) => t + (q.pick && !q.oneMark ? q.pick : 1), 0) + " question(s).";
     draw();
   });
 
@@ -3181,7 +3197,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
 
       questions.forEach((q, i) => {
         if (q.pickNext) return;                              // saved with the first question of its set
-        const n = prefix + "Q" + (first + i) + (q.pick ? "–" + (first + i + q.pick - 1) : "") + ": ";
+        const n = prefix + "Q" + (first + i) + (q.pick && !q.oneMark ? "–" + (first + i + q.pick - 1) : "") + ": ";
         const text = (q.text || "").trim();
 
         if (!text) { errors.push(n + "write the question."); return; }
@@ -3209,6 +3225,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
           if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
+          if (q.oneMark) { out.oneMark = true; return; }
           for (let k = 1; k < q.pick; k++) {
             clean.push({ type: "MCQ", pickNext: true, text, options: filled, answer: out.answer });
           }
