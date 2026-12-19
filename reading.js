@@ -3066,6 +3066,7 @@ function testForm(parent, batches, item, onSave) {
 
   const sectionsBox = add(parent, "div");
   const sections = [];
+  const folded = {};      // which parts are hidden (kept when the list is rebuilt)
 
   function offsetOf(k) {
     let n = 0;
@@ -3096,7 +3097,13 @@ function testForm(parent, batches, item, onSave) {
 
     const head = add(box, "div", "",
       "display:flex;justify-content:space-between;align-items:center");
-    add(head, "strong", "📄 Passage " + (k + 1), "font-size:16px;color:#111A30");
+    // ▾ / ▸ : hide or show this passage's questions (handy once they are added)
+    const fold = add(head, "button", "", "background:none;border:0;padding:4px 0;cursor:pointer;" +
+      "display:flex;align-items:center;gap:8px;font:inherit;text-align:left;color:#111A30");
+    fold.type = "button";
+    const arrow = add(fold, "span", "▾", "font-size:18px;color:#1A2270;width:18px;display:inline-block");
+    add(fold, "strong", "📄 Passage " + (k + 1), "font-size:16px;color:#111A30");
+    const foldInfo = add(fold, "span", "", "font-size:12px;color:#65718A;font-weight:600");
 
     const entry = { box };
 
@@ -3152,6 +3159,18 @@ function testForm(parent, batches, item, onSave) {
     entry.builder = questionBuilder(box, data.questions || [],
       () => offsetOf(sections.indexOf(entry)),
       () => { if (!redrawing) setTimeout(redrawAllExcept(entry), 0); });
+
+    const body = document.createElement("div");
+    [...box.children].filter(c => c !== head).forEach(c => body.appendChild(c));
+    box.appendChild(body);
+    const setFold = on => {
+      folded[sections.indexOf(entry)] = on;
+      body.style.display = on ? "none" : "";
+      arrow.textContent = on ? "▸" : "▾";
+      foldInfo.textContent = on ? "· " + entry.builder.count() + " question(s) · tap to open" : "";
+    };
+    fold.addEventListener("click", () => setFold(body.style.display !== "none"));
+    if (folded[sections.indexOf(entry)]) setFold(true);
 
     return entry;
   }
