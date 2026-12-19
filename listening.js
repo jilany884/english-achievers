@@ -3636,6 +3636,7 @@ function testForm(parent, batches, item, onSave) {
     save.textContent = "Saving...";
 
     try {
+      tools.clearDraft();          // saved: the draft is not needed (cleared before the form is drawn again)
       await onSave({
         title: title.value.trim(),
         minutes: Number(minutes.value) || (sections.length === MAX_SECTIONS ? FULL_TEST_MINUTES : 20),
@@ -3648,8 +3649,8 @@ function testForm(parent, batches, item, onSave) {
         passage: null,
         questions: null
       });
-      tools.clearDraft();          // saved: the draft on this phone is not needed
     } catch (error) {
+      tools.resumeDraft();
       console.error("Save listening error:", error);
       message.textContent = "Could not save: " + error.message;
       save.disabled = false;
@@ -3714,8 +3715,8 @@ async function renderAdminTests(box) {
       {
         const practice = items.filter(i => !i.forMock);
         const mocks = items.filter(i => i.forMock);
-        [["📚 Practice tests (" + practice.length + ") – students see these", practice, "#1746A2"],
-         ["🎯 Mock Test questions (" + mocks.length + ") – only used inside a Mock Test", mocks, "#B0421F"]]
+        [["Practice tests (" + practice.length + ") – students see these", practice, "#1746A2"],
+         ["Mock Test questions (" + mocks.length + ") – only used inside a Mock Test", mocks, "#B0421F"]]
           .forEach(([text, group, colour]) => {
             const h = document.createElement("h4");
             h.textContent = text;
@@ -3746,17 +3747,30 @@ async function renderAdminTests(box) {
     if (isFullTest(item)) badge(card, "Full test · " + sectionsOf(item).length + " parts",
       "#111A30", "#C9A45C");
     badge(card, allQuestions(item).length + " questions", "#E8EDFF", "#344A9A");
-    badge(card, "⏱ " + minutesOf(item) + " min", "#FFF3DC", "#9A6A00");
+    badge(card, minutesOf(item) + " min", "#FFF3DC", "#9A6A00");
     badge(card, used + " attempt(s)", "#F1E8FF", "#6A3DB8");
 
     add(card, "h3", item.title || "Listening test", "margin:8px 0 4px");
     add(card, "p", "Visible to: " + audienceText(item, batches),
       "font-weight:bold;color:#16865B;font-size:13px");
 
-    const buttons = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px");
-    const editBtn = add(buttons, "button", "✏️ Edit", BTN);
+    // When it was added and last changed
+    const when = v => {
+      const ms = toMillis(v);
+      if (!ms) return "";
+      const d = new Date(ms);
+      return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + ", " +
+        d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    };
+    const dates = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:12.5px;color:#65718A");
+    if (when(item.createdAt)) add(dates, "span", "Added: " + when(item.createdAt) + (item.createdByName ? " by " + item.createdByName : ""));
+    if (when(item.updatedAt)) add(dates, "span", "Modified: " + when(item.updatedAt) + (item.updatedByName ? " by " + item.updatedByName : ""),
+      "color:#9A6A00;font-weight:600");
+
+    const buttons = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:12px");
+    const editBtn = add(buttons, "button", "Edit", BTN);
     editBtn.type = "button";
-    const delBtn = add(buttons, "button", "🗑 Delete", DANGER_BTN);
+    const delBtn = add(buttons, "button", "Delete", DANGER_BTN);
     delBtn.type = "button";
 
     const edit = add(card, "div", "",
@@ -3768,13 +3782,15 @@ async function renderAdminTests(box) {
       if (!built) {
         if (used) {
           add(edit, "p",
-            "⚠ Students have already done this test. Changing questions or answers " +
+            "Students have already done this test. Changing questions or answers " +
             "changes how their old results are marked.",
             "color:#9A6A00;font-size:13px;line-height:1.5");
         }
         testForm(edit, batches, item, async data => {
           await withTimeout(saveTest(item.id, {
             ...data,
+            updatedAt: serverTimestamp(),
+            updatedByName: profile.name || "Admin",
             task: data.sections.length > 1 ? "listening-full" : "listening"
           }, "listening"));
           await load();

@@ -199,6 +199,8 @@ export function editToolbar(parent, opts) {
       saved = true;
       if (opts.draftKey) store.del();
     },
+    // saving failed after clearDraft(): keep the work on this phone again
+    resumeDraft() { saved = false; },
     start(root) {
       last = snap();
       first = last;
