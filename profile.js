@@ -2165,3 +2165,96 @@ document.addEventListener("click", event => {
   event.stopImmediatePropagation();
   openStudentList();
 }, true);
+
+
+// =====================================
+// NEW STUDENT HOME (same layout as the Admin dashboard) – frame in ea-shell.js
+// The daily goal and "My tests" are still drawn by their own code and
+// moved into this layout (data-hx-slot), so they keep working.
+// =====================================
+(window.eaShellHomes = window.eaShellHomes || {}).student = async ({ L, R }) => {
+  const S = await import("./ea-shell.js");
+  await loadMe();
+  await loadProgress(false).catch(() => null);
+  try { drawHome(); } catch (e) { console.warn('old home:', e); }
+  try {
+    const dash = $("studentDashboard"), hero = dash && dash.querySelector(".hero-card");
+    if (dash && hero && progress) drawGoal(dash, hero, course === "spoken");
+    else console.warn("goal:", !!dash, !!hero, !!progress);
+  } catch (e) { console.warn("goal:", e); }
+  const spoken = course === "spoken";
+  const p = progress || { listening: [], reading: [], writing: [], speaking: [], mocks: [], counts: {}, week: 0 };
+  const est = estimate(p);
+  const exists = page => !!document.querySelector('[data-page="' + page + '"]');
+
+  // banner
+  const next = (p.mocks || []).find(m => m.stage !== "done" && m.date && m.date >= localToday());
+  const chips = spoken ? [
+    { value: String(Object.values(p.counts || {}).reduce((x, n) => x + n, 0)), label: "Practice done" },
+    { value: String(p.week || 0), label: "This week" },
+    { value: String((p.counts || {}).speaking || 0), label: "Speaking" },
+    { value: p.speaking.length ? fmt(latest(p.speaking)) : "–", label: "Last score" }
+  ] : [
+    { value: est.band != null ? fmt(est.band) + (est.complete ? "" : "*") : "–", label: "Estimated band" },
+    { value: me.targetBand ? fmt(me.targetBand) : "–", label: "Target" },
+    { value: String(p.week || 0), label: "Tests this week" },
+    { value: next ? new Date(next.date + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "–", label: "Next mock", page: "mock" }
+  ];
+  S.banner(L, me.name, chips, b => {
+    const go = S.add(b, "button", "My progress ›", "hx-gold");
+    go.type = "button";
+    go.addEventListener("click", openProfile);
+  });
+
+  // practice
+  const pr = S.panel(L, "target", spoken ? "Practice" : "IELTS practice");
+  const col = { listening: S.C.blue, reading: S.C.red, writing: S.C.green, speaking: S.C.gold };
+  const ICN = { listening: "headphones", reading: "book", writing: "pen", speaking: "mic" };
+  const list = (spoken ? ["speaking"] : ["listening", "reading", "writing", "speaking"]).filter(exists).map(k => {
+    const last = latest(p[k]);
+    const n = (p.counts || {})[k] || 0;
+    return { icon: ICN[k], title: k[0].toUpperCase() + k.slice(1), num: last != null ? fmt(last) : "",
+      sub: (last != null ? "Last band " + fmt(last) + " · " : "") + n + " done", color: col[k], page: k };
+  });
+  if (exists("mock") && !spoken) list.push({ icon: "award", title: "Mock tests", sub: next ? "Next: " + next.title : "Full IELTS test", color: S.C.purple, page: "mock" });
+  if (exists("cambridge")) list.push({ icon: "sparkles", title: "Cambridge IELTS", sub: "Real past papers", color: S.C.teal, page: "cambridge" });
+  if (list.length) S.tiles(pr, list); else S.add(pr, "p", "Your practice tests will show here.", "hx-empty");
+
+  // today's goal (moved in from the old home)
+  const gp = S.panel(L, "flame", "Today's goal");
+  const gs = S.add(gp, "div");
+  gs.dataset.hxSlot = ".ea-goal";
+
+  // homework
+  const hp = S.panel(L, "clipboard", "Homework", exists("assignments") ? { all: "assignments" } : {});
+  let hw = [];
+  if (me.batchId) {
+    try {
+      const a = await getDocs(query(collection(db, "assignments"), where("batchId", "==", me.batchId)));
+      const today = localToday();
+      a.forEach(d => { const x = d.data(); if (typeof x.dueDate === "string" && x.dueDate >= today) hw.push({ id: d.id, ...x }); });
+      hw.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    } catch (e) { /* ignore */ }
+  }
+  S.rows(hp, hw.slice(0, 4).map(x => {
+    const days = Math.round((new Date(x.dueDate + "T00:00") - new Date(localToday() + "T00:00")) / 864e5);
+    return { title: x.title || "Homework", sub: days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : "Due in " + days + " days",
+      badge: days <= 1 ? "!" : String(days), color: days <= 1 ? "#C8102E" : "#283593", onClick: () => S.go("assignments") };
+  }), "No homework due. 🎉");
+
+  // right side
+  const mt = S.panel(R, "clipboard", "My tests", { count: "Used and left" });
+  const ms = S.add(mt, "div");
+  ms.dataset.hxSlot = "#eaMyTests";
+  const qa = [
+    ["award", "Mock test", S.C.red, "mock"], ["video", "Videos", S.C.blue, "videoLessons"], ["sparkles", "Cambridge", S.C.purple, "cambridge"],
+    ["library", "Vocab", S.C.green, "vocabulary"], ["repeat", "My mistakes", S.C.gold, "myMistakes"], ["wallet", "Payments", S.C.teal, "myPayments"],
+    ["bars", "Results", S.C.blue, "results"], ["users", "Partner", S.C.green, "speakingPartner"], ["trophy", "Leaderboard", S.C.gold, "leaderboard"]
+  ].filter(x => exists(x[3])).slice(0, 6).map(([icon, title, color, page]) => ({ icon, title, color, page }));
+  if (qa.length) S.actions(S.panel(R, "sparkles", "Quick actions"), qa);
+  const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
+  S.rows(S.panel(R, "megaphone", "Notices"), notices.map(n => ({
+    title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", badge: "EA", color: "#9A5B00",
+    onClick: () => window.eaOpenNotice && window.eaOpenNotice(n)
+  })), "No notices right now.");
+};

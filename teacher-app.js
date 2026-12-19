@@ -1357,7 +1357,8 @@ async function computeToday(t) {
       detail: "Open a batch and tap “Add students”", page: "teacherBatches" });
   }
 
-  return { items, done: items.filter(i => i.done).length, marked, date: today };
+  return { items, done: items.filter(i => i.done).length, marked, date: today,
+    ids, names, studentsBy, att, subs, asg };   // the rest is for the new home (ea-shell.js)
 }
 
 function drawToday(box, t, clickable) {
@@ -1443,3 +1444,83 @@ async function refreshToday() {
   }).observe(d, { childList: true });
 })();
 onAuthStateChanged(auth, user => { todayCache = null; const b = $("tpToday"); if (b) b.remove(); });
+
+
+// =====================================
+// NEW HOME (same layout as the Admin dashboard) – frame in ea-shell.js
+// =====================================
+(window.eaShellHomes = window.eaShellHomes || {}).teacher = async ({ me, L, R }) => {
+  const S = await import("./ea-shell.js");
+  if (!teacher || teacher.uid !== me.uid) teacher = { ...me };
+  const [t, queue] = await Promise.all([computeToday(teacher).catch(() => null), loadQueue().catch(() => [])]);
+  if (t) todayCache = t;
+  const T = t || { items: [], done: 0, ids: [], names: {}, studentsBy: {}, att: [], subs: [], asg: [] };
+  const studentsTotal = Object.values(T.studentsBy).reduce((x, n) => x + n, 0);
+  const today = localToday();
+  const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const hwDue = T.asg.filter(a => a.dueDate && a.dueDate >= today && a.dueDate <= in7 && T.ids.includes(a.batchId)).length;
+
+  // banner
+  S.banner(L, teacher.name, [
+    { value: String(T.ids.length), label: "My batches", page: "teacherBatches" },
+    { value: String(studentsTotal), label: "Students", page: "teacherStudents" },
+    { value: String(queue.length), label: "To score", warn: queue.length > 0, page: "teacherScore" },
+    { value: String(hwDue), label: "Homework due (7 days)", page: "teacherAssignments" }
+  ]);
+
+  // waiting for marks
+  const kind = k => queue.filter(x => x.kind === k).length;
+  const score = () => { openScore(); markNav("teacherScore"); };
+  S.counters(S.panel(L, "check", "Waiting for your marks", { count: queue.length ? queue.length + " waiting" : "All done" }), [
+    { icon: "pen", title: "Writing", num: kind("writing"), detail: kind("writing") ? "Tap to score" : "Nothing waiting", color: S.C.red, onClick: score },
+    { icon: "mic", title: "Speaking", num: kind("speaking"), detail: kind("speaking") ? "Tap to score" : "Nothing waiting", color: S.C.gold, onClick: score },
+    { icon: "clipboard", title: "Homework", num: kind("homework"), detail: kind("homework") ? "Tap to mark" : "Nothing waiting", color: S.C.green, onClick: score },
+    { icon: "award", title: "Mock tests", num: kind("mock"), detail: kind("mock") ? "Tap to score" : "Nothing waiting", color: S.C.purple, onClick: score }
+  ]);
+
+  // today's work (the same list as before)
+  const tb = S.panel(L, "calendar", "Today's work", { count: T.items.length ? T.done + " of " + T.items.length + " done" : "" });
+  const box = S.add(tb, "div");
+  box.id = "tpTodayX";
+  if (t) drawToday(box, t, true); else S.add(box, "p", "Could not load today's work.", "hx-empty");
+
+  // my batches
+  const colors = [S.C.blue, S.C.green, S.C.gold, S.C.purple, S.C.teal, S.C.red];
+  const bp = S.panel(L, "school", "My batches", { all: "teacherBatches" });
+  if (!T.ids.length) S.add(bp, "p", "No batch yet. The Admin adds you to a batch.", "hx-empty");
+  else S.tiles(bp, T.ids.map((id, i) => ({ icon: "school", title: T.names[id] || "Batch", sub: (T.studentsBy[id] || 0) + ((T.studentsBy[id] || 0) === 1 ? " student" : " students"),
+    num: "", color: colors[i % colors.length], onClick: () => { openBatch(id); markNav("teacherBatches"); } })));
+
+  // practice this week, by batch
+  if (T.ids.length) {
+    const wk = Date.now() - 7 * 864e5;
+    const pp = S.panel(L, "chart", "Practice this week");
+    T.ids.forEach(id => {
+      const n = T.att.filter(a => a.batchId === id && ms(a.submittedAt) >= wk).length;
+      const st = T.studentsBy[id] || 0;
+      S.bar(pp, T.names[id] || "Batch", n + " test" + (n === 1 ? "" : "s") + (st ? " · " + st + (st === 1 ? " student" : " students") : ""), st ? Math.round(n / (st * 3) * 100) : 0, "#283593");
+    });
+  }
+
+  // right side
+  S.actions(S.panel(R, "sparkles", "Quick actions"), [
+    { icon: "check", title: "Score answers", color: S.C.blue, onClick: score },
+    { icon: "clipboard", title: "Set homework", color: S.C.green, page: "teacherAssignments" },
+    { icon: "megaphone", title: "Post notice", color: S.C.gold, page: "teacherNotices" },
+    { icon: "chart", title: "Progress", color: S.C.purple, page: "teacherProgress" },
+    { icon: "users", title: "Students", color: S.C.teal, page: "teacherStudents" },
+    { icon: "award", title: "Mock tests", color: S.C.red, page: "teacherMock" }
+  ]);
+  const recent = [...T.att.map(a => ({ who: a.studentName, what: (a.skill ? a.skill[0].toUpperCase() + a.skill.slice(1) : "Test") + (a.practiceTitle ? " – " + a.practiceTitle : ""), t: ms(a.submittedAt), b: a.batchId })),
+    ...T.subs.map(x => ({ who: x.studentName, what: "Homework" + (x.assignmentTitle ? " – " + x.assignmentTitle : ""), t: ms(x.submittedAt), b: x.batchId }))]
+    .filter(x => x.t).sort((a, b) => b.t - a.t).slice(0, 5);
+  S.rows(S.panel(R, "clock", "Recent activity"), recent.map((x, i) => ({
+    title: (x.who || "Student") + " handed in " + x.what, sub: (T.names[x.b] || "") + " · " + waited(x.t) + " ago",
+    badge: S.initials(x.who || "S"), color: ["#283593", "#17724B", "#C8102E", "#9A5B00", "#4B2E9E"][i % 5]
+  })), "No student activity yet.");
+  const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
+  S.rows(S.panel(R, "megaphone", "Notices", { all: "teacherNotices" }), notices.map(n => ({
+    title: n.title || "Notice", sub: (n.createdByName ? "From " + n.createdByName : "Notice"), badge: "EA", color: "#9A5B00",
+    onClick: () => window.eaOpenNotice && window.eaOpenNotice(n)
+  })), "No notices right now.");
+};

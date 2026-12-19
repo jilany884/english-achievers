@@ -192,6 +192,28 @@ export async function feeTotals() {
   };
 }
 
+// For the office staff home (ea-shell.js layout)
+export async function officeSummary() {
+  const { students, payments } = await loadAll();
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const sum = list => list.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const byId = {};
+  students.forEach(x => { byId[x.uid] = x; });
+  const over = x => x.fee && x.fee.dueDate && new Date(x.fee.dueDate + "T23:59:59").getTime() < Date.now();
+  const due = students.filter(x => x.due > 0).sort((a, b) => Number(over(b)) - Number(over(a)) || b.due - a.due);
+  return {
+    today: sum(payments.filter(p => paidAt(p) >= dayStart)),
+    month: sum(payments.filter(p => paidAt(p) >= monthStart)),
+    dueCount: due.length,
+    students: students.filter(x => x.status === "active").length,
+    due: due.slice(0, 5).map(x => ({ name: x.name, batch: x.batch, due: x.due, date: x.fee && x.fee.dueDate || "", over: !!over(x) })),
+    recent: payments.slice(0, 5).map(p => ({ name: (byId[p.studentId] || {}).name || p.studentName || "Student", amount: Number(p.amount) || 0,
+      method: p.method || "", t: paidAt(p) }))
+  };
+}
+
 function receiptNo() {
   const d = new Date();
   return "EA-" + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") +

@@ -294,6 +294,11 @@ async function showPdf(box, base64) {
 // POP-UP WINDOW
 // =====================================
 
+// For the new homes (ea-shell.js): the notices this person can see
+window.eaMyNotices = () => notices.filter(n => isLive(n) && isForMe(n))
+  .sort((a, b) => (b.priority === "urgent") - (a.priority === "urgent") || toMillis(b.createdAt) - toMillis(a.createdAt));
+window.eaOpenNotice = n => openNotice(n);
+
 function openNotice(n) {
   const old = $("eaNoticeModal");
   if (old) old.remove();

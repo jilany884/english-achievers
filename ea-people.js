@@ -522,3 +522,54 @@ window.addEventListener("click", event => {
     const d = $("dashboardSection"); if (d) d.classList.remove("hidden");
   }
 }, true);
+
+
+// =====================================
+// NEW OFFICE HOME (same layout as the Admin dashboard) – frame in ea-shell.js
+// =====================================
+(window.eaShellHomes = window.eaShellHomes || {}).staff = async ({ L, R }) => {
+  const S = await import("./ea-shell.js");
+  if (!me) return;
+  const pay = staffCan("payments"), stu = staffCan("students");
+  let o = null;
+  if (pay) { try { o = await (await import("./ea-payments.js")).officeSummary(); } catch (e) { o = null; } }
+  const P = await import("./ea-payments.js").catch(() => null);
+  const money = n => P ? P.money(n) : "৳" + Math.round(n || 0);
+
+  S.banner(L, me.name, o ? [
+    { value: money(o.today), label: "Collected today", page: "adminPayments" },
+    { value: money(o.month), label: "This month", page: "adminPayments" },
+    { value: String(o.dueCount), label: "Fees due", warn: o.dueCount > 0, page: "adminPayments" },
+    { value: String(o.students), label: "Active students", page: stu ? "staffStudents" : "adminPayments" }
+  ] : [{ value: String((me.permissions || []).length), label: "Jobs given to you" }]);
+
+  const wp = S.panel(L, "layers", "Office work");
+  const list = [];
+  if (pay) list.push({ icon: "wallet", title: "Payments & Fees", sub: "Take a payment, print a receipt", color: S.C.blue, page: "adminPayments" });
+  if (stu) list.push({ icon: "users", title: "Students", sub: "Find, add and edit students", color: S.C.green, page: "staffStudents" });
+  if (list.length) S.tiles(wp, list); else S.add(wp, "p", "The Admin has not given you any job yet.", "hx-empty");
+
+  if (o) {
+    S.rows(S.panel(L, "clock", "Fees due", { all: "adminPayments" }), o.due.map(x => ({
+      title: x.name + " · " + money(x.due), sub: (x.batch ? x.batch + " · " : "") + (x.date ? (x.over ? "overdue since " : "due ") + x.date : "no date"),
+      color: x.over ? "#C8102E" : "#9A5B00", onClick: () => S.go("adminPayments")
+    })), "Nobody owes a fee. 🎉");
+  }
+
+  const qa = [];
+  if (pay) qa.push({ icon: "wallet", title: "Take payment", color: S.C.red, page: "adminPayments" });
+  if (stu) qa.push({ icon: "plus", title: "Add student", color: S.C.green, page: "staffStudents" });
+  if (pay) qa.push({ icon: "receipt", title: "Receipts", color: S.C.blue, page: "adminPayments" });
+  if (qa.length) S.actions(S.panel(R, "sparkles", "Quick actions"), qa);
+  if (o) {
+    S.rows(S.panel(R, "clock", "Recent payments", { all: "adminPayments" }), o.recent.map(x => ({
+      title: x.name + " · " + money(x.amount), sub: (x.method ? x.method + " · " : "") + (x.t ? new Date(x.t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""),
+      color: "#17724B"
+    })), "No payments yet.");
+  }
+  const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
+  if (notices.length) S.rows(S.panel(R, "megaphone", "Notices"), notices.map(n => ({
+    title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", badge: "EA", color: "#9A5B00",
+    onClick: () => window.eaOpenNotice && window.eaOpenNotice(n)
+  })));
+};
