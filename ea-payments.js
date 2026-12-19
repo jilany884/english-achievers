@@ -109,7 +109,7 @@ function style() {
   .pay-mini.del{color:#C8102E;border-color:#F3C3CB}
   /* receipt */
   #payReceipt{position:fixed;inset:0;z-index:100000;background:rgba(16,23,58,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 12px}
-  #payReceipt .rc{background:#fff;color:#141C5E;width:100%;max-width:560px;border-radius:18px;padding:26px 24px;font-family:inherit}
+  #payReceipt .rc{background:#fff;color:#141C5E;width:100%;max-width:480px;border-radius:18px;padding:26px 24px;font-family:inherit}
   #payReceipt .rc-top{display:flex;align-items:center;gap:14px;border-bottom:2px solid #141C5E;padding-bottom:14px}
   #payReceipt .rc-top img{width:56px;height:56px;object-fit:contain}
   #payReceipt .rc-top b{display:block;font-size:18px}
@@ -126,10 +126,24 @@ function style() {
   #payReceipt .rc-act{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
   #payReceipt .rc-act button{height:42px;padding:0 18px;border-radius:12px;border:1px solid #C9CEF0;background:#fff;color:#283593;font:700 14px inherit;cursor:pointer}
   #payReceipt .rc-act button.pri{background:#141C5E;border-color:#141C5E;color:#fff}
+  #payReceipt .rc-amt{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   @media print{
+    html,body.pay-printing{height:auto!important;min-height:0!important;background:#fff!important;padding:0!important;margin:0!important;overflow:visible!important}
     body.pay-printing > *:not(#payReceipt){display:none!important}
-    body.pay-printing #payReceipt{position:static;background:none;padding:0}
-    body.pay-printing #payReceipt .rc{max-width:none;border-radius:0}
+    body.pay-printing #payReceipt{position:static;background:none;padding:0;overflow:visible;display:block}
+    body.pay-printing #payReceipt .rc{max-width:none;width:auto;border-radius:0;padding:0;font-size:12px}
+    body.pay-printing #payReceipt .rc-top{gap:10px;padding-bottom:10px}
+    body.pay-printing #payReceipt .rc-top img{width:44px;height:44px}
+    body.pay-printing #payReceipt .rc-top b{font-size:16px}
+    body.pay-printing #payReceipt .rc-top small{font-size:10.5px}
+    body.pay-printing #payReceipt h3{margin:12px 0 2px;font-size:13px}
+    body.pay-printing #payReceipt .rc-no{font-size:10.5px;margin-bottom:10px}
+    body.pay-printing #payReceipt table{font-size:12px}
+    body.pay-printing #payReceipt td{padding:6px 0}
+    body.pay-printing #payReceipt .rc-amt{margin:12px 0;padding:10px 12px;font-size:13px}
+    body.pay-printing #payReceipt .rc-amt b{font-size:20px}
+    body.pay-printing #payReceipt .rc-sign{margin-top:40px;font-size:10.5px}
+    body.pay-printing #payReceipt .rc-sign span{min-width:130px}
     body.pay-printing #payReceipt .rc-act{display:none}
   }
   html.ea-dark .pay-sum div,html.ea-dark .pay-tabs button:not(.on),html.ea-dark .pay-form input,html.ea-dark .pay-form select,html.ea-dark .pay-mini{background:#1B2150;border-color:#2E3670;color:#E4E7FF}
@@ -153,8 +167,8 @@ async function loadAll() {
     getDocs(collection(db, "payments")),
     getDocs(collection(db, "batches")).catch(() => null)
   ]);
-  const batchName = {};
-  if (batches) batches.forEach(d => { batchName[d.id] = d.data().name || d.data().batchName || ""; });
+  const batchName = {}, batchCourse = {};
+  if (batches) batches.forEach(d => { batchName[d.id] = d.data().name || d.data().batchName || ""; batchCourse[d.id] = d.data().ieltsModule || ""; });
   const fee = {};
   fees.forEach(d => { fee[d.id] = d.data(); });
   const payments = [];
@@ -171,7 +185,7 @@ async function loadAll() {
     const paid = paidBy[d.id] || 0;
     students.push({
       uid: d.id, name: u.name || u.email || "Student", email: u.email || "", phone: u.phone || "",
-      batch: u.batchName || batchName[u.batchId] || "", course: u.ieltsModule || "", status: u.status,
+      batch: u.batchName || batchName[u.batchId] || "", course: u.ieltsModule || batchCourse[u.batchId] || "", status: u.status,
       fee: f, total, paid, due: f ? Math.max(0, total - paid) : 0
     });
   });
@@ -214,6 +228,34 @@ export async function officeSummary() {
   };
 }
 
+// course id (academic / general / spoken / custom) -> course name
+const COURSE_NAMES = { academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English", mixed: "IELTS (AC + GT)" };
+let courseList = null;
+async function courseName(id) {
+  if (!id) return "";
+  if (!courseList) {
+    courseList = [];
+    try {
+      const s = await getDoc(doc(db, "appSettings", "courses"));
+      if (s.exists() && Array.isArray(s.data().list)) courseList = s.data().list;
+    } catch (e) { /* ignore */ }
+  }
+  const c = courseList.find(x => x && x.id === id);
+  return (c && c.name) || COURSE_NAMES[id] || id;
+}
+
+// Receipt prints on half A4 (A5, 148 x 210 mm) portrait. The page size is
+// added only while a receipt is open, so other prints keep their own size.
+function a5Page(on) {
+  const old = $("payReceiptPage");
+  if (old) old.remove();
+  if (!on) return;
+  const st = document.createElement("style");
+  st.id = "payReceiptPage";
+  st.textContent = "@media print{@page{size:A5 portrait;margin:10mm}}";
+  document.head.appendChild(st);
+}
+
 function receiptNo() {
   const d = new Date();
   return "EA-" + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") +
@@ -247,6 +289,7 @@ export async function showReceipt(p, student, after) {
   line("Student", student ? student.name : p.studentName);
   line("Email", student ? student.email : p.studentEmail);
   if (student && student.phone) line("Phone", student.phone);
+  line("Course", p.course || (student ? await courseName(student.course) : ""));
   line("Batch", student ? student.batch : p.batchName);
   line("Paid by", p.method);
   if (p.note) line("For", p.note);
@@ -265,7 +308,8 @@ export async function showReceipt(p, student, after) {
   const act = add(rc, "div", null, "rc-act");
   const close = add(act, "button", "Close");
   close.type = "button";
-  close.addEventListener("click", () => wrap.remove());
+  const shut = () => { wrap.remove(); a5Page(false); };
+  close.addEventListener("click", shut);
   const pr = add(act, "button", "Print / Save PDF", "pri");
   pr.type = "button";
   pr.addEventListener("click", () => {
@@ -275,7 +319,8 @@ export async function showReceipt(p, student, after) {
     window.print();
     setTimeout(done, 1500);
   });
-  wrap.addEventListener("click", e => { if (e.target === wrap) wrap.remove(); });
+  wrap.addEventListener("click", e => { if (e.target === wrap) shut(); });
+  a5Page(true);
 }
 
 // =====================================
@@ -446,8 +491,9 @@ function studentDetail(box, s, D) {
     if (!dIn.value) { m2.style.color = "#C8102E"; m2.textContent = "Pick the date."; return; }
     savePay.disabled = true;
     const ref = doc(collection(db, "payments"));
+    const cName = await courseName(s.course);
     const p = {
-      studentId: s.uid, studentName: clean(s.name, 80), studentEmail: clean(s.email, 120), batchName: clean(s.batch, 80),
+      studentId: s.uid, studentName: clean(s.name, 80), studentEmail: clean(s.email, 120), batchName: clean(s.batch, 80), course: clean(cName, 80),
       amount, method: mIn.value, paidOn: dIn.value, note: clean(forIn.value, 120), receiptNo: receiptNo(),
       by: auth.currentUser.uid, byName: clean(me.name || "Office", 60), createdAt: serverTimestamp()
     };
@@ -581,7 +627,7 @@ async function openStudent() {
   const paid = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const total = fee ? Math.max(0, (Number(fee.courseFee) || 0) - (Number(fee.discount) || 0)) : 0;
   const due = fee ? Math.max(0, total - paid) : 0;
-  const me2 = { name: me.name || "", email: me.email || auth.currentUser.email || "", phone: me.phone || "", batch: me.batchName || "" };
+  const me2 = { name: me.name || "", email: me.email || auth.currentUser.email || "", phone: me.phone || "", batch: me.batchName || "", course: me.ieltsModule || "" };
 
   if (!fee && !pays.length) {
     emptyCard(body, { icon: "wallet", title: "No fee added yet", text: "The office will add your course fee here. Ask at the office if you have paid already." });
