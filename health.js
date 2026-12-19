@@ -195,9 +195,11 @@ function startAdmin() {
 async function load() {
   loadedAt = Date.now();
   const out = { job: null, health: null, crashes: [], err: "" };
-  try { const s = await getDoc(doc(db, "appSettings", "notify")); out.job = s.exists() ? s.data() : {}; } catch (e) { out.err = e.message; }
-  try { const s = await getDoc(doc(db, "appSettings", "health")); out.health = s.exists() ? s.data() : {}; } catch (e) { /* ignore */ }
-  try { const s = await getDoc(doc(db, "appSettings", "android")); out.android = s.exists() ? s.data() : {}; } catch (e) { out.android = {}; }
+  // A failed read is shown in the card, not taken as "never ran"
+  const fail = (what, e) => { if (!out.err) out.err = what + ": " + ((e && (e.code || e.message)) || "read failed"); };
+  try { const s = await getDoc(doc(db, "appSettings", "notify")); out.job = s.exists() ? s.data() : {}; } catch (e) { fail("Notifications", e); }
+  try { const s = await getDoc(doc(db, "appSettings", "health")); out.health = s.exists() ? s.data() : {}; } catch (e) { fail("File storage", e); }
+  try { const s = await getDoc(doc(db, "appSettings", "android")); out.android = s.exists() ? s.data() : {}; } catch (e) { out.android = {}; fail("App version", e); }
   try {
     const s = await getDocs(query(collection(db, "crashReports"), orderBy("createdAt", "desc"), limit(100)));
     out.crashes = s.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -215,8 +217,14 @@ function status() {
   const last = ms(job.lastRun);
   const late = !last || Date.now() - last > JOB_LATE_MIN * 60000;
   const rows = [];
+  if (I.err) rows.push({
+    bad: true,
+    title: "Could not read the status",
+    text: "The app could not load some of this information (" + String(I.err).slice(0, 140) +
+      "). Tap “Check again”. If it stays, send this screenshot to the developer.",
+  });
   rows.push({
-    bad: late || !!job.lastError,
+    bad: !I.err && (late || !!job.lastError),
     title: "Notifications & auto jobs (GitHub)",
     text: late ? "Last run " + ago(last) + ". It may have stopped – open GitHub › Actions and press “Enable workflow” / “Run workflow”."
       : "Running · last run " + ago(last) + (job.lastError ? " · problem: " + String(job.lastError).slice(0, 140) : ""),
@@ -268,31 +276,54 @@ function place() {
   if (!adminOn || !info) return;
   const root = $("adRoot");
   const dash = $("adminDashboard");
-  if (!dash || $("eaHealthCard")) return;
+  if (!dash) return;
   const anchor = root ? root.querySelector(".ad-banner") : null;
+  const existing = $("eaHealthCard");
+  if (existing) {
+    // the dashboard is drawn again: keep the chip on the banner
+    if (anchor && existing.parentElement !== anchor) { existing.style.margin = ""; anchor.appendChild(existing); }
+    return;
+  }
   const rows = status();
-  const bad = rows.some(r => r.bad);
+  const nBad = rows.filter(r => r.bad).length;
 
-  const card = document.createElement("div");
-  card.id = "eaHealthCard";
-  card.style.cssText = "margin:14px 0;padding:16px 18px;border-radius:20px;background:#fff;font-family:inherit;" +
-    "border:1.5px solid " + (bad ? "#F3B4BF" : "#DDEFE3") + ";box-shadow:0 6px 18px rgba(26,34,112,.06)";
-  const head = add(card, "div", null, "display:flex;align-items:center;gap:10px;cursor:pointer");
-  add(head, "span", bad ? "⚠️" : "✅", "font-size:20px");
+  // Small chip on the Admin home banner; the full list opens in a sheet
+  const chip = document.createElement("button");
+  chip.id = "eaHealthCard";
+  chip.type = "button";
+  chip.textContent = nBad ? "⚠️ " + nBad + " issue" + (nBad > 1 ? "s" : "") + "  ›" : "🟢 System OK  ›";
+  chip.title = "System health";
+  chip.style.cssText = "flex:none;align-self:flex-start;border-radius:999px;padding:8px 14px;font:700 13px inherit;cursor:pointer;" +
+    (nBad ? "background:#FFF1F1;border:1.5px solid #F5C2C2;color:#B42318"
+      : "background:#EAF8F0;border:1.5px solid #BFE6CF;color:#16865B");
+  chip.addEventListener("click", () => openHealth(rows));
+
+  if (anchor) anchor.appendChild(chip);
+  else { chip.style.margin = "10px 0"; dash.prepend(chip); }
+}
+
+function openHealth(rows) {
+  const old = $("eaHealthSheet");
+  if (old) old.remove();
+  const shade = add(document.body, "div", null,
+    "position:fixed;inset:0;z-index:10030;background:rgba(17,26,48,.45);display:flex;align-items:flex-end;justify-content:center");
+  shade.id = "eaHealthSheet";
+  const sheet = add(shade, "div", null,
+    "width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#fff;border-radius:22px 22px 0 0;padding:18px 18px 26px;font-family:inherit");
+  shade.addEventListener("click", e => { if (e.target === shade) shade.remove(); });
+  const nBad = rows.filter(r => r.bad).length;
+  const head = add(sheet, "div", null, "display:flex;align-items:center;gap:10px;margin-bottom:6px");
+  add(head, "span", nBad ? "⚠️" : "✅", "font-size:20px");
   const ht = add(head, "div", null, "flex:1");
-  add(ht, "b", "System health", "font-size:16px;color:#10173A");
-  add(ht, "div", bad ? "Something needs your attention" : "Everything is working", "font-size:13px;color:" + (bad ? "#A30D25" : "#17724B") + ";font-weight:600");
-  const tog = add(head, "span", "▾", "font-size:18px;color:#5A6482");
-  const body = add(card, "div", null, "display:" + (bad ? "block" : "none") + ";margin-top:12px");
-  head.addEventListener("click", () => {
-    const open = body.style.display !== "none";
-    body.style.display = open ? "none" : "block";
-    tog.textContent = open ? "▾" : "▴";
-  });
-  if (bad) tog.textContent = "▴";
+  add(ht, "b", "System health", "font-size:17px;color:#10173A");
+  add(ht, "div", nBad ? "Something needs your attention" : "Everything is working",
+    "font-size:13px;color:" + (nBad ? "#A30D25" : "#17724B") + ";font-weight:600");
+  const x = add(head, "button", "✕", "border:0;background:#EEF0F7;border-radius:999px;width:34px;height:34px;font-size:15px;cursor:pointer;color:#10173A");
+  x.type = "button";
+  x.addEventListener("click", () => shade.remove());
 
   rows.forEach(r => {
-    const row = add(body, "div", null, "display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #EEF0F7");
+    const row = add(sheet, "div", null, "display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #EEF0F7");
     add(row, "span", r.bad ? "🔴" : "🟢", "font-size:12px;margin-top:4px");
     const t = add(row, "div", null, "flex:1;min-width:0");
     add(t, "div", r.title, "font-weight:700;font-size:14px;color:#10173A");
@@ -304,15 +335,17 @@ function place() {
     if (r.action) {
       const b = add(t, "button", r.action, "margin-top:8px;border:0;border-radius:10px;padding:8px 12px;font:700 13px inherit;background:#ECEEFB;color:#1A2270;cursor:pointer");
       b.type = "button";
-      b.addEventListener("click", r.onAction || openErrors);
+      b.addEventListener("click", () => { shade.remove(); (r.onAction || openErrors)(); });
     }
   });
-  const ref = add(body, "button", "↻ Check again", "margin-top:8px;border:0;background:none;color:#1A2270;font:700 13px inherit;cursor:pointer;padding:6px 0");
+  const ref = add(sheet, "button", "↻ Check again", "margin-top:8px;border:0;background:none;color:#1A2270;font:700 13px inherit;cursor:pointer;padding:6px 0");
   ref.type = "button";
-  ref.addEventListener("click", load);
-
-  if (anchor) anchor.after(card);
-  else dash.prepend(card);
+  ref.addEventListener("click", async () => {
+    ref.disabled = true;
+    ref.textContent = "Checking…";
+    await load();
+    openHealth(status());
+  });
 }
 
 // ---------- error list
