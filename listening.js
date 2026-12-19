@@ -462,8 +462,31 @@ function parseQuestions(text) {
       return;
     }
 
+    // PICK = Choose TWO (to FIVE) letters; the answer lists the correct letters, e.g. B,D
+    if (type === "PICK") {
+      const raw = (parts[2] || "").split(";").map(o => o.trim()).filter(Boolean);
+      const options = raw.map(o => o.replace(/^[A-Za-z]\)\s*/, ""));
+      const letters = options.map((o, k) => String.fromCharCode(65 + k));
+      const picked = [...new Set((parts[3] || "").toUpperCase().split(/[\s,]+/).filter(Boolean))];
+      if (!parts[1] || options.length < 3 || picked.length < 2) {
+        errors.push("Line " + n + ": PICK | question | A) ... ; B) ... ; C) ... ; D) ... ; E) ... | B,D");
+        return;
+      }
+      if (picked.length > 5 || options.length > 10 || options.length <= picked.length) {
+        errors.push("Line " + n + ": PICK needs 2–5 correct letters and more choices than that (at most 10).");
+        return;
+      }
+      if (picked.some(l => !letters.includes(l))) {
+        errors.push("Line " + n + ": answer letters must be from " + letters.join(", "));
+        return;
+      }
+      if (!note) note = "Choose " + PICK_WORDS[picked.length] + " letters, A–" + letters[letters.length - 1] + ".";
+      push({ type: "MCQ", pick: picked.length, text: parts[1], options, answer: picked.sort().join(",") });
+      return;
+    }
+
     if (!TYPES[type]) {
-      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH, GAP, WHERE or WHY.");
+      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, PICK, MATCH, GAP, WHERE or WHY.");
       return;
     }
 
@@ -3068,7 +3091,10 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     "GAP | Name: Sarah ______ | Collins\n" +
     "GAP | Phone number: ______ | 07788 3421/077883421\n" +
     "MCQ | question | A) ... ; B) ... ; C) ... | B\n" +
-    "MATCH | Library | A) ... ; B) ... ; C) ... ; D) ... | C",
+    "MATCH | Library | A) ... ; B) ... ; C) ... ; D) ... | C\n" +
+    "PICK | Which TWO things are new? | A) ... ; B) ... ; C) ... ; D) ... ; E) ... | B,D\n" +
+    "WHERE | the words in the audio/text   (optional, under any question)\n" +
+    "WHY | why this is the answer   (optional)",
     "white-space:pre-wrap;font-family:monospace;font-size:12px;background:#F5F7FB;" +
     "padding:10px;border-radius:8px;margin:8px 0;line-height:1.6");
   const bulk = document.createElement("textarea");
@@ -3089,7 +3115,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     questions.push(...parsed.questions);
     bulk.value = "";
     bulkMsg.style.color = "#16865B";
-    bulkMsg.textContent = "✓ Added " + parsed.questions.length + " question(s).";
+    bulkMsg.textContent = "✓ Added " + parsed.questions.reduce((t, q) => t + (q.pick || 1), 0) + " question(s).";
     draw();
   });
 
