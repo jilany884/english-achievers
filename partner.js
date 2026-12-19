@@ -17,7 +17,7 @@
 import { auth, db, doc, getDoc, onAuthStateChanged } from "./firebase.js";
 import { icon } from "./theme.js";
 
-const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+const STORE_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 let F = null;                         // raw Firestore (no activity log for call signals)
 async function fs() { if (!F) F = await import(STORE_CDN); return F; }
 

@@ -45,7 +45,7 @@ const P = name => {
   return p;
 };
 window.eaPlugin = P;
-const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+const AUTH_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 const WEB_HOME = "https://app.englishachievers.com/";
 
 window.eaNative = { isNative };
@@ -320,7 +320,7 @@ if (isNative) onAuthStateChanged(auth, user => { if (user) setTimeout(checkAppUp
 // PDF (report card, certificate): picture of the page → PDF → share sheet
 // =====================================
 const H2C = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
-const JSPDF = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+const JSPDF = "https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js";
 function loadScript(src) {
   return new Promise((ok, bad) => {
     if (document.querySelector('script[src="' + src + '"]')) return ok();

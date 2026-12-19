@@ -14,8 +14,8 @@ import { icon } from "./theme.js";
 import { emptyCard } from "./ea-premium.js";
 import { todaysClasses, openClass, drawBatchRoutine } from "./classes.js";
 
-const AUTH_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-const STORE_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+const AUTH_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+const STORE_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 

@@ -17,7 +17,7 @@ import {
 import { emptyCard } from "./ea-premium.js";
 
 const $ = id => document.getElementById(id);
-const MSG_CDN = "https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging.js";
+const MSG_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js";
 let me = null;
 let items = [];
 let stopWatch = null;

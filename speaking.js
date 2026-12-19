@@ -363,7 +363,7 @@ let rawFirestore = null;
 async function writeAudioDoc(ref, data) {
   try {
     if (!rawFirestore) {
-      rawFirestore = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
+      rawFirestore = await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");
     }
     await rawFirestore.setDoc(ref, data);
   } catch (error) {

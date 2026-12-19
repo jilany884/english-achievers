@@ -159,7 +159,7 @@ let rawFirestore = null;
 async function writeRaw(ref, data) {
   try {
     if (!rawFirestore) {
-      rawFirestore = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
+      rawFirestore = await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");
     }
     await rawFirestore.setDoc(ref, data);
   } catch (error) {
@@ -271,7 +271,8 @@ function base64ToBytes(base64) {
 
 async function showPdf(box, base64) {
   const lib = await loadPdfJs();
-  const pdf = await lib.getDocument({ data: base64ToBytes(base64) }).promise;
+  // isEvalSupported false stops a bad PDF from running code
+  const pdf = await lib.getDocument({ data: base64ToBytes(base64), isEvalSupported: false }).promise;
   box.innerHTML = "";
   add(box, "p", "📄 " + pdf.numPages + " page(s) – pinch to zoom", MUTED + ";margin:0 0 6px");
   const width = Math.min(900, box.clientWidth || 340);

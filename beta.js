@@ -48,7 +48,7 @@ function toMillis(v) {
 let rawFirestore = null;
 async function writeRaw(ref, data) {
   try {
-    if (!rawFirestore) rawFirestore = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
+    if (!rawFirestore) rawFirestore = await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");
     await rawFirestore.setDoc(ref, data);
   } catch (error) {
     if (error && error.code === "permission-denied") throw error;
@@ -107,6 +107,8 @@ function showButton(on) {
   const b = $("eaBugBtn");
   if (b) b.style.display = on ? "inline-flex" : "none";
 }
+
+const isPicture = v => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 
 async function shrinkImage(file) {
   const url = await new Promise((resolve, reject) => {
@@ -287,10 +289,18 @@ async function renderAdminReports(filter = "open") {
     add(card, "p", "👤 " + (r.reporterName || "") + " (" + (r.reporterRole || "") + ")  ·  📍 " + (r.page || "") +
       "  ·  🕑 " + (toMillis(r.createdAt) ? new Date(toMillis(r.createdAt)).toLocaleString() : ""), MUTED);
     add(card, "p", "📱 " + (r.device || ""), "color:#8A93A8;font-size:12px;word-break:break-all");
-    if (r.screenshot) {
+    // Only a real picture is shown, so a bad report cannot run code on the admin's phone
+    if (isPicture(r.screenshot)) {
       const img = add(card, "img", "", "max-width:100%;max-height:260px;border:1px solid #E1E6EF;border-radius:8px;cursor:zoom-in;display:block;margin:6px 0");
       img.src = r.screenshot;
-      img.addEventListener("click", () => { const w = window.open(); if (w) w.document.write('<img src="' + r.screenshot + '" style="max-width:100%">'); });
+      img.addEventListener("click", () => {
+        const w = window.open();
+        if (!w) return;
+        const big = w.document.createElement("img");
+        big.src = r.screenshot;
+        big.style.maxWidth = "100%";
+        w.document.body.appendChild(big);
+      });
     }
     const btns = add(card, "div", "", "display:flex;gap:8px;margin-top:8px");
     const toggle = add(btns, "button", r.status === "fixed" ? "↩ Mark open" : "✅ Mark fixed", GREY_BTN);

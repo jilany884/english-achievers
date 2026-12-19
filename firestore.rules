@@ -544,7 +544,8 @@ service cloud.firestore {
         request.resource.data.message is string &&
         request.resource.data.message.size() <= 2000 &&
         request.resource.data.screenshot is string &&
-        request.resource.data.screenshot.size() <= 700000;
+        request.resource.data.screenshot.size() <= 700000 &&
+        request.resource.data.screenshot.matches('(data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)?');
     }
 
     // Writing Task 1 charts (stored in pieces)

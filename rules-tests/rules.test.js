@@ -197,3 +197,14 @@ test('cambridge: retakes only for Cambridge tests, own name only', async () => {
   await assertFails(submit(db, 's1', 'C1', { bump: 0, id: 'C1_s2_1766100000000' })); // someone else's name
   await assertFails(submit(db, 's1', 'C1', { bump: 0, id: 'C1_s1_abc' }));
 });
+
+// ---------------- Bug reports: the screenshot must be a real picture ----------------
+test('bug report: only a real picture can be sent as the screenshot', async () => {
+  const db = as('s1');
+  const rep = (id, screenshot) => setDoc(doc(db, 'betaReports/' + id), { reporterId: 's1', status: 'open', message: 'Button broken', screenshot });
+  await assertSucceeds(rep('r1', ''));
+  await assertSucceeds(rep('r2', 'data:image/jpeg;base64,' + 'A'.repeat(600000)));   // a big real photo
+  await assertFails(rep('r3', 'x" onerror="alert(1)'));
+  await assertFails(rep('r4', 'data:image/jpeg;base64,AAAA"><script>'));
+  await assertFails(rep('r5', 'javascript:alert(1)'));
+});
