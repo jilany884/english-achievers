@@ -75,6 +75,7 @@ def render_gemini(part, items, shift, progress):
         w = it.get("who")
         if w and not re.match(r"^announcer$", w, re.I) and w not in people:
             people.append(w)
+    G.set_names([(s["label"], s["desc"]) for s in part["speakers"]])
     voices = G.pick_voices([(w, desc.get(w, "")) for w in people], shift + part["n"] * 5)
     style = "Speakers: " + "; ".join(f"{w} – {desc.get(w, 'British')}" for w in people)
     bufs, run = [], []

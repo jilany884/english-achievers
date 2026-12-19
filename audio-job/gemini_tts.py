@@ -84,8 +84,21 @@ def pick_voices(speakers, shift):
     return out
 
 
+GENDER = {v: "female" for v in FEMALE}
+GENDER.update({v: "male" for v in MALE})
+NAMES = {}          # label -> the person's first name from "--- Speakers" (e.g. Woman (Claire, ...) -> Claire)
+
+
+def set_names(speakers):
+    NAMES.clear()
+    for label, desc in speakers:
+        m = re.search(r"\(\s*(?:(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor)\.?\s+)?([A-Za-z]+)", desc or "", re.I)
+        if m:
+            NAMES[label] = m.group(1).capitalize()
+
+
 def _alias(label):
-    a = re.sub(r"[^A-Za-z]", "", label) or "Speaker"
+    a = NAMES.get(label) or re.sub(r"[^A-Za-z]", "", label) or "Speaker"
     return a[:20]
 
 
@@ -102,7 +115,7 @@ def _chunks(lines, limit=3200):
 
 
 def _cache_name(model, piece, voices, style):
-    raw = model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
+    raw = "v2|" + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
     return "kokoro/cache/" + hashlib.sha256(raw.encode()).hexdigest()[:40] + ".pcm"
 
 
@@ -124,6 +137,9 @@ def _request(model, piece, voices, style):
         ("TRANSCRIPT:\n" if len(who) > 1 else "") + body_text
     )
     if len(who) > 1:
+        prompt = prompt.replace("TRANSCRIPT:\n", "There are exactly two speakers: " + " and ".join(
+            f"{alias[w]} ({GENDER.get(voices[w], '')} voice)" for w in who) +
+            ". Keep each speaker's own voice for every one of their lines.\n\nTRANSCRIPT:\n")
         speech = {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": [
             {"speaker": alias[w], "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[w]}}} for w in who]}}
     else:
@@ -135,6 +151,7 @@ def _request(model, piece, voices, style):
 
 
 _last = [0.0]
+_spent = set()
 def synth(piece, voices, style, cache_get, cache_put):
     """One piece (<= 2 speakers) -> float32 audio at 24 kHz. Raises QuotaError when today's quota is gone."""
     ms = models()
@@ -144,6 +161,8 @@ def synth(piece, voices, style, cache_get, cache_put):
             return _to_audio(hit)
     bad = []
     for model in ms:
+        if model in _spent:                                  # today's quota of this model is used up
+            continue
         tries = 0
         while True:
             wait = 21 - (time.time() - _last[0])          # free tier: about 3 requests a minute
@@ -168,18 +187,20 @@ def synth(piece, voices, style, cache_get, cache_put):
                 if "limit: 0" in txt or re.search(r"limit\"?:\s*0\b", txt):
                     bad.append(f"{model}: no free quota"); break           # this model is not free: next one
                 if "PerDay" in txt or "per day" in txt.lower():
-                    raise QuotaError(f"{model}: daily quota used up")
+                    _spent.add(model)                         # every model has its own free quota: try the next one
+                    bad.append(f"{model}: daily quota used up"); break
                 tries += 1
                 if tries <= 4:
                     m = re.search(r"retryDelay\"?:\s*\"(\d+)", txt)
                     time.sleep(int(m.group(1)) + 2 if m else 60)
                     continue
-                raise QuotaError(f"{model}: too many requests")
+                _spent.add(model)
+                bad.append(f"{model}: too many requests"); break
             if r.status_code in (500, 503, 504) and tries < 3:
                 tries += 1; time.sleep(20); continue
             bad.append(f"{model}: HTTP {r.status_code} {txt[:160]}")
             break
-    if all("no free quota" in b for b in bad):
+    if all(re.search(r"no free quota|quota used up|too many requests", b) for b in bad):
         raise QuotaError("; ".join(bad))
     raise RuntimeError("Gemini could not make the audio. " + " | ".join(bad)[:400])
 
