@@ -612,9 +612,7 @@ function draw() {
   const ban = add(root, "div", null, "ad-banner");
   const bl = add(ban, "div");
   bl.style.flex = "1 1 300px";
-  add(bl, "div", "IELTS LEARNING MANAGEMENT SYSTEM", "ad-eye");
   add(bl, "h2", "Welcome back, " + (admin.name || "Admin").split(" ")[0]);
-  add(bl, "p", "Run the institute, watch the learning, and measure the results.");
 
   if (!D) { add(root, "p", "Loading the dashboard…", "ad-empty"); return; }
 
