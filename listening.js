@@ -883,7 +883,8 @@ function runTest(item, me, fromStart) {
   const mem = {};
   const sGet = pv ? k => (k in mem ? mem[k] : null) : storageGet;
   const sSet = pv ? (k, v) => { mem[k] = v; } : storageSet;
-  const toTop = () => { if (pv) pv.scroller.scrollTop = 0; else window.scrollTo(0, 0); };
+  let ex = null;   // full-screen exam layout (ea-testkit.js)
+  const toTop = () => { if (ex) ex.top(); else if (pv) pv.scroller.scrollTop = 0; else window.scrollTo(0, 0); };
   stopTimer();
   const mySession = session;
 
@@ -961,6 +962,12 @@ function runTest(item, me, fromStart) {
 
   const body = add(wrap, "div");
   body.className = "ea-listen-body";
+
+  // Whole screen for the test: timer, parts and recording on top, numbers at the bottom
+  if (window.eaTestKit && window.eaTestKit.exam) {
+    ex = window.eaTestKit.exam(wrap, { bar, barTop, back, pills, body, player: playerBox, kit, preview: !!pv,
+      part: () => current, go: i => goTo(i), submit: () => submitTest(false) });
+  }
 
   let current = 0;
   let view = "q";
@@ -1237,7 +1244,7 @@ function runTest(item, me, fromStart) {
   function updateBar() {
     const count = questions.filter((q, i) =>
       answers[i] !== undefined && answers[i] !== "").length;
-    doneText.textContent = count + " / " + questions.length + " answered" +
+    doneText.textContent = count + " / " + questions.length + (ex ? "" : " answered") +
       (kit && kit.count() ? " · ⚑" + kit.count() : "");
     doneText.style.color = count === questions.length ? "#7CE0A8" : "#FFD27A";
 
@@ -1251,6 +1258,7 @@ function runTest(item, me, fromStart) {
         (on ? "background:#C9A45C;color:#111A30;border:0"
             : "background:transparent;color:white;border:1px solid #FFFFFF44");
     });
+    if (ex) ex.update();
   }
 
   // Open the part that holds question i and scroll to it
@@ -1280,7 +1288,7 @@ function runTest(item, me, fromStart) {
     const qs = s.questions || [];
     const first = starts[current];
 
-    if (current === 0 && !questions.some((q, i) => answers[i] !== undefined && answers[i] !== "")) {
+    if (!ex && current === 0 && !questions.some((q, i) => answers[i] !== undefined && answers[i] !== "")) {
       add(body, "p",
         "🎧 The recording plays by itself" +
         (sections.length > 1 ? " from Part 1 to Part " + sections.length +
@@ -1366,12 +1374,16 @@ function runTest(item, me, fromStart) {
         "margin:2px 3px;font-size:15px;border:1.5px solid #B9C3DA;border-radius:8px;background:#fff;" +
         "color:#1746a2;font-weight:bold;vertical-align:middle;outline:none";
       input.addEventListener("input", () => save(i, input.value.trim()));
+      // the answer box sits inside the sentence, with the question number in it
       const num = () => {
-        const b = document.createElement("strong");
+        const box = document.createElement("span");
+        box.className = "ea-qbox";
+        const b = document.createElement("b");
         b.textContent = String(i + 1);
-        right.appendChild(b);
-        right.appendChild(input);
-        // small flag next to the box, so the table keeps its room
+        box.appendChild(b);
+        box.appendChild(input);
+        right.appendChild(box);
+        // small flag next to the box (hidden on the full-screen test: Review is in the number bar)
         if (kit) right.appendChild(kit.flagButton(i, true));
       };
       const parts = cells[at].split(/_{3,}/);
@@ -1508,8 +1520,10 @@ function runTest(item, me, fromStart) {
       // Fill in the blank as a form table, like the paper
       if (q.type === "GAP" && groupTable) {
         if (!formTable) {
-          formTable = add(paper, "table", "",
-            "width:100%;border-collapse:collapse;margin:6px 0 14px;table-layout:fixed");
+          // scrolls sideways on a narrow phone instead of breaking words
+          const tw = add(paper, "div");
+          tw.className = "ea-tablewrap";
+          formTable = add(tw, "table", "", "width:100%;border-collapse:collapse;margin:0");
           // as many columns as the widest row of this group
           let cols = 2;
           for (let k = j; qs[k] && qs[k].type === "GAP" && (k === j || !qs[k].instruction); k++) {
@@ -2461,6 +2475,24 @@ function formTableBox(card, q, i, questions, redraw) {
     }
   }
   if (!lead.table) return;
+
+  // Warn when this row has fewer columns than the table, so no text lands in the wrong column
+  const colsOf = t => {
+    const raw = String(t || "");
+    if (raw.includes("|")) return raw.split("|").length;
+    return raw.indexOf(":") > 0 ? 2 : 1;
+  };
+  let cols = 0;
+  for (let k = start; questions[k] && questions[k].type === "GAP" && (k === start || !(questions[k].instruction || "").trim()); k++) {
+    (questions[k].rows || []).concat(questions[k].text).forEach(t => { cols = Math.max(cols, colsOf(t)); });
+  }
+  const mine = colsOf(q.text);
+  if (cols >= 3 && mine < cols) {
+    add(card, "p", "⚠ This row has " + mine + " column" + (mine === 1 ? "" : "s") + " but the table has " + cols +
+      ". Put | between the columns, like: US | Made using old ______ | To attract fish",
+      "margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#FFF4E0;color:#8A5A00;" +
+      "font-size:12.5px;font-weight:bold;line-height:1.5");
+  }
 
   const box = add(card, "div", "",
     "margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#F7F9FC;border:1px dashed #C9D1E0");

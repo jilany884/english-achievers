@@ -95,6 +95,7 @@ html.ea-dark .ea-qgrid .cells button.flag{background:#161C2E;color:#FF9AAA;borde
     const buttons = new Map();
     let last = 0;
     let onChange = null;
+    let seenFn = null;
 
     const saveFlags = () => store.set(key, JSON.stringify([...flags]));
 
@@ -198,12 +199,27 @@ html.ea-dark .ea-qgrid .cells button.flag{background:#161C2E;color:#FF9AAA;borde
       });
     }
 
+    // Flag or unflag a question from the number bar
+    function toggle(i) {
+      if (flags.has(i)) flags.delete(i); else flags.add(i);
+      saveFlags();
+      last = i;
+      paint(i);
+      document.querySelectorAll('[data-q="' + i + '"]').forEach(r => r.classList.toggle("ea-flagged", flags.has(i)));
+      if (onChange) onChange();
+    }
+
     return {
       flagButton,
       openGrid,
       show,
+      toggle,
+      isFlagged: i => flags.has(i),
+      last: () => last,
+      opts,
       count: () => flags.size,
-      seen(i) { last = i; },
+      seen(i) { if (i !== last) { last = i; if (seenFn) seenFn(i); } },
+      onSeen(fn) { seenFn = fn; },
       onChange(fn) { onChange = fn; },
       clear() { flags.clear(); store.del(key); }
     };
@@ -451,5 +467,265 @@ html.ea-dark .ea-qgrid .cells button.flag{background:#161C2E;color:#FF9AAA;borde
     };
   }
 
-  window.eaTestKit = { create, highlighter, timeNotice };
+  // ---------------- Exam screen (Reading and Listening) ----------------
+  // The test fills the whole screen like the computer IELTS: one thin bar on
+  // top, the questions (and the passage) in the middle with their own
+  // scrolling, and a bar of question numbers at the bottom.
+  // parts: { bar, barTop, back, pills, body, toggle, player, kit, part(), go(i), preview }
+  function examCss() {
+    if (document.getElementById("eaExamCss")) return;
+    const s = document.createElement("style");
+    s.id = "eaExamCss";
+    s.textContent = `
+.ea-exam{position:fixed !important;inset:0;z-index:9100;display:flex !important;flex-direction:column;
+  padding:0 !important;margin:0 !important;background:#F3F5FA;
+  padding-top:env(safe-area-inset-top) !important;padding-bottom:env(safe-area-inset-bottom) !important}
+html.ea-dark .ea-exam{background:#0F1424}
+body.ea-exam-on{overflow:hidden}
+.ea-exam > *{grid-column:auto !important;grid-row:auto !important}
+.ea-exam > .ea-exam-bar{position:relative !important;top:auto !important;max-height:none !important;flex:none;
+  margin:0 !important;border-radius:0 !important;box-shadow:none !important;padding:7px 10px !important;
+  overflow:visible !important;background:#111A30 !important}
+.ea-exam .ea-exam-top{display:flex !important;flex-wrap:wrap;align-items:center;gap:6px 8px !important;
+  justify-content:flex-start !important}
+.ea-exam .ea-exam-top > strong{font-size:17px !important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ea-exam .ea-exam-x{flex:none;width:34px;height:34px;padding:0 !important;border-radius:9px !important;
+  border:1px solid #FFFFFF33 !important;background:transparent !important;color:#fff !important;
+  font-size:16px !important;font-weight:bold;cursor:pointer;margin:0 !important}
+.ea-exam .ea-exam-pv{font-size:11px;font-weight:bold;color:#111A30;background:#F2C45A;border-radius:6px;padding:3px 7px}
+.ea-exam .ea-exam-pills{margin:0 !important;flex:1 1 100%;order:10;gap:5px !important}
+.ea-exam .ea-exam-pills button{padding:6px 4px !important;font-size:12px !important}
+.ea-exam .ea-exam-player{flex:1 1 100%;order:11;margin:0 !important}
+.ea-exam .ea-exam-player > div{padding:5px 9px !important;border-radius:9px !important}
+.ea-exam .ea-exam-player p{font-size:12px !important}
+.ea-exam .ea-exam-gap{flex:1}
+.ea-exam .ea-exam-size{display:flex;border:1px solid #FFFFFF33;border-radius:9px;overflow:hidden;flex:none}
+.ea-exam .ea-exam-size button{background:transparent;border:0;color:#fff;font-weight:bold;padding:6px 9px;
+  font-size:13px;cursor:pointer;line-height:1}
+.ea-exam .ea-exam-size button+button{border-left:1px solid #FFFFFF33}
+.ea-exam .ea-allq{padding:5px 9px}
+.ea-exam .ea-exam-sub{flex:none;border:0;border-radius:9px;background:#16865B;color:#fff;font-weight:bold;
+  font-size:13px;padding:7px 12px;cursor:pointer}
+.ea-exam .ea-allq span:last-child{font-size:13px !important}
+.ea-exam > .ea-exam-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;padding:12px 12px 20px;margin:0 !important;box-sizing:border-box}
+.ea-exam > .ea-exam-scroll.ea-exam-splitmode{overflow:hidden;padding:0}
+.ea-exam .ea-exam-splitmode > .ea-split{display:flex !important;height:100%;gap:0 !important;align-items:stretch}
+.ea-exam .ea-exam-splitmode > .ea-split > div{flex:1 1 50%;min-width:0;height:100%;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;box-sizing:border-box;padding:12px 14px 24px;position:static !important;
+  max-height:none !important}
+.ea-exam .ea-exam-splitmode > .ea-split > .ea-split-left{border-right:4px solid #D5DBE8}
+html.ea-dark .ea-exam .ea-exam-splitmode > .ea-split > .ea-split-left{border-right-color:#2A3350}
+.ea-exam .ea-flag{display:none !important}
+.ea-exam .ea-flagged{box-shadow:inset 3px 0 0 #E0A21B}
+.ea-numbar{flex:none;display:flex;align-items:center;gap:6px;background:#111A30;color:#fff;
+  padding:6px 8px;border-top:1px solid #26306A}
+.ea-numbar .nums{flex:1;min-width:0;display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
+.ea-numbar .nums::-webkit-scrollbar{display:none}
+.ea-numbar .nums b{font-size:12px;white-space:nowrap;margin:0 2px 0 4px;color:#C8D0E4}
+.ea-numbar .n{flex:none;position:relative;min-width:30px;height:30px;border-radius:7px;border:1.5px solid #4A5590;
+  background:transparent;color:#fff;font-weight:bold;font-size:13px;padding:0 4px;cursor:pointer}
+.ea-numbar .n.done{background:#3D6FE0;border-color:#3D6FE0}
+.ea-numbar .n.flag{border-color:#F2C45A;color:#F2C45A}
+.ea-numbar .n.done.flag{color:#fff}
+.ea-numbar .n.flag::after{content:"⚑";position:absolute;top:-7px;right:-5px;font-size:10px;color:#F2C45A}
+.ea-numbar .n.now{box-shadow:0 0 0 2px #fff}
+.ea-numbar .part{flex:none;border:1px solid #3A4690;background:transparent;color:#C8D0E4;border-radius:7px;
+  padding:6px 8px;font-size:12px;font-weight:bold;white-space:nowrap;cursor:pointer}
+.ea-numbar .side{flex:none;display:flex;gap:5px}
+.ea-numbar .side button{height:32px;border-radius:8px;border:1px solid #4A5590;background:transparent;color:#fff;
+  font-weight:bold;font-size:13px;padding:0 10px;cursor:pointer;white-space:nowrap}
+.ea-numbar .side .rv{border-color:#F2C45A;color:#F2C45A}
+.ea-numbar .side .rv.on{background:#F2C45A;color:#111A30}
+.ea-exam > .ea-exam-switch{flex:none;display:flex !important;gap:8px !important;margin:0 !important;
+  padding:7px 8px !important;background:#0B1233 !important;border-radius:0 !important}
+.ea-exam > .ea-exam-switch button{padding:11px 6px !important;font-size:14px !important;border-radius:10px !important}
+.ea-qbox{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;margin:2px 3px;
+  border:2px solid #1F3A93;border-radius:7px;background:#fff;overflow:hidden}
+.ea-qbox b{flex:none;font-size:12px;color:#1F3A93;padding:0 2px 0 6px}
+.ea-qbox input{border:0 !important;outline:none;margin:0 !important;height:30px !important;
+  width:96px !important;min-width:0 !important;max-width:100% !important;padding:2px 6px 2px 3px !important;
+  box-shadow:none !important;border-radius:0 !important;background:transparent !important;font-size:15px}
+.ea-qbox:focus-within{box-shadow:0 0 0 3px rgba(40,53,147,.2)}
+.ea-qbox.ok{border-color:#16865B}
+html.ea-dark .ea-qbox{background:#1B2133;border-color:#7F95E8}
+html.ea-dark .ea-qbox b{color:#AFC4FF}
+.ea-tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:6px 0 14px}
+.ea-tablewrap th{overflow-wrap:normal !important;word-break:normal !important}
+@media (min-width:700px){
+  .ea-exam .ea-exam-pills{flex:0 1 auto;order:0}
+  .ea-exam .ea-exam-pills button{min-width:72px;padding:6px 10px !important}
+  .ea-exam .ea-exam-player{flex:1 1 260px;order:0;max-width:520px}
+}
+@media (min-width:960px){ .ea-exam > .ea-exam-scroll:not(.ea-exam-splitmode) > *{max-width:860px;margin-left:auto;margin-right:auto} }
+`;
+    document.head.appendChild(s);
+  }
+
+  function exam(wrap, parts) {
+    css();
+    examCss();
+    const { bar, barTop, back, pills, body, toggle, player, kit } = parts;
+    wrap.classList.add("ea-exam");
+    document.body.classList.add("ea-exam-on");
+    bar.classList.add("ea-exam-bar");
+    barTop.classList.add("ea-exam-top");
+    body.classList.add("ea-exam-scroll");
+
+    // ✕ (leave) goes into the bar
+    if (back) {
+      back.className = "ea-exam-x";
+      back.style.cssText = "";
+      back.title = parts.preview ? "Close preview" : "Leave the test";
+      back.setAttribute("aria-label", back.title);
+      back.textContent = parts.preview ? "✕" : "←";
+      barTop.insertBefore(back, barTop.firstChild);
+    }
+    const timer = barTop.querySelector("strong");
+    if (parts.preview) {
+      const tag = document.createElement("span");
+      tag.className = "ea-exam-pv";
+      tag.textContent = "PREVIEW";
+      if (timer) timer.after(tag); else barTop.appendChild(tag);
+    }
+    const allq = barTop.querySelector(".ea-allq");
+    const gap = document.createElement("span");
+    gap.className = "ea-exam-gap";
+    if (allq) barTop.insertBefore(gap, allq); else barTop.appendChild(gap);
+    if (pills) { pills.classList.add("ea-exam-pills"); barTop.insertBefore(pills, gap); }
+    if (player) { player.classList.add("ea-exam-player"); barTop.insertBefore(player, gap); }
+
+    // A− / A+ : bigger or smaller text, kept on this phone
+    const sizes = [0.9, 1, 1.12, 1.25, 1.4];
+    let z = Number(store.get("eaExamZoom")) || 1;
+    if (!sizes.includes(z)) z = 1;
+    const applyZoom = () => { body.style.zoom = String(z); };
+    applyZoom();
+    const sz = document.createElement("div");
+    sz.className = "ea-exam-size";
+    [["A−", -1], ["A+", 1]].forEach(([t, d]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = t;
+      b.setAttribute("aria-label", d < 0 ? "Smaller text" : "Bigger text");
+      b.addEventListener("click", () => {
+        const k = Math.max(0, Math.min(sizes.length - 1, sizes.indexOf(z) + d));
+        z = sizes[k];
+        store.set("eaExamZoom", String(z));
+        applyZoom();
+      });
+      sz.appendChild(b);
+    });
+    barTop.insertBefore(sz, allq || null);
+    if (parts.submit) {
+      const sb = document.createElement("button");
+      sb.type = "button";
+      sb.className = "ea-exam-sub";
+      sb.textContent = "Submit";
+      sb.addEventListener("click", () => parts.submit());
+      barTop.appendChild(sb);
+    }
+
+    // Bottom: question numbers, Review, ‹ ›
+    const nb = document.createElement("div");
+    nb.className = "ea-numbar";
+    body.after(nb);
+    if (toggle) { toggle.classList.add("ea-exam-switch"); nb.after(toggle); }
+
+    const o = kit ? kit.opts : null;
+    const groups = o && o.labels && o.labels.length ? o.labels : [{ name: "", from: 0, to: (o ? o.total : 1) - 1 }];
+
+    function update() {
+      if (!kit || !nb.isConnected) return;
+      const last = kit.last();
+      const part = Math.max(0, Math.min(groups.length - 1, parts.part ? parts.part() : 0));
+      nb.innerHTML = "";
+      const nums = document.createElement("div");
+      nums.className = "nums";
+      nb.appendChild(nums);
+      groups.forEach((g, k) => {
+        let done = 0;
+        for (let i = g.from; i <= g.to; i++) if (o.isAnswered(i)) done++;
+        if (k !== part) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "part";
+          b.textContent = (g.name || "Part " + (k + 1)) + " · " + done + "/" + (g.to - g.from + 1);
+          b.addEventListener("click", () => { kit.seen(g.from); parts.go(g.from); });
+          nums.appendChild(b);
+          return;
+        }
+        if (groups.length > 1) {
+          const lb = document.createElement("b");
+          lb.textContent = g.name || "Part " + (k + 1);
+          nums.appendChild(lb);
+        }
+        for (let i = g.from; i <= g.to; i++) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "n" + (o.isAnswered(i) ? " done" : "") + (kit.isFlagged(i) ? " flag" : "") + (i === last ? " now" : "");
+          b.textContent = String(i + 1);
+          b.setAttribute("aria-label", "Question " + (i + 1) + (o.isAnswered(i) ? ", answered" : "") +
+            (kit.isFlagged(i) ? ", review later" : ""));
+          b.addEventListener("click", () => { kit.seen(i); parts.go(i); update(); });
+          nums.appendChild(b);
+        }
+      });
+      const side = document.createElement("div");
+      side.className = "side";
+      nb.appendChild(side);
+      const rv = document.createElement("button");
+      rv.type = "button";
+      rv.className = "rv" + (kit.isFlagged(last) ? " on" : "");
+      rv.textContent = (kit.isFlagged(last) ? "⚑" : "⚐") + " Review";
+      rv.title = "Mark question " + (last + 1) + " to review later";
+      rv.addEventListener("click", () => { kit.toggle(last); update(); });
+      side.appendChild(rv);
+      [["‹", -1], ["›", 1]].forEach(([t, d]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = t;
+        b.setAttribute("aria-label", d < 0 ? "Previous question" : "Next question");
+        b.addEventListener("click", () => {
+          const i = Math.max(0, Math.min(o.total - 1, last + d));
+          kit.seen(i);
+          parts.go(i);
+          update();
+        });
+        side.appendChild(b);
+      });
+      const now = nums.querySelector(".now");
+      if (now) {
+        const l = now.offsetLeft - nums.offsetLeft;
+        if (l < nums.scrollLeft || l > nums.scrollLeft + nums.clientWidth - 40) nums.scrollLeft = Math.max(0, l - 60);
+      }
+    }
+
+    // The question the student is on: the last one touched
+    const touch = e => {
+      const r = e.target && e.target.closest ? e.target.closest("[data-q]") : null;
+      if (r && kit) { const i = Number(r.dataset.q); if (!isNaN(i)) kit.seen(i); }
+    };
+    body.addEventListener("focusin", touch);
+    body.addEventListener("click", touch);
+    if (kit) kit.onSeen(() => update());
+
+    // Leaving the test (any way) gives the app its normal look back
+    const done = () => { document.body.classList.remove("ea-exam-on"); };
+    const watch = new MutationObserver(() => { if (!wrap.isConnected) { done(); watch.disconnect(); } });
+    watch.observe(document.body, { childList: true, subtree: true });
+
+    // (the first update comes with the test's first draw)
+    return {
+      update,
+      // put the scroll back at the top (and both halves when side by side)
+      top() {
+        body.scrollTop = 0;
+        body.querySelectorAll(".ea-split > div").forEach(d => { d.scrollTop = 0; });
+      },
+      split(on) { body.classList.toggle("ea-exam-splitmode", !!on); }
+    };
+  }
+
+  window.eaTestKit = { create, highlighter, timeNotice, exam };
 })();
