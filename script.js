@@ -1670,6 +1670,7 @@ async function renderAdminStudents(keep) {
     ]);
 
     const list = $("studentsList");
+    if (!list || !$("studentCount")) return;   // the admin left this page while it was loading
 
     $("studentCount").textContent =
       "Total registered students: " + studentSnap.size;
@@ -1711,8 +1712,8 @@ async function renderAdminStudents(keep) {
 
   } catch (error) {
     console.error("Student loading error:", error);
-    $("studentsList").textContent =
-      "Error loading students: " + error.message;
+    const box = $("studentsList");
+    if (box) box.textContent = "Error loading students: " + error.message;
   }
 }
 
