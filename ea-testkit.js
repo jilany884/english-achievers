@@ -503,6 +503,8 @@ body.ea-exam-on{overflow:hidden}
 .ea-exam .ea-exam-size button{background:transparent;border:0;color:#fff;font-weight:bold;padding:6px 9px;
   font-size:13px;cursor:pointer;line-height:1}
 .ea-exam .ea-exam-size button+button{border-left:1px solid #FFFFFF33}
+.ea-exam .ea-exam-pct{color:#fff;font-weight:bold;font-size:12px;min-width:40px;text-align:center;align-self:center;
+border-left:1px solid #FFFFFF33;border-right:1px solid #FFFFFF33;padding:6px 2px}
 .ea-exam .ea-allq{padding:5px 9px}
 .ea-exam .ea-exam-sub{flex:none;border:0;border-radius:9px;background:#16865B;color:#fff;font-weight:bold;
   font-size:13px;padding:7px 12px;cursor:pointer}
@@ -596,13 +598,15 @@ html.ea-dark .ea-qbox b{color:#AFC4FF}
     if (player) { player.classList.add("ea-exam-player"); barTop.insertBefore(player, gap); }
 
     // A− / A+ : bigger or smaller text, kept on this phone
-    const sizes = [0.9, 1, 1.12, 1.25, 1.4];
+    const sizes = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.5];
     let z = Number(store.get("eaExamZoom")) || 1;
     if (!sizes.includes(z)) z = 1;
-    const applyZoom = () => { body.style.zoom = String(z); };
-    applyZoom();
     const sz = document.createElement("div");
     sz.className = "ea-exam-size";
+    const pct = document.createElement("span");
+    pct.className = "ea-exam-pct";
+    const applyZoom = () => { body.style.zoom = String(z); pct.textContent = Math.round(z * 100) + "%"; };
+    applyZoom();
     [["A−", -1], ["A+", 1]].forEach(([t, d]) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -615,6 +619,7 @@ html.ea-dark .ea-qbox b{color:#AFC4FF}
         applyZoom();
       });
       sz.appendChild(b);
+      if (d < 0) sz.appendChild(pct);
     });
     barTop.insertBefore(sz, allq || null);
     if (parts.submit) {
