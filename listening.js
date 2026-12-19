@@ -242,6 +242,122 @@ function minutesOf(item) {
     : Number(item.minutes) || 20;
 }
 
+// =====================================
+// ADMIN: MAKE THE RECORDING WITH KOKORO (on GitHub)
+// audioJobs/{id}: the Admin asks; the notify job starts the GitHub
+// workflow "Make Listening audio" (audio-job/run.py), which makes ONE
+// recording for the whole test and writes the link back here.
+// =====================================
+function kokoroPanel(parent, apply) {
+  if (!profile || profile.role !== "admin") return;
+  const box = add(parent, "details", "",
+    "margin:10px 0 0;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid #E1E6EF");
+  add(box, "summary", "🎧 Make the recording here (free, Kokoro voices)", "cursor:pointer;font-weight:bold;color:#1A2270");
+  add(box, "p", "Paste the whole test file: the PART headings, the speakers and the script. " +
+    "GitHub makes ONE recording for the whole test, like the real IELTS, with the reading and checking pauses. " +
+    "It starts within 10 minutes and takes about 15–30 minutes. You can close the app meanwhile.",
+    MUTED + ";margin:8px 0;line-height:1.5");
+  const ta = document.createElement("textarea");
+  ta.rows = 6;
+  ta.placeholder = "##################################################\n  PART 1\n##################################################\n...";
+  ta.style.cssText = INPUT + ";font-family:monospace;font-size:12px";
+  box.appendChild(ta);
+  const go = add(box, "button", "▶ Make the recording", BTN + ";width:100%");
+  go.type = "button";
+  const msg = add(box, "p", "", "font-size:13px;margin:8px 0 0;white-space:pre-wrap");
+  const list = add(box, "div", "", "margin-top:10px");
+
+  const titleOf = text => {
+    const t = text.match(/LISTENING PRACTICE TEST\s+([A-Z0-9]+)/i);
+    if (t) return "Listening Test " + t[1].toUpperCase();
+    const m = text.match(/^\s*Title:\s*(.+)$/m);
+    return (m ? m[1] : "Listening test").trim().slice(0, 150);
+  };
+  const ms = v => !v ? 0 : typeof v.toMillis === "function" ? v.toMillis() : v.seconds ? v.seconds * 1000 : 0;
+  const mmss = sec => Math.floor(sec / 60) + " min " + String(Math.round(sec % 60)).padStart(2, "0") + " s";
+
+  go.addEventListener("click", async () => {
+    const text = ta.value.trim();
+    msg.style.color = "#C0392B";
+    if (!/PART\s+1/i.test(text) || !/--- Script ---/i.test(text)) {
+      msg.textContent = "Paste the whole test file, with the PART headings and the \"--- Script ---\" lines.";
+      return;
+    }
+    if (text.length > 190000) { msg.textContent = "The text is too long."; return; }
+    go.disabled = true;
+    try {
+      await setDoc(doc(collection(db, "audioJobs")), {
+        text, title: titleOf(text), by: auth.currentUser.uid,
+        byName: String(profile.name || "Admin").replace(/[<>]/g, "").slice(0, 80),
+        status: "queued", createdAt: serverTimestamp()
+      });
+      ta.value = "";
+      msg.style.color = "#16865B";
+      msg.textContent = "✓ Sent. It starts within 10 minutes. This box shows when it is ready.";
+      load();
+    } catch (e) {
+      msg.textContent = "Could not send: " + e.message + (/permission/i.test(e.message) ? " (publish the new Firestore rules first)" : "");
+    }
+    go.disabled = false;
+  });
+
+  let timer = null;
+  async function load() {
+    let jobs = [];
+    try {
+      const snap = await getDocs(query(collection(db, "audioJobs"), where("by", "==", auth.currentUser.uid)));
+      snap.forEach(d => jobs.push({ id: d.id, ...d.data() }));
+    } catch (e) { list.textContent = ""; return; }
+    jobs.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+    jobs = jobs.slice(0, 4);
+    list.innerHTML = "";
+    jobs.forEach(j => {
+      const row = add(list, "div", "", "border-top:1px solid #EEF0F7;padding:10px 0");
+      const top = add(row, "div", "", "display:flex;justify-content:space-between;align-items:center;gap:8px");
+      add(top, "b", j.title || "Listening test", "font-size:14px;color:#10173A");
+      const del = add(top, "button", "✕", "border:0;background:#F1F3F9;border-radius:8px;width:30px;height:30px;cursor:pointer;color:#5A6482");
+      del.type = "button";
+      del.title = "Remove from this list";
+      del.addEventListener("click", async () => {
+        if (!(await eaConfirm("Remove this request from the list? (The recording file itself stays.)"))) return;
+        try { await deleteDoc(doc(db, "audioJobs", j.id)); load(); } catch (e) { msg.textContent = "Not removed: " + e.message; }
+      });
+      const st = add(row, "div", "", "margin-top:6px;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:bold");
+      if (j.status === "done" && j.url) {
+        st.style.cssText += ";background:#E5F4EC;color:#17724B";
+        st.textContent = "✓ Ready · " + mmss(j.seconds || 0) + (j.parts ? " · " + j.parts.length + " parts" : "");
+        if (j.parts && j.parts.length) {
+          add(row, "div", j.parts.map(p => "Part " + p.n + " starts at " + mmss(p.start || 0).replace(" min ", ":").replace(" s", "")).join(" · "),
+            MUTED + ";margin:6px 0 0;font-size:12px");
+        }
+        const player = document.createElement("audio");
+        player.controls = true;
+        player.preload = "none";
+        player.src = j.url;
+        player.style.cssText = "width:100%;margin-top:8px";
+        row.appendChild(player);
+        const use = add(row, "button", "✓ Put this recording in Part 1 (it plays for all parts)", BTN + ";width:100%;margin-top:8px;background:#17724B");
+        use.type = "button";
+        use.addEventListener("click", () => {
+          apply(j);
+          msg.style.color = "#16865B";
+          msg.textContent = "✓ The recording link is in Part 1" + (j.parts && j.parts.length ? ", and the scripts are in the parts' transcript boxes" : "") + ". Check the questions, then save the test.";
+        });
+      } else if (j.status === "failed") {
+        st.style.cssText += ";background:#FDECEE;color:#C8102E";
+        st.textContent = "✗ Not made: " + (j.error || "unknown problem");
+      } else {
+        st.style.cssText += ";background:#FFF4E0;color:#9A5B00";
+        st.textContent = j.status === "working" ? "🎙️ " + (j.progress || "Making the recording…")
+          : j.status === "starting" ? "⏳ Starting on GitHub…" : "⏳ Waiting to start (within 10 minutes)…";
+      }
+    });
+    clearTimeout(timer);
+    if (jobs.some(j => j.status !== "done" && j.status !== "failed") && box.isConnected) timer = setTimeout(load, 30000);
+  }
+  box.addEventListener("toggle", () => { if (box.open) load(); });
+}
+
 function isFullTest(item) {
   return sectionsOf(item).length > 1;
 }
@@ -3146,6 +3262,20 @@ function testForm(parent, batches, item, onSave) {
     "Parts 2–4 empty – they continue the same recording.\n\n" +
     "Direct MP3 links (ending in .mp3) and Dropbox links also work.",
     "white-space:pre-wrap;line-height:1.6;margin-top:8px;color:#17233B");
+
+  // Admin: make the recording on GitHub with Kokoro and put it in Part 1
+  kokoroPanel(parent, job => {
+    const datas = sections.map(x => ({ title: x.title.value, audio: x.audio.value, transcript: x.passage.value, questions: rawQuestions(x) }));
+    (job.parts || []).forEach((p, i) => {
+      if (i >= MAX_SECTIONS) return;
+      if (!datas[i]) datas[i] = { title: "", audio: "", transcript: "", questions: [] };
+      if (!String(datas[i].transcript || "").trim()) datas[i].transcript = p.transcript || "";
+    });
+    if (!datas.length) datas.push({ title: "", audio: "", transcript: "", questions: [] });
+    datas[0].audio = job.url;
+    for (let i = 1; i < datas.length; i++) if (/\/kokoro\//.test(datas[i].audio || "")) datas[i].audio = "";   // one recording for the whole test
+    rebuild(datas);
+  });
 
   const totalLine = add(parent, "p", "",
     "margin:8px 0;padding:8px 12px;border-radius:10px;background:#111A30;" +

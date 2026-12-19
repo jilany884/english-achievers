@@ -1,0 +1,4 @@
+kokoro>=0.9.4
+soundfile>=0.12
+firebase-admin>=6.5
+requests>=2.31

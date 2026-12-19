@@ -920,6 +920,22 @@ service cloud.firestore {
     }
 
     // ---------- SPEAKING PARTNER (student ↔ student audio practice) ----------
+    // Listening recordings made on GitHub with Kokoro (audio-job/run.py).
+    // Admin asks for one; only the GitHub job (admin key) updates it.
+    match /audioJobs/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly(['text', 'title', 'by', 'byName', 'status', 'createdAt']) &&
+        request.resource.data.status == 'queued' &&
+        request.resource.data.by == request.auth.uid &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() > 50 && request.resource.data.text.size() < 200000 &&
+        request.resource.data.title is string && request.resource.data.title.size() <= 150 &&
+        request.resource.data.byName is string && request.resource.data.byName.size() <= 80 &&
+        request.resource.data.createdAt == request.time;
+      allow update: if false;
+    }
+
     match /appSettings/{id} {
       allow read: if signedIn();
       allow write: if isAdmin();

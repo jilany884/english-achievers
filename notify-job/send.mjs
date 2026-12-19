@@ -12,6 +12,7 @@
 // Needs the secret FIREBASE_SERVICE_ACCOUNT (the JSON key).
 // =====================================================
 
+import { appendFileSync } from "node:fs";
 import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore, Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
@@ -530,6 +531,27 @@ await step("cleanup", async () => {
   old.docs.forEach(d => w.delete(d.ref));
   await w.commit();
   log("deleted", old.size, "old notification(s)");
+});
+
+// Listening recordings (audioJobs): a new request starts the "Make Listening audio"
+// workflow (notify.yml reads the "audio=1" line below).
+await step("audio jobs", async () => {
+  let start = false;
+  const waiting = await db.collection("audioJobs").where("status", "in", ["queued", "starting"]).get();
+  for (const d of waiting.docs) {
+    const j = d.data();
+    if (j.status === "queued") {
+      await d.ref.update({ status: "starting", startedAt: Timestamp.fromMillis(now), progress: "Starting on GitHub…" });
+      start = true;
+    } else if (now - ms(j.startedAt) > 40 * 60000) {
+      await d.ref.update({ status: "queued", progress: "" });     // GitHub did not pick it up: try again next time
+    }
+  }
+  const working = await db.collection("audioJobs").where("status", "==", "working").get();
+  for (const d of working.docs) {
+    if (now - ms(d.data().startedAt) > 100 * 60000) await d.ref.update({ status: "failed", error: "It took too long. Please try again.", progress: "" });
+  }
+  if (start && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "audio=1\n");
 });
 
 await stateRef.set({ lastRun: Timestamp.fromMillis(now), lastMade: made, lastSent: sent, lastError: state.err || "" }, { merge: true });

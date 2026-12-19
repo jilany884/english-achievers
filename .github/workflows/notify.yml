@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
-      actions: write        # only for "Keep the schedule alive" below
+      actions: write        # "Start Listening recordings" and "Keep the schedule alive" below
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,11 +28,20 @@ jobs:
         working-directory: notify-job
         run: npm install --no-audit --no-fund
       - name: Send
+        id: send
         working-directory: notify-job
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: node send.mjs
+
+      # A Listening recording was asked for in the app (audioJobs): make it
+      - name: Start Listening recordings
+        if: steps.send.outputs.audio == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run make-audio.yml -R ${{ github.repository }} --ref main
 
       # GitHub stops scheduled jobs after 60 days without changes in the repo.
       # Once a day this tells GitHub the job is still wanted.
