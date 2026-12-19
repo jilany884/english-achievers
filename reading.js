@@ -253,6 +253,24 @@ function labelsOf(q) {
 //   MCQ   | question | A) ... ; B) ... ; C) ... | B
 //   MATCH | paragraph or statement | i) ... ; ii) ... ; iii) ... | ii
 //   GAP   | sentence with ______ | answer/other accepted answer
+// Paragraphs of a passage with their letters. When the text already has its own letters
+// ("A. The primary reason…"), those are used and an intro without a letter gets none;
+// otherwise every paragraph gets A, B, C… in order.
+function paragraphsOf(passage) {
+  const paras = String(passage || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  const re = /^([A-Z])\s*[.):]\s+/;
+  const own = paras.filter(p => re.test(p)).length >= 2;
+  return paras.map((p, i) => {
+    if (!own) return { label: String.fromCharCode(65 + i), text: p, own: false };
+    const m = p.match(re);
+    if (m) return { label: m[1], text: p.slice(m[0].length), own: true };
+    // text before the first lettered paragraph: a short subtitle, then the intro
+    const intro = !paras.slice(0, i).some(x => re.test(x));
+    const kind = !intro ? "" : (i === 0 && p.length < 120 && !/[.?!]$/.test(p)) ? "subtitle" : "intro";
+    return { label: "", text: p, own: true, kind };
+  });
+}
+
 function parseQuestions(text) {
   const questions = [];
   const errors = [];
@@ -1135,11 +1153,13 @@ function runTest(item, me) {
         "Questions " + (first + 1) + "–" + (first + qs.length),
         MUTED + ";margin:0 0 12px");
 
-      (s.passage || "").split(/\n\s*\n/).filter(p => p.trim()).forEach((para, i) => {
-        const p = add(pCard, "p", "", "line-height:1.8;margin:0 0 14px;font-size:15px");
+      paragraphsOf(s.passage).forEach(({ label, text, kind }, i) => {
+        const p = add(pCard, "p", "", "line-height:1.8;margin:0 0 14px;font-size:15px" +
+          (kind === "subtitle" ? ";font-style:italic;font-weight:bold;text-align:center;margin-bottom:6px" :
+           kind === "intro" ? ";font-style:italic;color:#4A5670" : ""));
         p.dataset.hl = current + "-" + i;
-        add(p, "strong", String.fromCharCode(65 + i) + "  ", "color:#B18A42");
-        p.appendChild(document.createTextNode(para.trim()));
+        if (label) add(p, "strong", label + "  ", "color:#B18A42");
+        p.appendChild(document.createTextNode(text));
       });
       if (marker) marker.apply(pCard);
 
@@ -3076,9 +3096,14 @@ function testForm(parent, batches, item, onSave) {
 
     const info = add(box, "p", "", MUTED + ";margin:-6px 0 8px");
     const countParas = () => {
-      const n = passage.value.split(/\n\s*\n/).filter(p => p.trim()).length;
+      const paras = paragraphsOf(passage.value);
+      const n = paras.length;
       const words = (passage.value.match(/\S+/g) || []).length;
-      info.textContent = n ? n + " paragraph(s) · " + words + " words" : "";
+      const own = paras.some(p => p.own);
+      const labels = paras.map(p => p.label).filter(Boolean);
+      info.textContent = n ? n + " paragraph(s) · " + words + " words" +
+        (labels.length ? " · letters " + labels[0] + "–" + labels[labels.length - 1] +
+          (own ? " (from the text; paragraphs without a letter show none)" : " (added A, B, C…)") : "") : "";
     };
     passage.addEventListener("input", countParas);
     countParas();
