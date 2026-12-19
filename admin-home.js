@@ -127,6 +127,7 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad-kpi .ad-kn{font-size:26px;font-weight:800;line-height:1.15}
 .ad-kpi .ad-ks{font-size:12.5px;font-weight:700;line-height:1.4}
 .ad-kpi > div:last-child{min-width:0;flex:1}
+.ad-board-eye{display:none}
 .ad-two{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
 .ad-card{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:18px;min-width:0}
 .ad-ch{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
@@ -172,6 +173,22 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
   .ad-pillars{grid-template-columns:1fr}
   .ad-kpi{flex-direction:column;align-items:flex-start;gap:8px}
   .ad-kpi .ad-kn{font-size:22px}
+  /* phone: main numbers on a navy board, the rest as small white cards */
+  .ad-kpis{gap:8px}
+  html:not(.ea-x) body .ad-kpis .ad-kpi{padding:10px 12px;border-radius:14px!important;gap:2px;box-shadow:0 4px 12px rgba(15,26,61,.05)!important}
+  .ad-kpis .ad-kpi .ad-ki{display:none}
+  .ad-kpis .ad-kpi .ad-kl{font-size:11.5px}
+  .ad-kpis .ad-kpi .ad-kn{font-size:20px;margin:1px 0}
+  .ad-kpis .ad-kpi .ad-ks{font-size:11px;line-height:1.35}
+  .ad-kpis.ad-board{position:relative;background:linear-gradient(135deg,#1B2667,#0E1540);border-radius:18px;padding:32px 12px 12px;gap:8px}
+  .ad-kpis.ad-board .ad-board-eye{display:block;position:absolute;top:12px;left:15px;color:#F2C45A;font-size:10.5px;font-weight:800;letter-spacing:1.2px}
+  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi{background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.13)!important;
+    border-bottom:1px solid rgba(255,255,255,.13)!important;box-shadow:none!important;border-radius:12px!important;flex-direction:row;align-items:center;gap:9px;padding:9px 10px}
+  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-ki{display:grid;width:24px;height:24px;background:transparent!important;color:#F2C45A!important}
+  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-kl{color:#C9D0F2!important}
+  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-kn{color:#fff!important;font-size:19px}
+  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-ks{color:#9FD8B5!important}
+  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi[data-warn] .ad-ks{color:#FFB3BC!important}
 }
 
 /* Side menu */
@@ -421,6 +438,7 @@ function kpi(parent, ic, bg, ink, label, num, sub, subInk, page) {
   add(t, "div", num, "ad-kn");
   const s = add(t, "div", sub, "ad-ks");
   s.style.color = subInk || ink;
+  if ((subInk || ink) === "#C8102E" && page !== "adminTests") k.dataset.warn = "1";   // a problem: light red on the phone's navy board
   if (page) k.addEventListener("click", () => open(page));
   return k;
 }
@@ -602,7 +620,8 @@ function draw() {
 
   // =========================== 01 MANAGEMENT
   const m = sectionHead(root, "adSecM", "01", "Management", "Students, teachers, batches and tests");
-  const k1 = add(m, "div", null, "ad-kpis");
+  const k1 = add(m, "div", null, "ad-kpis ad-board");
+  add(k1, "div", "AT A GLANCE", "ad-board-eye");   // shown on phones only
   const activeBatches = D.batches.filter(b => b.status !== "inactive" && b.status !== "archived");
   const mix = {};
   const COURSE_FULL = { academic: "Academic", general: "General Training", spoken: "Spoken English", mixed: "Mixed" };
