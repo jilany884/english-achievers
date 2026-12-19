@@ -5,6 +5,7 @@
 #    with the reading/checking pauses), uploads it to Supabase (listening-audio bucket,
 #    public) and writes the link + where each part starts back to the job.
 # Secrets: FIREBASE_SERVICE_ACCOUNT, SUPABASE_SERVICE_KEY (GitHub Secrets only).
+import random
 import json
 import os
 import sys
@@ -48,9 +49,14 @@ def make(job_id, ref, text):
     if not parts:
         raise RuntimeError('No "PART 1" headings found. Paste the whole test file, with the ##### lines around each PART.')
     pieces, out_parts, t = [], [], 0.0
+    # Different voices for every test: a random announcer for the whole test,
+    # and a random turn of the speaker voices
+    rng = random.SystemRandom()
+    shift = rng.randrange(1000)
+    over = {"Announcer": rng.choice(K.MALE)}
     for part in parts:
         ref.update({"progress": f"Making Part {part['n']} of {len(parts)}…"})
-        voices = K.choose_voices(part, {})
+        voices = K.choose_voices(part, over, shift)
         audio = K.render(K.plan(part, voices))
         out_parts.append({
             "n": part["n"], "start": round(t, 1),

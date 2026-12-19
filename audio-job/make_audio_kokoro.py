@@ -72,9 +72,11 @@ def parse(text):
     return parts
 
 
-def choose_voices(part, over):
+def choose_voices(part, over, shift=0):
+    # shift changes the voices from test to test (0 = the old fixed choice)
     used = {over.get("Announcer", ANNOUNCER)}
-    rot = lambda lst: lst[(part["n"] - 1) % len(lst):] + lst[:(part["n"] - 1) % len(lst)]
+    k0 = part["n"] - 1 + shift
+    rot = lambda lst: lst[k0 % len(lst):] + lst[:k0 % len(lst)]
     def pick(lst):
         for v in rot(lst):
             if v not in used:
