@@ -248,15 +248,23 @@
     if (meta) meta.setAttribute("content", on ? "#0B0F2A" : "#1A2270");
   }
 
+  // The Login page always keeps its own red design (verify.js pauses dark mode there)
+  var paused = false;
+
   inject();
   apply(saved());
-  document.addEventListener("DOMContentLoaded", function () { apply(saved()); });
+  document.addEventListener("DOMContentLoaded", function () { apply(paused ? false : saved()); });
 
   window.eaDark = {
     on: function () { return root.classList.contains("ea-dark"); },
     set: function (on) {
       try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* private mode: this visit only */ }
-      apply(on);
+      apply(paused ? false : on);
+    },
+    pause: function (p) {
+      if (paused === !!p) return;
+      paused = !!p;
+      apply(paused ? false : saved());
     }
   };
 })();

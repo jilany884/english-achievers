@@ -678,6 +678,8 @@ onAuthStateChanged(auth, async user => {
       const on = !sec.classList.contains("hidden");
       document.body.classList.toggle("ea-auth-on", on);
       document.documentElement.classList.toggle("ea-auth-on", on);
+      // Login keeps its own colours: no dark mode here, so every icon stays visible
+      if (window.eaDark && window.eaDark.pause) window.eaDark.pause(on);
     };
     new MutationObserver(sync).observe(sec, { attributes: true, attributeFilter: ["class"] });
     sync();
