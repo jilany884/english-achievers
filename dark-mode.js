@@ -39,7 +39,10 @@
     "html.ea-dark #studentDashboard .skill-card span,html.ea-dark #studentDashboard .skill-card small{color:" + C.muted + "}",
     "html.ea-dark .auth-tabs{background:" + C.panel + "}",
     "html.ea-dark .avatar{background-color:" + C.blueTile + "!important;color:" + C.blue + "}",
-    "html.ea-dark input,html.ea-dark select,html.ea-dark textarea{background:" + C.panel + "!important;color:" + C.text + "!important;border-color:" + C.line + "!important}",
+    "html.ea-dark{color-scheme:dark}",
+    // phones (Android WebView/Chrome) can keep a dark text fill in boxes: set it too
+    "html.ea-dark input,html.ea-dark select,html.ea-dark textarea{background:" + C.panel + "!important;color:" + C.text + "!important;-webkit-text-fill-color:" + C.text + "!important;caret-color:" + C.text + ";opacity:1!important;border-color:" + C.line + "!important}",
+    "html.ea-dark input::placeholder,html.ea-dark textarea::placeholder{-webkit-text-fill-color:" + C.muted + "!important}",
     "html.ea-dark input::placeholder,html.ea-dark textarea::placeholder{color:" + C.muted + "}",
     "html.ea-dark hr{border-top-color:" + C.line + "}",
     // "More" round icons and quick actions on Home
