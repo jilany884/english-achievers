@@ -452,8 +452,18 @@ function parseQuestions(text) {
       return;
     }
 
+    // WHERE / WHY add the "where is the answer" line and the explanation
+    // to the question above (students see them only after the test)
+    if (type === "WHERE" || type === "WHY") {
+      const last = questions[questions.length - 1];
+      if (!last) { errors.push("Line " + n + ": " + type + " must come after a question."); return; }
+      const txt = parts.slice(1).join(" | ").trim().slice(0, 1000);
+      if (type === "WHERE") last.evidence = txt; else last.why = txt;
+      return;
+    }
+
     if (!TYPES[type]) {
-      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH or GAP.");
+      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH, GAP, WHERE or WHY.");
       return;
     }
 
@@ -2657,6 +2667,17 @@ function evidenceField(card, q) {
   ev.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
   ev.addEventListener("input", () => { q.evidence = ev.value; });
   evBox.appendChild(ev);
+  if (q.why) evBox.open = true;
+  add(evBox, "div", "💡 Why is this the answer? (optional – the trap, shown after the test)",
+    "color:#65718A;font-weight:bold;margin:8px 0 0");
+  const why = document.createElement("textarea");
+  why.rows = 2;
+  why.maxLength = 1000;
+  why.value = q.why || "";
+  why.placeholder = "e.g. 9.30 is when the bus leaves, not the latest time to arrive.";
+  why.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
+  why.addEventListener("input", () => { q.why = why.value; });
+  evBox.appendChild(why);
 }
 
 function questionBuilder(parent, initial, numberOffset, onChange) {
@@ -3115,6 +3136,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
           for (let k = 1; k < q.pick; k++) {
             clean.push({ type: "MCQ", pickNext: true, text, options: filled, answer: out.answer });
@@ -3142,6 +3164,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
           return;
         }
@@ -3162,6 +3185,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         if ((q.heading || "").trim()) out.heading = q.heading.trim();
         if (q.image) out.image = q.image;
         if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
         clean.push(out);
       });
 
@@ -3265,10 +3289,11 @@ function testForm(parent, batches, item, onSave) {
 
   // Admin: make the recording on GitHub with Kokoro and put it in Part 1
   kokoroPanel(parent, job => {
-    const datas = sections.map(x => ({ title: x.title.value, audio: x.audio.value, transcript: x.passage.value, questions: rawQuestions(x) }));
+    const datas = sections.map(x => ({ title: x.title.value, audio: x.audio.value, start: x.start, transcript: x.passage.value, questions: rawQuestions(x) }));
     (job.parts || []).forEach((p, i) => {
       if (i >= MAX_SECTIONS) return;
       if (!datas[i]) datas[i] = { title: "", audio: "", transcript: "", questions: [] };
+      datas[i].start = typeof p.start === "number" ? p.start : null;
       if (!String(datas[i].transcript || "").trim()) datas[i].transcript = p.transcript || "";
     });
     if (!datas.length) datas.push({ title: "", audio: "", transcript: "", questions: [] });
@@ -3390,6 +3415,7 @@ function testForm(parent, batches, item, onSave) {
     add(box, "p", "Questions for this part", "margin:12px 0 4px;font-weight:bold;font-size:14px");
 
     entry.audio = audio;
+    entry.start = typeof data.start === "number" ? data.start : null;   // where this part starts in the Kokoro recording
     entry.title = sTitle;
     entry.passage = passage;
     entry.countParas = countParas;
@@ -3418,6 +3444,7 @@ function testForm(parent, batches, item, onSave) {
     const data = datas || sections.map(s => ({
       title: s.title.value,
       audio: s.audio.value,
+      start: s.start,
       transcript: s.passage.value,
       questions: rawQuestions(s)
     }));
@@ -3479,12 +3506,15 @@ function testForm(parent, batches, item, onSave) {
       const result = s.builder.collect(prefix);
       errors.push(...result.errors);
       if (!s.builder.count()) errors.push((prefix || "") + "add at least one question.");
-      out.push({
+      const part = {
         title: s.title.value.trim(),
         audio: s.audio.value.trim(),
         transcript: s.passage.value.trim(),
         questions: result.questions
-      });
+      };
+      // start time in the one Kokoro recording ("Listen to this part again")
+      if (typeof s.start === "number" && /\/kokoro\//.test(sections[0].audio.value)) part.start = s.start;
+      out.push(part);
     });
 
     if (errors.length) {

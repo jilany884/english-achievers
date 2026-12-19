@@ -45,6 +45,13 @@ function style() {
 .mk-you{background:#FDECEC;color:#A3222B}.mk-ok{background:#E5F5EC;color:#14724A}
 .mk-ev{margin-top:9px;background:#FFF8E6;border-left:3px solid #E2A928;border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.5;color:#3B3420}
 .mk-ev small{display:block;color:#8A6A12;font-weight:800;font-size:11px;letter-spacing:.3px;margin-bottom:2px}
+.mk-ins{font-size:12px;color:#5A6482;background:#F1F3F9;border-radius:8px;padding:5px 9px;margin:6px 0 2px;font-weight:600;line-height:1.4}
+.mk-opts{display:grid;gap:5px;margin:0 0 9px}.mk-opts div{font-size:13.5px;border-radius:9px;padding:7px 10px;border:1px solid #E1E6EF;background:#fff;display:flex;gap:8px;line-height:1.4}
+.mk-opts div b{flex:none;min-width:18px}.mk-opts .y{background:#FDECEC;border-color:#F3B8BE;color:#A3222B}.mk-opts .g{background:#E5F5EC;border-color:#A9DCC0;color:#14724A}
+.mk-why{margin-top:9px;background:#EEF1FB;border-left:3px solid #2A3A93;border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.5;color:#1C2340}
+.mk-why small{display:block;color:#2A3A93;font-weight:800;font-size:11px;letter-spacing:.3px;margin-bottom:2px}
+.mk-pic{margin:0 0 9px;border:1px solid #E1E6EF;border-radius:10px;overflow:hidden;background:#fff}
+.mk-play{margin-top:9px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:10px 12px;background:#1A2270;color:#fff;font-weight:700;font-size:13.5px;width:100%;cursor:pointer}
 .mk-tip{margin-top:8px;font-size:12.5px;color:#4A5478;line-height:1.45}.mk-tip b{color:#2A3A93}
 .mk-all{margin:22px 0 6px;font-size:16px;color:#1C2340}
 .mk-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}.mk-sum div{background:#fff;border-radius:12px;padding:10px;text-align:center;border:1px solid #E6EAF2}
@@ -115,27 +122,110 @@ export function mistakeCards(wrap, item, answers, api) {
   }
   add(h, "h3", "Learn from your mistakes");
   add(h, "p", wrong.length + " wrong out of " + qs.length + ". They are saved in My mistakes, so you can practise them again.");
-  wrong.forEach(([q, i]) => card(wrap, q, i, answers[i], api));
+  const where = placeOf(item);
+  wrong.forEach(([q, i]) => card(wrap, q, i, answers[i], api, where(i)));
   add(wrap, "h3", "All your answers", "mk-all");
 }
 
-function card(parent, q, i, given, api) {
+// Part, instructions, picture and recording of question i
+function placeOf(item) {
+  const secs = item && Array.isArray(item.sections) && item.sections.length ? item.sections : null;
+  const flat = [];
+  (secs || [{ questions: (item && item.questions) || [] }]).forEach((sec, k) => (sec.questions || []).forEach((q, j) => flat.push({ k, j, sec })));
+  return i => {
+    const at = flat[i];
+    if (!at) return {};
+    const qs = at.sec.questions || [];
+    let instr = "", image = "";
+    for (let x = at.j; x >= 0; x--) {
+      if (!instr && qs[x] && qs[x].instruction) instr = qs[x].instruction;
+      if (!image && qs[x] && qs[x].image) image = qs[x].image;
+      if (instr) break;
+    }
+    let audio = "", start = null;
+    if (secs) {
+      for (let x = at.k; x >= 0; x--) if (secs[x] && secs[x].audio) { audio = secs[x].audio; break; }
+      start = typeof at.sec.start === "number" ? at.sec.start : (at.sec.audio ? 0 : null);
+    }
+    return { part: secs && secs.length > 1 ? at.k + 1 : 0, instr, image, audio, start };
+  };
+}
+
+function playable(url) {
+  const m = String(url).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{10,})/);
+  return m ? "https://drive.google.com/uc?export=download&id=" + m[1] : url;
+}
+let mkAudio = null;
+
+function letters(q) {
+  return (q.options || []).map((o, k) => q.labels === "roman"
+    ? ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"][k] : String.fromCharCode(65 + k));
+}
+
+function card(parent, q, i, given, api, at = {}) {
   const c = add(parent, "div", null, "mk-card");
   const qh = add(c, "div", null, "mk-qh");
-  add(qh, "span", "Question " + (i + 1));
+  add(qh, "span", "Question " + (i + 1) + (at.part ? " · Part " + at.part : ""));
   add(qh, "span", typeName(q, api.skill), "mk-tag");
+  if (at.instr) add(c, "div", at.instr, "mk-ins");
+  if (at.image) showChart(add(c, "div", null, "mk-pic"), at.image, "picture");
   add(c, "div", q.text, "mk-qt");
-  const ans = add(c, "div", null, "mk-ans");
-  const y = add(ans, "div", null, "mk-you"); add(y, "span", "Your answer"); add(y, "b", api.answerLabel(q, given));
-  const o = add(ans, "div", null, "mk-ok"); add(o, "span", "Correct answer"); add(o, "b", api.correctLabel(q));
+
+  // multiple choice / matching: every option, yours red, the right one green
+  const opts = q.options || [];
+  const labs = letters(q);
+  const onlyLetters = q.lettersOnly || opts.every((o, k) => String(o).trim().toLowerCase() === String(labs[k]).toLowerCase());
+  if ((q.type === "MCQ" || q.type === "MATCH") && opts.length && !onlyLetters && opts.length <= 10) {
+    const mine = String(given == null ? "" : given).split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+    const right = String(q.answer || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+    const box = add(c, "div", null, "mk-opts");
+    opts.forEach((o, k) => {
+      const l = labs[k].toLowerCase();
+      const ok = right.includes(l), mineHere = mine.includes(l);
+      const row = add(box, "div", null, ok ? "g" : mineHere ? "y" : "");
+      add(row, "b", labs[k]);
+      add(row, "span", o + (ok ? "  ✓" : "") + (mineHere && !ok ? "  ✗ your answer" : ""));
+    });
+  } else {
+    const ans = add(c, "div", null, "mk-ans");
+    const y = add(ans, "div", null, "mk-you"); add(y, "span", "Your answer"); add(y, "b", api.answerLabel(q, given));
+    const o = add(ans, "div", null, "mk-ok"); add(o, "span", "Correct answer"); add(o, "b", api.correctLabel(q));
+  }
   if (q.evidence) {
     const ev = add(c, "div", null, "mk-ev");
     add(ev, "small", api.skill === "listening" ? "WHERE YOU HEAR IT" : "WHERE THE ANSWER IS");
     add(ev, "div", q.evidence);
   }
+  if (q.why) {
+    const w = add(c, "div", null, "mk-why");
+    const ca = String(api.correctLabel(q));
+    add(w, "small", "WHY THE ANSWER IS " + (q.type === "GAP" ? ca.split(" or ")[0] : ca.split(")")[0]).toUpperCase().slice(0, 40));
+    add(w, "div", q.why);
+  }
   const tip = add(c, "div", null, "mk-tip");
   add(tip, "b", "Tip: ");
   tip.append(tipFor(q, api.skill, given));
+
+  // Listening: play this part of the recording again
+  if (api.skill === "listening" && at.audio && typeof at.start === "number") {
+    const b = add(c, "button", "▶ Listen to this part again", "mk-play");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      if (mkAudio && mkAudio.dataset.btn === String(i) && !mkAudio.paused) {
+        mkAudio.pause();
+        b.textContent = "▶ Listen to this part again";
+        return;
+      }
+      if (mkAudio) { try { mkAudio.pause(); } catch (e) { /* ignore */ } }
+      document.querySelectorAll(".mk-play").forEach(x => { x.textContent = "▶ Listen to this part again"; });
+      mkAudio = new Audio(playable(at.audio));
+      mkAudio.dataset.btn = String(i);
+      const go = () => { try { mkAudio.currentTime = at.start; } catch (e) { /* ignore */ } };
+      mkAudio.addEventListener("loadedmetadata", go, { once: true });
+      mkAudio.play().then(() => { if (mkAudio.currentTime < at.start - 1) go(); b.textContent = "❚❚ Stop"; })
+        .catch(() => { b.textContent = "Could not play the recording"; });
+    });
+  }
   return c;
 }
 
@@ -366,6 +456,11 @@ function practise(queue, n, done) {
       const ev = add(result, "div", null, "mk-ev");
       add(ev, "small", m.skill === "listening" ? "WHERE YOU HEAR IT" : "WHERE THE ANSWER IS");
       add(ev, "div", m.q.evidence);
+    }
+    if (m.q.why) {
+      const w = add(result, "div", null, "mk-why");
+      add(w, "small", "WHY");
+      add(w, "div", m.q.why);
     }
     const tip = add(result, "div", null, "mk-tip");
     add(tip, "b", "Tip: ");

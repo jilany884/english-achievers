@@ -292,8 +292,18 @@ function parseQuestions(text) {
       return;
     }
 
+    // WHERE / WHY add the "where is the answer" line and the explanation
+    // to the question above (students see them only after the test)
+    if (type === "WHERE" || type === "WHY") {
+      const last = questions[questions.length - 1];
+      if (!last) { errors.push("Line " + n + ": " + type + " must come after a question."); return; }
+      const txt = parts.slice(1).join(" | ").trim().slice(0, 1000);
+      if (type === "WHERE") last.evidence = txt; else last.why = txt;
+      return;
+    }
+
     if (!TYPES[type]) {
-      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH or GAP.");
+      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH, GAP, WHERE or WHY.");
       return;
     }
 
@@ -2340,6 +2350,17 @@ function evidenceField(card, q) {
   ev.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
   ev.addEventListener("input", () => { q.evidence = ev.value; });
   evBox.appendChild(ev);
+  if (q.why) evBox.open = true;
+  add(evBox, "div", "💡 Why is this the answer? (optional – the trap, shown after the test)",
+    "color:#65718A;font-weight:bold;margin:8px 0 0");
+  const why = document.createElement("textarea");
+  why.rows = 2;
+  why.maxLength = 1000;
+  why.value = q.why || "";
+  why.placeholder = "e.g. 9.30 is when the bus leaves, not the latest time to arrive.";
+  why.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
+  why.addEventListener("input", () => { q.why = why.value; });
+  evBox.appendChild(why);
 }
 
 function questionBuilder(parent, initial, numberOffset, onChange) {
@@ -2805,6 +2826,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
           for (let k = 1; k < q.pick; k++) {
             clean.push({ type: "MCQ", pickNext: true, text, options: filled, answer: out.answer });
@@ -2832,6 +2854,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
           return;
         }
@@ -2852,6 +2875,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         if ((q.heading || "").trim()) out.heading = q.heading.trim();
         if (q.image) out.image = q.image;
         if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
         clean.push(out);
       });
 
