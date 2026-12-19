@@ -191,7 +191,7 @@ const CSS = `
 body.ea-hx-on #dashboardSection > .dashboard-heading{display:none!important}
 body.ea-hx-on #studentDashboard > :not(.hx-root),body.ea-hx-on #teacherDashboard > :not(.hx-root),
 body.ea-hx-on #staffDashboard > :not(.hx-root){display:none!important}
-body.ea-hx-on:has(#dashboardSection:not(.hidden)) .topbar #ntBell{display:none!important}
+@media (min-width:600px){body.ea-hx-on:has(#dashboardSection:not(.hidden)) .topbar #ntBell{display:none!important}}
 body.ea-hx-on #studentDashboard,body.ea-hx-on #teacherDashboard,body.ea-hx-on #staffDashboard{display:block!important;max-width:none!important}
 body.ea-hx-on #studentDashboard.hidden,body.ea-hx-on #teacherDashboard.hidden,body.ea-hx-on #staffDashboard.hidden{display:none!important}
 .hx-root{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#10173A;padding:2px 0 10px}
@@ -477,6 +477,16 @@ function adopt() {
 function off() {
   document.body.classList.remove("ea-hx-on");
   closeSide();
+  if (window.eaTopbar) window.eaTopbar.clear();
+}
+// phone header (ea-topbar.js): menu button and your picture
+function topbar() {
+  if (!window.eaTopbar || !me || me.status !== "active") return;
+  window.eaTopbar.set({
+    name: me.name, photo: me.photo,
+    menu: openSide,
+    profile: me.role === "staff" ? openSide : () => go("profile")
+  });
 }
 
 onAuthStateChanged(auth, async user => {
@@ -489,6 +499,7 @@ onAuthStateChanged(auth, async user => {
     const p = s.exists() ? s.data() : {};
     if (auth.currentUser && auth.currentUser.uid === user.uid && ROLES.includes(p.role)) {
       me = { ...p, uid: user.uid };
+      topbar();
       setTimeout(() => drawHome(true), 300);
     }
   } catch (e) { /* not important */ }

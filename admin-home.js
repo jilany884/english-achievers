@@ -219,7 +219,7 @@ body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not
   body.ea-admin-on .ad-topmenu{display:none!important}
 }
 /* ===== new dashboard (Dec 2026): search on top, two columns, navy-headed panels ===== */
-body.ea-admin-on:has(#dashboardSection:not(.hidden)) .topbar #ntBell{display:none!important}
+@media (min-width:600px){body.ea-admin-on:has(#dashboardSection:not(.hidden)) .topbar #ntBell{display:none!important}}
 .adx-top{display:flex;align-items:center;gap:12px;margin:2px 0 18px;flex-wrap:wrap}
 .adx-search{position:relative;flex:1 1 260px;max-width:520px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #E2E6F0;
   border-radius:14px;padding:0 14px;height:46px;color:#7A84A0;box-shadow:0 4px 12px rgba(26,34,112,.05)}
@@ -474,6 +474,14 @@ function buildSide() {
 
   const foot = add(side, "div", null, "ad-foot");
   add(foot, "div", "Dream Big – It Will Come True");
+  // the phone header has no ⓘ button, so About is here too
+  if (window.eaNative && window.eaNative.openAbout) {
+    const ab = add(foot, "button");
+    ab.type = "button";
+    ab.innerHTML = icon("help", 18);
+    add(ab, "span", "About this app");
+    ab.addEventListener("click", () => { closeSide(); window.eaNative.openAbout(); });
+  }
   const out = add(foot, "button");
   out.type = "button";
   out.innerHTML = icon("arrow", 18);
@@ -1210,6 +1218,7 @@ onAuthStateChanged(auth, async user => {
   admin = null;
   data = null;
   document.body.classList.remove("ea-admin-on");
+  if (window.eaTopbar) window.eaTopbar.clear();
   adminNav();
   showTabs(null);
   closeSide();
@@ -1225,6 +1234,11 @@ onAuthStateChanged(auth, async user => {
     if (!p || p.role !== "admin") return;
     admin = { ...p, uid: user.uid };
     if (side) side.style.display = "";
+    if (window.eaTopbar) window.eaTopbar.set({
+      name: admin.name || "Admin", photo: admin.photo,
+      menu: openSide,
+      profile: () => { const pr = document.querySelector('[data-page="profile"]'); if (pr) pr.click(); else openSide(); }
+    });
     draw();
     startPresenceWatch();
     refresh();

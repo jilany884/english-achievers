@@ -28,10 +28,11 @@ for f in root.glob("*.js"):
 idx = root / "index.html"
 h = idx.read_text(encoding="utf8")
 h = h.replace("<head>", '<head>\n<meta name="robots" content="noindex,nofollow">', 1)
-banner = ('<div style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;'
-          'background:#C0392B;color:#fff;text-align:center;font:bold 11px/18px sans-serif;'
-          'pointer-events:none;opacity:.9">TEST SITE · not the real app</div>')
-h = h.replace("</body>", banner + "\n</body>", 1)
+# a thin red line at the very top of the page (not over the bottom menu)
+banner = ('<div id="eaTestStrip" style="background:#C0392B;color:#fff;text-align:center;font:bold 11px/18px sans-serif;'
+          'padding-top:env(safe-area-inset-top);pointer-events:none">TEST SITE · not the real app</div>')
+assert h.count("<body>") == 1, "<body> not found in index.html"
+h = h.replace("<body>", "<body>\n" + banner, 1)
 idx.write_text(h, encoding="utf8")
 
 mf = root / "manifest.json"

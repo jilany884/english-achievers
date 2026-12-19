@@ -1164,9 +1164,11 @@ function showLoggedOut() {
 
 async function logout() {
   const button = $("logoutBtn");
+  // keep the button's icon (small phones show only the icon)
+  const label = button ? [...button.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()) : null;
   if (button) {
     button.disabled = true;
-    button.textContent = "Logging out...";
+    if (label) label.textContent = "Logging out...";
   }
 
   try {
@@ -1189,7 +1191,8 @@ async function logout() {
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = "Logout";
+      if (label) label.textContent = "Logout";
+      else if (!button.querySelector(".nt-out")) button.textContent = "Logout";
     }
   }
 }

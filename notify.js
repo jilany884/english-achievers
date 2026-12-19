@@ -120,7 +120,11 @@ function bell() {
     b.innerHTML = BELL;
     out.before(b);
     b.addEventListener("click", openPanel);
-    // small phones: Logout becomes an icon, so the logo, BETA, bell and Logout fit in one row
+  }
+  {
+    // small phones: Logout becomes an icon, so the logo, BETA, bell and Logout fit in one row.
+    // Checked every time: logging out rewrites the button's text and took the icon away
+    // (an empty box on the next login).
     if (!out.querySelector(".nt-out")) {
       const ic = document.createElement("span");
       ic.className = "nt-out";
