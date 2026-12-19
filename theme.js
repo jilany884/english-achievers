@@ -509,23 +509,42 @@ export const PALETTE = {
       s.textContent = `
       .topbar .brand{display:flex;align-items:center;gap:10px;min-width:0}
       .topbar .brand-icon{display:none!important}
-      .ea-head-logo{background:#fff;border-radius:12px;padding:5px 10px;height:52px;display:flex;align-items:center;flex:none;
-        box-shadow:0 4px 12px rgba(0,0,0,.18)}
-      .ea-head-logo img{height:42px;width:auto;display:block}
+      .ea-head-logo{background:#fff;border-radius:14px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;flex:none;
+        box-shadow:0 4px 12px rgba(0,0,0,.2)}
+      .ea-head-logo img{width:38px;height:38px;display:block}
+      .ea-head-name{display:flex;flex-direction:column;justify-content:center;min-width:0;line-height:1.15}
+      .ea-head-name b{color:#fff;font-size:20px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
+      .ea-head-name span{color:#C9CEF0;font-size:12.5px;font-weight:600;margin-top:3px;white-space:nowrap}
+      .ea-head-name span i{font-style:normal;display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#C8102E;color:#fff;font-size:11px;font-weight:800;letter-spacing:.4px}
+      /* Logout and About are in the menu / Profile page, not in the top bar */
+      html body .topbar #logoutBtn,html body .topbar #logoutBtn.nt-small{display:none!important}
       .topbar .brand h2{font-size:0!important;line-height:0;margin:0}
       .topbar .brand small{display:none!important}
       #eaBetaBadge{margin-left:0!important;background:#C8102E!important;color:#fff!important;font-size:12px!important;line-height:1.6}
-      @media (max-width:380px){.ea-head-logo{height:46px;padding:4px 8px}.ea-head-logo img{height:37px}}
+      @media (max-width:520px){.ea-head-logo{width:42px;height:42px;border-radius:12px}.ea-head-logo img{width:33px;height:33px}
+        .ea-head-name b{font-size:16.5px}.ea-head-name span{font-size:11px}}
+      @media (max-width:350px){.ea-head-name span{display:none}}
       `;
       document.head.appendChild(s);
     }
     const box = document.createElement("div");
     box.className = "ea-head-logo";
     const img = document.createElement("img");
-    img.src = "icons/logo-full.png";
-    img.alt = "English Achievers – An IELTS Coaching Centre";
+    img.src = "icons/icon-192.png";
+    img.alt = "";
     box.appendChild(img);
-    brand.prepend(box);
+    const name = document.createElement("div");
+    name.className = "ea-head-name";
+    const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    const b = document.createElement("b");
+    b.textContent = "English Achievers";
+    const sub = document.createElement("span");
+    sub.textContent = "IELTS Learning Platform";
+    const tag = document.createElement("i");
+    tag.textContent = native ? "APP" : "WEB";
+    sub.appendChild(tag);
+    name.append(b, sub);
+    brand.prepend(box, name);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();

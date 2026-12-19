@@ -314,6 +314,9 @@ function openAdminProfile() {
     sw.addEventListener("click", () => { window.eaDark.set(!window.eaDark.on()); show(); });
     show();
   }
+
+  // About this app + Logout (native.js)
+  if (window.eaNative && window.eaNative.accountCard) window.eaNative.accountCard(wrap);
 }
 
 function drawHealth(box) {
