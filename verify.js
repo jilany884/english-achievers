@@ -602,6 +602,9 @@ onAuthStateChanged(auth, async user => {
     .ea-safe small{display:block;font-size:12.5px;color:#3A4560}
     #authSection .secure-text{font-size:12.5px;color:#5A6482;margin:12px 0 0;text-align:center}
     .ea-auth-foot{text-align:center;color:#FFD5DB;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
+    /* Login view: the form sits in the middle of the screen */
+    body.ea-auth-on:not(.ea-auth-reg) main,body.ea-auth-on:not(.ea-auth-reg) .container{padding-top:0!important;padding-bottom:0!important}
+    body.ea-auth-on:not(.ea-auth-reg) #authSection:not(.hidden){min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
     /* Phones, Login view: everything on one screen, no scrolling */
     @media (max-width:600px){
       body.ea-auth-on:not(.ea-auth-reg){min-height:100dvh}
