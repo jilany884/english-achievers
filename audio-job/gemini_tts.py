@@ -91,9 +91,16 @@ NAMES = {}          # label -> the person's first name from "--- Speakers" (e.g.
 
 def set_names(speakers):
     NAMES.clear()
+    # Only for role labels (Woman, Man, Tutor…): a person already named (Leo, Amira) keeps the name.
+    # The name must come before a comma or ")" – "(southern English, …)" is an accent, not a name.
+    roles = r"^(woman|man|girl|boy|tutor|teacher|lecturer|speaker|guide|presenter|host|agent|officer|" \
+            r"receptionist|student|manager|assistant|interviewer|customer|caller|narrator)\s*\d*$"
     for label, desc in speakers:
-        m = re.search(r"\(\s*(?:(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor)\.?\s+)?([A-Za-z]+)", desc or "", re.I)
-        if m:
+        if not re.match(roles, label.strip(), re.I):
+            continue
+        m = re.search(r"\(\s*(?:(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor)\.?\s+)?([A-Za-z]+)(?:\s+[A-Za-z]+)?\s*[,)]", desc or "", re.I)
+        if m and m.group(1).lower() not in ("british", "american", "australian", "irish", "neutral",
+                                            "southern", "northern", "scottish", "welsh", "midlands", "london"):
             NAMES[label] = m.group(1).capitalize()
 
 
@@ -115,7 +122,8 @@ def _chunks(lines, limit=3200):
 
 
 def _cache_name(model, piece, voices, style, separate=False):
-    raw = "v4|" + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
+    one = len({w for w, _ in piece}) == 1
+    raw = ("v5s|" if one else "v4|") + model + "|" + style + "|" + "|".join(f"{w}={voices[w]}:{t}" for w, t in piece)
     return "kokoro/cache/" + hashlib.sha256(raw.encode()).hexdigest()[:40] + ".pcm"
 
 
@@ -136,7 +144,8 @@ def _request(model, piece, voices, style, separate=False):
         speech = {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": [
             {"speaker": alias[w], "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[w]}}} for w in who]}}
     else:
-        prompt = "Say in a natural, clear British English voice:\n\n" + "\n".join(t for _, t in piece)
+        # one speaker: only the words – any lead-in ("Say in a … voice:") gets read aloud
+        prompt = "\n".join(t for _, t in piece)
         speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[who[0]]}}}
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
