@@ -15,7 +15,7 @@ import { registerSkill } from "./ea-registry.js";
 import { cambridgePicker } from "./ea-cambridge.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
-import { practiceAllowed, attemptRef, addUsage, isCambridge, walkInOn, walkInBanner } from "./quota.js";
+import { practiceAllowed, attemptRef, addUsage, isCambridge, walkInOn, walkInBanner, walkInHides } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -313,7 +313,7 @@ async function renderStudentWriting() {
 
       const map = new Map();
       results.flat().forEach(item => {
-        if (item.skill === "writing") map.set(item.id, item);
+        if (item.skill === "writing" && !walkInHides(item)) map.set(item.id, item);   // walk-in: Cambridge may be hidden
       });
 
       const module = await myModule(me);

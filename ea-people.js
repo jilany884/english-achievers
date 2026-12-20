@@ -158,6 +158,9 @@ async function newStudentForm(parent, done) {
   packGrid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px";
   const packIn = {};
   PACK.forEach(([k, t]) => { packIn[k] = input(packGrid, t, "number", k === "mock" ? "1" : "0", { min: 0, max: 50, step: 1 }); });
+  // Cambridge IELTS tests (in the skills bought): free any time, or hidden
+  const cam = input(packGrid, "Cambridge tests", "select");
+  [["hidden", "Hidden"], ["free", "Free (any time, not counted)"]].forEach(([v, t]) => { const o = add(cam, "option", t); o.value = v; });
   const showCredits = () => {
     const b = batchList.find(x => x.id === batch.value);
     packBox.hidden = !(b && b.mockOnly);
@@ -193,14 +196,15 @@ async function newStudentForm(parent, done) {
       const b = picked ? { batchId: picked.id, batchName: picked.name } : { batchId: null, batchName: null };
       await setDoc(doc(db, "users", uid), {
         name: n, email: e, phone: clean(phone.value, 20), role: "student", status: "active",
-        ieltsModule: course.value, ...b, ...(walkIn ? { mockCredits: nCredits, walkPack: { listening: pack.listening, reading: pack.reading, writing: pack.writing, speaking: pack.speaking } } : {}), emailVerified: false,
+        ieltsModule: course.value, ...b, ...(walkIn ? { mockCredits: nCredits, walkPack: { listening: pack.listening, reading: pack.reading, writing: pack.writing, speaking: pack.speaking, cambridge: cam.value } } : {}), emailVerified: false,
         createdAt: serverTimestamp(), createdBy: auth.currentUser.uid, addedByOffice: true
       });
       logActivity("account", "Added student " + n + " (" + e + ")", { collection: "users", docId: uid });
       msg.style.color = "#17724B";
       msg.style.whiteSpace = "pre-line";
       msg.textContent = "Created. Login: " + e + " · Password: " + p +
-        (walkIn ? "\nReady now: " + PACK.filter(([k]) => pack[k] > 0).map(([k, t]) => pack[k] + " " + t).join(", ") : "");
+        (walkIn ? "\nReady now: " + PACK.filter(([k]) => pack[k] > 0).map(([k, t]) => pack[k] + " " + t).join(", ") +
+          (cam.value === "free" ? " · Cambridge free" : "") : "");
       name.value = ""; email.value = ""; phone.value = "";
       pass.value = "EA" + Math.floor(100000 + Math.random() * 900000);
       if (done) done();

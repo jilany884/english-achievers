@@ -66,13 +66,18 @@ service cloud.firestore {
     // Walk-in package: users/{uid}.walkPack = { listening, reading, writing,
     // speaking } = tests bought (speaking = live Speaking-only mock days).
     // A walk-in sees only the practice skills bought (more than 0).
+    // Cambridge tests for a walk-in: "free" (any time, not counted) or hidden
+    function walkInCambridgeFree() {
+      return userProfile().get('walkPack', {}).get('cambridge', 'hidden') == 'free';
+    }
     function walkInSkill(skill) {
       return skill in ['listening', 'reading', 'writing'] &&
         userProfile().get('walkPack', {}).get(skill, 0) > 0;
     }
     function validPack(m) {
       return m is map &&
-        m.keys().hasOnly(['listening', 'reading', 'writing', 'speaking']) &&
+        m.keys().hasOnly(['listening', 'reading', 'writing', 'speaking', 'cambridge']) &&
+        m.get('cambridge', 'hidden') in ['free', 'hidden'] &&
         m.get('listening', 0) is int && m.get('listening', 0) >= 0 && m.get('listening', 0) <= 50 &&
         m.get('reading', 0) is int && m.get('reading', 0) >= 0 && m.get('reading', 0) <= 50 &&
         m.get('writing', 0) is int && m.get('writing', 0) >= 0 && m.get('writing', 0) <= 50 &&
@@ -882,11 +887,13 @@ service cloud.firestore {
         (
           (
             attemptId == request.resource.data.practiceId + '_' + request.auth.uid &&
-            usageBumped(request.resource.data.skill)
+            usageBumped(request.resource.data.skill) &&
+            // a walk-in's Cambridge test is free or hidden, never a counted test
+            !(isWalkIn() && cambridgeTest(request.resource.data.practiceId))
           ) ||
           (
-            // Cambridge: free retakes, but not for walk-ins (it counts as a bought test)
-            !isWalkIn() &&
+            // Cambridge: free retakes; for a walk-in only when the Admin made it free
+            (!isWalkIn() || walkInCambridgeFree()) &&
             cambridgeTest(request.resource.data.practiceId) &&
             (
               attemptId == request.resource.data.practiceId + '_' + request.auth.uid ||

@@ -96,11 +96,18 @@ export async function practiceAllowed(me, skill, item) {
 // result document (id_uid_time) and does not use up the test limit.
 const retakes = new Set();
 // Walk-ins (mock-only.js) take Cambridge tests like any bought test: once, counted
+// Cambridge for a walk-in is set by the Admin in the package:
+//   "free"   = as many times as they want, not counted (like enrolled students)
+//   "hidden" = not shown (default)
 let walkIn = false;
-export function setWalkIn(on) { walkIn = !!on; }
+let walkInCambridge = "hidden";
+export function setWalkIn(on, cambridge) { walkIn = !!on; walkInCambridge = cambridge === "free" ? "free" : "hidden"; }
 export function walkInOn() { return walkIn; }
+export function walkInHides(item) {
+  return walkIn && walkInCambridge !== "free" && !!(item && item.cambridgeBook);
+}
 export function isCambridge(item) {
-  return !walkIn && !!(item && item.cambridgeBook);
+  return !walkInHides(item) && !!(item && item.cambridgeBook);
 }
 export function attemptRef(practiceId, uid) {
   return doc(db, "practiceAttempts", retakes.has(practiceId)

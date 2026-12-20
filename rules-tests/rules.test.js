@@ -328,3 +328,15 @@ test('office staff: may give a walk-in package, numbers only', async () => {
   await assertFails(setDoc(doc(as('o1'), 'users/nw8'),
     walkInStudent('bw', { walkPack: { grammar: 1 } })));
 });
+
+test('package: Cambridge for a walk-in is free only when the Admin chose it', async () => {
+  await seedPack();
+  // hidden (default): neither free nor counted
+  await assertFails(submit(as('w3'), 'w3', 'C1', { batchId: 'bw', id: 'C1_w3_1700000000000', bump: 0 }));
+  await assertFails(submit(as('w3'), 'w3', 'C1', { batchId: 'bw' }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'users/w3'), { 'walkPack.cambridge': 'free' });
+  });
+  await assertSucceeds(submit(as('w3'), 'w3', 'C1', { batchId: 'bw', bump: 0 }));
+  await assertSucceeds(submit(as('w3'), 'w3', 'C1', { batchId: 'bw', id: 'C1_w3_1700000000000', bump: 0 }));
+});

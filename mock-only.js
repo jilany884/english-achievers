@@ -98,7 +98,7 @@ function enable(p) {
   pages = pagesFor(p);
   allowed = new Set([...pages, "myCertificates"]);
   on = true;
-  setWalkIn(true);
+  setWalkIn(true, p.walkPack && p.walkPack.cambridge);
   css();
   document.body.classList.add("ea-mock-only");
   navButtons();

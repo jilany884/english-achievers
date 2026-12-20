@@ -12,7 +12,7 @@ import {
 } from "./firebase.js";
 import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, saveTest, forgetStaffKeys } from "./answer-keys.js";
 
-import { practiceAllowed, walkInOn, walkInBanner } from "./quota.js";
+import { practiceAllowed, walkInOn, walkInBanner, walkInHides } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
 import { editToolbar, openStudentPreview, previewQuestions } from "./ea-editkit.js";
 import { registerSkill } from "./ea-registry.js";
@@ -675,7 +675,7 @@ async function renderStudentReading() {
 
       const map = new Map();
       itemLists.flat().forEach(item => {
-        if (item.skill === "reading") map.set(item.id, item);
+        if (item.skill === "reading" && !walkInHides(item)) map.set(item.id, item);   // walk-in: Cambridge may be hidden
       });
 
       const items = [...map.values()]

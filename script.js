@@ -1581,6 +1581,18 @@ function createStudentCard(student, batches, allowStatusActions = false) {
       pgrid.appendChild(w);
       packIn[k] = i;
     });
+    // Cambridge IELTS tests (in the skills bought): free any time, or hidden
+    const camW = document.createElement("label");
+    camW.style.cssText = "display:block;font-size:12px;font-weight:bold;color:#45506A;grid-column:1/-1";
+    camW.textContent = "Cambridge tests";
+    const cam = document.createElement("select");
+    cam.style.cssText = "display:block;width:100%;box-sizing:border-box;margin:4px 0 0";
+    [["hidden", "Hidden"], ["free", "Free (any time, not counted)"]].forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; cam.appendChild(o);
+    });
+    cam.value = packNow && packNow.cambridge === "free" ? "free" : "hidden";
+    camW.appendChild(cam);
+    pgrid.appendChild(camW);
     const psave = document.createElement("button");
     psave.type = "button";
     psave.className = "auth-submit";
@@ -1600,13 +1612,16 @@ function createStudentCard(student, batches, allowStatusActions = false) {
         pack[k] = n;
       });
       if (bad) { pnote.style.color = "#D34A4A"; pnote.textContent = "Whole numbers from 0 to 50."; return; }
+      if (cam.value === "free") any = true;
+      pack.cambridge = cam.value;
       psave.disabled = true;
       try {
         await updateDoc(doc(db, "users", student.uid), { walkPack: any ? pack : deleteField() });
         student.walkPack = any ? pack : undefined;
         pnote.style.color = "#16865B";
         pnote.textContent = any
-          ? "✓ Saved: Listening " + pack.listening + ", Reading " + pack.reading + ", Writing " + pack.writing + ", Speaking " + pack.speaking
+          ? "✓ Saved: Listening " + pack.listening + ", Reading " + pack.reading + ", Writing " + pack.writing + ", Speaking " + pack.speaking +
+            ", Cambridge " + (pack.cambridge === "free" ? "free" : "hidden")
           : "✓ No package (Mock Test only)";
       } catch (error) {
         pnote.style.color = "#D34A4A";
