@@ -15,7 +15,7 @@ import { registerSkill } from "./ea-registry.js";
 import { cambridgePicker } from "./ea-cambridge.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
-import { practiceAllowed, attemptRef, addUsage, isCambridge } from "./quota.js";
+import { practiceAllowed, attemptRef, addUsage, isCambridge, walkInOn, walkInBanner } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -292,14 +292,16 @@ async function renderStudentWriting() {
         return;
       }
 
+      // walk-ins may read only the skill they bought (the server checks it)
+      const walkInSkill = walkInOn() ? [where("skill", "==", "writing")] : [];
       const queries = [
         fetchList(query(collection(db, "practiceItems"),
-          where("batchIds", "array-contains", "ALL")))
+          where("batchIds", "array-contains", "ALL"), ...walkInSkill))
       ];
 
       if (me.batchId) {
         queries.push(fetchList(query(collection(db, "practiceItems"),
-          where("batchIds", "array-contains", me.batchId))));
+          where("batchIds", "array-contains", me.batchId), ...walkInSkill)));
       }
 
       const [results, attempts] = await Promise.all([
@@ -307,6 +309,7 @@ async function renderStudentWriting() {
         fetchList(query(collection(db, "practiceAttempts"),
           where("studentId", "==", me.uid)))
       ]);
+      walkInBanner(me, "writing");   // walk-ins: tests left of the package
 
       const map = new Map();
       results.flat().forEach(item => {

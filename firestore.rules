@@ -63,6 +63,22 @@ service cloud.firestore {
       );
     }
 
+    // Walk-in package: users/{uid}.walkPack = { listening, reading, writing,
+    // speaking } = tests bought (speaking = live Speaking-only mock days).
+    // A walk-in sees only the practice skills bought (more than 0).
+    function walkInSkill(skill) {
+      return skill in ['listening', 'reading', 'writing'] &&
+        userProfile().get('walkPack', {}).get(skill, 0) > 0;
+    }
+    function validPack(m) {
+      return m is map &&
+        m.keys().hasOnly(['listening', 'reading', 'writing', 'speaking']) &&
+        m.get('listening', 0) is int && m.get('listening', 0) >= 0 && m.get('listening', 0) <= 50 &&
+        m.get('reading', 0) is int && m.get('reading', 0) >= 0 && m.get('reading', 0) <= 50 &&
+        m.get('writing', 0) is int && m.get('writing', 0) >= 0 && m.get('writing', 0) <= 50 &&
+        m.get('speaking', 0) is int && m.get('speaking', 0) >= 0 && m.get('speaking', 0) <= 50;
+    }
+
     // Any approved (active) admin, teacher or student
     function activeUser() {
       return signedIn() &&
@@ -128,6 +144,7 @@ service cloud.firestore {
       let b = get(/databases/$(database)/documents/batches/$(p.batchId)).data;
       let q = b.get('quota', {});
       return (kind == 'mock' && p.get('mockCredits', null) is number) ? p.mockCredits
+        : (kind != 'mock' && p.get('walkPack', null) is map) ? p.walkPack.get(kind, 0)
         : (kind in q) ? q[kind]
         : (b.get('ieltsModule', '') != 'spoken' && b.get('mockOnly', false) != true) ? defaultLimit(kind)
         : null;
@@ -232,8 +249,9 @@ service cloud.firestore {
           request.resource.data.createdBy == request.auth.uid &&
           request.resource.data.keys().hasOnly([
             'name', 'email', 'phone', 'role', 'status', 'ieltsModule', 'batchId', 'batchName',
-            'emailVerified', 'createdAt', 'createdBy', 'addedByOffice', 'mockCredits'
+            'emailVerified', 'createdAt', 'createdBy', 'addedByOffice', 'mockCredits', 'walkPack'
           ]) &&
+          (!('walkPack' in request.resource.data) || validPack(request.resource.data.walkPack)) &&
           (!('phone' in request.resource.data) || safeText(request.resource.data.phone)) &&
           (
             request.resource.data.get('batchId', null) == null || isAdmin() ||
@@ -401,7 +419,7 @@ service cloud.firestore {
 
       allow read: if isAdmin() || isTeacher()
         || (
-          isStudent() && !isWalkIn() &&
+          isStudent() && (!isWalkIn() || walkInSkill(resource.data.skill)) &&
           (
             'ALL' in resource.data.batchIds ||
             userProfile().batchId in resource.data.batchIds
@@ -706,6 +724,13 @@ service cloud.firestore {
         || (isStudent() && resource.data.studentId == request.auth.uid);
     }
 
+    // a Speaking-only mock day uses a bought Speaking test, any other a mock test
+    function mockKind(sessionId) {
+      return exists(/databases/$(database)/documents/mockSessions/$(sessionId)) &&
+        get(/databases/$(database)/documents/mockSessions/$(sessionId)).data.get('parts', []) == ['speaking']
+        ? 'speaking' : 'mock';
+    }
+
     match /mockResults/{resultId} {
 
       allow read: if isAdmin()
@@ -715,7 +740,7 @@ service cloud.firestore {
 
       allow create: if isStudent() &&
         resultId == request.resource.data.sessionId + '_' + request.auth.uid &&
-        usageBumped('mock') &&
+        usageBumped(mockKind(request.resource.data.sessionId)) &&
         request.resource.data.studentId == request.auth.uid &&
         request.resource.data.batchId == userProfile().batchId &&
         request.resource.data.stage == 'registered' &&
@@ -822,11 +847,14 @@ service cloud.firestore {
       }
       function mockCancel(b, a) {
         let ch = a.diff(b).affectedKeys();
-        return ch.hasOnly(['mock', 'lastCancel']) && ch.hasAll(['mock']) &&
-          a.mock == b.get('mock', 0) - 1 && a.mock >= 0 &&
+        let k = ch.hasAll(['speaking']) ? 'speaking' : 'mock';
+        return ch.hasOnly([k, 'lastCancel']) && ch.hasAll([k]) &&
+          a.get(k, 0) == b.get(k, 0) - 1 && a.get(k, 0) >= 0 &&
           a.lastCancel is string && a.lastCancel.matches('.+_' + uid) &&
           exists(/databases/$(database)/documents/mockResults/$(a.lastCancel)) &&
-          !existsAfter(/databases/$(database)/documents/mockResults/$(a.lastCancel));
+          !existsAfter(/databases/$(database)/documents/mockResults/$(a.lastCancel)) &&
+          // give back the same kind the registration used
+          (get(/databases/$(database)/documents/mockResults/$(a.lastCancel)).data.get('parts', []) == ['speaking']) == (k == 'speaking');
       }
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create, update: if isAdmin() || (
@@ -857,6 +885,8 @@ service cloud.firestore {
             usageBumped(request.resource.data.skill)
           ) ||
           (
+            // Cambridge: free retakes, but not for walk-ins (it counts as a bought test)
+            !isWalkIn() &&
             cambridgeTest(request.resource.data.practiceId) &&
             (
               attemptId == request.resource.data.practiceId + '_' + request.auth.uid ||

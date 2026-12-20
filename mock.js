@@ -173,6 +173,7 @@ function partsOf(x) {
   return x && Array.isArray(x.parts) && x.parts.length ? x.parts : ALL_PARTS;
 }
 const hasPart = (x, p) => partsOf(x).includes(p);
+const speakingOnly = x => partsOf(x).length === 1 && hasPart(x, "speaking");
 
 function overallOf(r) {
   const all = { listening: r.listening?.band, reading: r.reading?.band, writing: r.writingBand, speaking: r.speakingBand };
@@ -287,27 +288,34 @@ async function renderStudentMock() {
       .sort((a, b) => at(a.examDate, a.startTime) - at(b.examDate, b.startTime));
 
     withIcon(add(body, "h3", "", "margin:20px 0 10px;color:" + LOOK.ink), "plus", "Register for a mock test", { size: 18 });
-    // Walk-in students: only as many mock tests as they paid for
-    const mockLimit = (await quotaFor(me)).mock;
-    if (isFinite(mockLimit)) {
-      const usedMock = Number((await usageOf(me.uid)).mock) || 0;
-      const left = Math.max(0, mockLimit - usedMock);
+    // Walk-in students: only as many tests as they paid for.
+    // A Speaking-only mock day uses a bought Speaking test, any other a mock test.
+    const quota = await quotaFor(me);
+    const usage = await usageOf(me.uid);
+    const kindOf = s => speakingOnly(s) ? "speaking" : "mock";
+    const leftOf = k => isFinite(quota[k]) ? Math.max(0, quota[k] - (Number(usage[k]) || 0)) : Infinity;
+    const showKinds = ["mock"].concat(me.walkPack && typeof me.walkPack === "object" ? ["speaking"] : []);
+    showKinds.forEach(k => {
+      if (!isFinite(quota[k]) || (k === "speaking" && !quota[k])) return;
+      const used = Number(usage[k]) || 0;
       const q = add(body, "p", "",
         "margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#ECEEFB;color:#1A2270;font-weight:bold;font-size:14px");
-      withIcon(q, "target", "Full mock tests: " + usedMock + " used of " + mockLimit + " · " + left + " left");
+      withIcon(q, k === "speaking" ? "mic" : "target",
+        (k === "speaking" ? "Speaking tests (live): " : "Full mock tests: ") + used + " used of " + quota[k] + " · " + leftOf(k) + " left");
       q.style.display = "flex";
       q.style.justifyContent = "flex-start";
-      if (!left) {
-        emptyCard(body, { icon: "target", title: "All mock tests used",
-          text: "You have used all your mock tests. To take another one, please contact English Achievers." });
-        return;
-      }
+    });
+    const canTake = open.filter(s => leftOf(kindOf(s)) > 0);
+    if (open.length && !canTake.length && showKinds.some(k => isFinite(quota[k]))) {
+      emptyCard(body, { icon: "target", title: "All your tests are used",
+        text: "You have used all the tests you bought for these days. To take another one, please contact English Achievers." });
+      return;
     }
-    if (!open.length) {
+    if (!canTake.length) {
       emptyCard(body, { icon: "calendar", title: "No mock test open yet",
         text: "No mock test is open for registration right now. Please check again later." });
     }
-    open.forEach(s => body.appendChild(registerCard(s, me, course)));
+    canTake.forEach(s => body.appendChild(registerCard(s, me, course)));
 
   } catch (error) {
     console.error("Mock load error:", error);
@@ -322,8 +330,8 @@ function registerCard(session, me, course) {
   const noSpeak = !hasPart(session, "speaking");
   const written = partsOf(session).filter(p => p !== "speaking").map(p => p[0].toUpperCase() + p.slice(1));
   const facts = metaRow(card, [
-    ["calendar", (written.length === 3 ? "Listening, Reading & Writing" : written.join(" & ")) + ": " +
-      niceDate(session.examDate, session.startTime)],
+    ...(written.length ? [["calendar", (written.length === 3 ? "Listening, Reading & Writing" : written.join(" & ")) + ": " +
+      niceDate(session.examDate, session.startTime)]] : []),
     noSpeak ? ["mic", "No Speaking in this mock"] :
     ["mic", "Speaking: " + new Date(at(session.speakingDate || session.examDate)).toLocaleDateString(undefined,
       { weekday: "short", day: "numeric", month: "short" }) + ", choose your time below"]
@@ -413,7 +421,7 @@ function registerCard(session, me, course) {
         // registration + 1 on the student's mock counter in one write (the server checks the limit)
         const regBatch = writeBatch(db);
         regBatch.set(doc(db, "mockResults", session.id + "_" + me.uid), reg);
-        addUsage(regBatch, me.uid, "mock");
+        addUsage(regBatch, me.uid, speakingOnly(session) ? "speaking" : "mock");
         await withTimeout(regBatch.commit());
         // admit card with the photo and ID (can't be changed later)
         await ensureAdmit(reg, session, me, picker.value());
@@ -454,7 +462,7 @@ function myCard(r, session, me, course, mine = []) {
     "padding:5px 0;font-size:14px;color:" + (done ? "#7CE0A8" : "#E6EAF3"));
   const noSpeak = !hasPart(r, "speaking");
   const written = partsOf(r).filter(p => p !== "speaking").map(p => p[0].toUpperCase() + p.slice(1));
-  line("🎧📖✍️", written.join(", ") + " – " + niceDate(r.examDate, r.startTime),
+  if (written.length) line("🎧📖✍️", written.join(", ") + " – " + niceDate(r.examDate, r.startTime),
     stage === "done");
   const spMode = speakingModeOf(r, session);
   if (!noSpeak) line(spMode === "room" ? "👤" : "🎙️", "Speaking (" + (spMode === "room" ? "face-to-face" : "video call") + ") – " +
@@ -490,6 +498,24 @@ function myCard(r, session, me, course, mine = []) {
 
   if (!session) {
     add(action, "p", "This mock test was removed by Admin.", "color:#FFD27A;font-size:13px");
+  } else if (!written.length) {
+    // Speaking-only day: nothing to start here; cancel until the Speaking time
+    if (stage === "registered" && typeof r.speakingBand !== "number" && now < speakAt) {
+      const cancel = add(action, "button", "Cancel my registration",
+        "padding:9px 12px;border-radius:8px;border:1px solid #FFFFFF33;background:transparent;color:#C8D0E4;font-size:12px");
+      cancel.type = "button";
+      cancel.addEventListener("click", async () => {
+        if (!(await eaConfirm("Cancel your registration and free your Speaking time?"))) return;
+        try {
+          const cb = writeBatch(db);
+          cb.delete(doc(db, "mockResults", r.id));
+          takeBackMock(cb, r.studentId || auth.currentUser.uid, r.id, "speaking");
+          await cb.commit();
+          if (r.slotId) await deleteDoc(doc(db, "mockSlots", r.sessionId + "_" + r.slotId));
+          renderStudentMock();
+        } catch (error) { alert("Could not cancel: " + error.message); }
+      });
+    }
   } else if (stage !== "done") {
     if (now < opensFrom) {
       const wait = add(action, "p", "", "margin:0;font-size:14px;font-weight:bold;color:#E8C77E");
@@ -515,7 +541,7 @@ function myCard(r, session, me, course, mine = []) {
             try {
               const cb = writeBatch(db);
               cb.delete(doc(db, "mockResults", r.id));
-              takeBackMock(cb, r.studentId || auth.currentUser.uid, r.id);
+              takeBackMock(cb, r.studentId || auth.currentUser.uid, r.id, "mock");
               await cb.commit();
             } catch (e) {
               // registrations made before the counter existed: just remove them
@@ -1636,7 +1662,8 @@ async function adminSessions(box) {
     const errs = [];
     if (!title.value.trim()) errs.push("Add a title.");
     if (!examDate.value || !startTime.value) errs.push("Choose the exam date and start time.");
-    if (!selL.value && !selRA.value && !selT2.value) errs.push("Choose at least one test.");
+    if (!selL.value && !selRA.value && !selRG.value && !selT1A.value && !selT1G.value && !selT2.value && noSpeakBox.checked)
+      errs.push("Choose at least one test (or a Speaking-only day: untick No Speaking and add slots).");
     if (!slots.length && !noSpeakBox.checked) errs.push("Add Speaking slots (or tick No Speaking).");
     if (!audience().length) errs.push("Tick at least one batch (or All IELTS batches).");
     if (errs.length) { msg.textContent = errs.join("\n"); return; }
@@ -1690,7 +1717,9 @@ async function adminSessions(box) {
     const card = add(box, "div", "", CARD);
     add(card, "h3", s.title || "Mock", "margin:0 0 4px");
     add(card, "p", "🗓️ " + niceDate(s.examDate, s.startTime) + "  ·  " +
-      (hasPart(s, "speaking") ? "🎙️ " + (s.slots || []).length + " slots" : "Partial: " + partsOf(s).join(", ")),
+      (speakingOnly(s) ? "Speaking only · 🎙️ " + (s.slots || []).length + " slots"
+        : hasPart(s, "speaking") ? (partsOf(s).length < 4 ? "Partial: " + partsOf(s).join(", ") + " · " : "") + "🎙️ " + (s.slots || []).length + " slots"
+        : "Partial: " + partsOf(s).join(", ")),
       MUTED);
     add(card, "p", "👥 " + regs.length + " registered · " + regs.filter(r => r.stage === "done").length + " finished",
       "margin:4px 0;font-weight:bold;color:#16865B");

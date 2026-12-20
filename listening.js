@@ -13,7 +13,7 @@ import {
 } from "./firebase.js";
 import { hasKeys, submitAttempt, prepareStudent, withStaffKeys, fillPending, saveTest, forgetStaffKeys } from "./answer-keys.js";
 
-import { practiceAllowed } from "./quota.js";
+import { practiceAllowed, walkInOn, walkInBanner } from "./quota.js";
 import { uploadPicture, showChart, chartSrc } from "./task-image.js";
 import { editToolbar, openStudentPreview, previewQuestions } from "./ea-editkit.js";
 import { registerSkill } from "./ea-registry.js";
@@ -646,14 +646,16 @@ async function renderStudentListening() {
     try {
       const me = await loadProfile();
 
+      // walk-ins may read only the skill they bought (the server checks it)
+      const walkInSkill = walkInOn() ? [where("skill", "==", "listening")] : [];
       const queries = [
         fetchList(query(collection(db, "practiceItems"),
-          where("batchIds", "array-contains", "ALL")))
+          where("batchIds", "array-contains", "ALL"), ...walkInSkill))
       ];
 
       if (me.batchId) {
         queries.push(fetchList(query(collection(db, "practiceItems"),
-          where("batchIds", "array-contains", me.batchId))));
+          where("batchIds", "array-contains", me.batchId), ...walkInSkill)));
       }
 
       const [itemLists, attempts] = await Promise.all([
@@ -661,6 +663,7 @@ async function renderStudentListening() {
         fetchList(query(collection(db, "practiceAttempts"),
           where("studentId", "==", me.uid)))
       ]);
+      walkInBanner(me, "listening");   // walk-ins: tests left of the package
 
       const map = new Map();
       itemLists.flat().forEach(item => {

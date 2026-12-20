@@ -1559,6 +1559,63 @@ function createStudentCard(student, batches, allowStatusActions = false) {
     row.append(num, save);
     card.append(mh, row, note);
 
+    // Walk-in package: Listening / Reading / Writing tests and live Speaking
+    // bought by this student (0 = that page stays hidden). Full mocks = box above.
+    const ph = document.createElement("h4");
+    ph.textContent = "Walk-in package (tests bought)";
+    ph.style.marginTop = "18px";
+    const pgrid = document.createElement("div");
+    pgrid.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px";
+    const packNow = student.walkPack && typeof student.walkPack === "object" ? student.walkPack : null;
+    const packIn = {};
+    [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["speaking", "Speaking (live)"]].forEach(([k, t]) => {
+      const w = document.createElement("label");
+      w.style.cssText = "display:block;font-size:12px;font-weight:bold;color:#45506A";
+      w.textContent = t;
+      const i = document.createElement("input");
+      i.type = "number"; i.min = "0"; i.max = "50"; i.step = "1";
+      i.value = packNow && typeof packNow[k] === "number" ? String(packNow[k]) : "";
+      i.placeholder = "0";
+      i.style.cssText = "display:block;width:100%;box-sizing:border-box;margin:4px 0 0";
+      w.appendChild(i);
+      pgrid.appendChild(w);
+      packIn[k] = i;
+    });
+    const psave = document.createElement("button");
+    psave.type = "button";
+    psave.className = "auth-submit";
+    psave.style.cssText = "margin:10px 0 0;width:auto;padding:10px 16px";
+    psave.textContent = "Save package";
+    const pnote = document.createElement("p");
+    pnote.style.cssText = "margin:6px 0 0;font-size:12px;color:#65718A";
+    pnote.textContent = "For walk-ins only. Student paid again? Raise the number. All boxes empty = no package (Mock Test only).";
+    psave.addEventListener("click", async () => {
+      const pack = {};
+      let bad = false, any = false;
+      Object.entries(packIn).forEach(([k, i]) => {
+        const v = i.value.trim();
+        if (v !== "") any = true;
+        const n = v === "" ? 0 : Number(v);
+        if (!(Number.isInteger(n) && n >= 0 && n <= 50)) bad = true;
+        pack[k] = n;
+      });
+      if (bad) { pnote.style.color = "#D34A4A"; pnote.textContent = "Whole numbers from 0 to 50."; return; }
+      psave.disabled = true;
+      try {
+        await updateDoc(doc(db, "users", student.uid), { walkPack: any ? pack : deleteField() });
+        student.walkPack = any ? pack : undefined;
+        pnote.style.color = "#16865B";
+        pnote.textContent = any
+          ? "✓ Saved: Listening " + pack.listening + ", Reading " + pack.reading + ", Writing " + pack.writing + ", Speaking " + pack.speaking
+          : "✓ No package (Mock Test only)";
+      } catch (error) {
+        pnote.style.color = "#D34A4A";
+        pnote.textContent = "Error: " + error.message;
+      }
+      psave.disabled = false;
+    });
+    card.append(ph, pgrid, psave, pnote);
+
     // Test counters kept on the server (testUsage). Admin can reset them,
     // e.g. after cancelling a mock registration for the student.
     const uh = document.createElement("h4");

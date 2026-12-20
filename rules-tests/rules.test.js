@@ -261,3 +261,70 @@ test('partial mock: registration parts must match the mock day', async () => {
   await assertFails(reg(['listening']));
   await assertSucceeds(reg(['listening', 'reading']));
 });
+
+// ---------------- walk-in package ----------------
+async function seedPack() {
+  await seedWalkIn();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/w3'), { role: 'student', status: 'active', name: 'Pack', batchId: 'bw', batchName: 'Walk-in',
+      mockCredits: 0, walkPack: { listening: 2, reading: 0, writing: 0, speaking: 1 } });
+    await setDoc(doc(db, 'practiceItems/R1'), { skill: 'reading', title: 'R1', batchIds: ['ALL'] });
+    await setDoc(doc(db, 'mockSessions/ms'), { title: 'Speaking only', parts: ['speaking'] });
+  });
+}
+function regKind(uid, sid, kind, parts) {
+  const db = as(uid);
+  const b = writeBatch(db);
+  b.set(doc(db, 'mockResults', sid + '_' + uid), { ...registration(uid, sid), ...(parts ? { parts } : {}) });
+  b.set(doc(db, 'testUsage', uid), { [kind]: increment(1) }, { merge: true });
+  return b.commit();
+}
+
+test('package: walk-in reads only the skills bought', async () => {
+  await seedPack();
+  await assertSucceeds(getDoc(doc(as('w3'), 'practiceItems/L1')));
+  await assertFails(getDoc(doc(as('w3'), 'practiceItems/R1')));
+});
+test('package: Listening tests only up to the number bought', async () => {
+  await seedPack();
+  await assertSucceeds(submit(as('w3'), 'w3', 'L1', { batchId: 'bw' }));
+  await assertSucceeds(submit(as('w3'), 'w3', 'L2', { batchId: 'bw' }));
+  await assertFails(submit(as('w3'), 'w3', 'L3', { batchId: 'bw' }));
+});
+test('package: a walk-in cannot take Cambridge tests for free', async () => {
+  await seedPack();
+  await assertFails(submit(as('w3'), 'w3', 'C1', { batchId: 'bw', id: 'C1_w3_1700000000000', bump: 0 }));
+});
+test('package: Speaking-only day uses a Speaking test, not a mock', async () => {
+  await seedPack();
+  await assertFails(regKind('w3', 'ms', 'mock', ['speaking']));
+  await assertSucceeds(regKind('w3', 'ms', 'speaking', ['speaking']));
+});
+test('package: a full mock day needs a bought mock', async () => {
+  await seedPack();
+  await assertFails(regKind('w3', 'm1', 'mock'));
+  await assertFails(regKind('w3', 'm1', 'speaking'));
+});
+test('package: cancelling a Speaking-only day gives back a Speaking test, not a mock', async () => {
+  await seedPack();
+  await assertSucceeds(regKind('w3', 'ms', 'speaking', ['speaking']));
+  const db = as('w3');
+  const bad = writeBatch(db);
+  bad.delete(doc(db, 'mockResults', 'ms_w3'));
+  bad.set(doc(db, 'testUsage', 'w3'), { mock: increment(-1), lastCancel: 'ms_w3' }, { merge: true });
+  await assertFails(bad.commit());
+  const ok = writeBatch(db);
+  ok.delete(doc(db, 'mockResults', 'ms_w3'));
+  ok.set(doc(db, 'testUsage', 'w3'), { speaking: increment(-1), lastCancel: 'ms_w3' }, { merge: true });
+  await assertSucceeds(ok.commit());
+});
+test('office staff: may give a walk-in package, numbers only', async () => {
+  await seedWalkIn();
+  await assertSucceeds(setDoc(doc(as('o1'), 'users/nw6'),
+    walkInStudent('bw', { mockCredits: 1, walkPack: { listening: 5, reading: 0, writing: 0, speaking: 2 } })));
+  await assertFails(setDoc(doc(as('o1'), 'users/nw7'),
+    walkInStudent('bw', { walkPack: { listening: 500 } })));
+  await assertFails(setDoc(doc(as('o1'), 'users/nw8'),
+    walkInStudent('bw', { walkPack: { grammar: 1 } })));
+});

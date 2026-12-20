@@ -148,11 +148,19 @@ async function newStudentForm(parent, done) {
   const batchList = (await activeBatches()).filter(b => isAdmin() || b.mockOnly);
   batchList.forEach(b => { const o = add(batch, "option", b.name + (b.mockOnly ? " (Mock only)" : "")); o.value = b.id; });
   if (!batchList.length) batch.parentElement.hidden = true;
-  // walk-in: how many mock tests the student paid for
-  const credits = input(g, "Mock tests allowed", "number", "1", { min: 0, max: 50, step: 1 });
+  // walk-in package: how many tests of each kind the student paid for
+  // (0 = that page stays hidden; Speaking = live, on a Speaking-only mock day)
+  const PACK = [["mock", "Full mocks"], ["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["speaking", "Speaking (live)"]];
+  const packBox = add(g, "div");
+  packBox.style.gridColumn = "1 / -1";
+  add(packBox, "label", "Walk-in package (tests bought)");
+  const packGrid = add(packBox, "div", "", "pp-pack");
+  packGrid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px";
+  const packIn = {};
+  PACK.forEach(([k, t]) => { packIn[k] = input(packGrid, t, "number", k === "mock" ? "1" : "0", { min: 0, max: 50, step: 1 }); });
   const showCredits = () => {
     const b = batchList.find(x => x.id === batch.value);
-    credits.parentElement.hidden = !(b && b.mockOnly);
+    packBox.hidden = !(b && b.mockOnly);
   };
   batch.addEventListener("change", showCredits);
   showCredits();
@@ -165,11 +173,17 @@ async function newStudentForm(parent, done) {
     if (n.length < 2) { msg.textContent = "Type the student's full name."; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { msg.textContent = "Type a valid email."; return; }
     if (p.length < 6) { msg.textContent = "The password must have at least 6 characters."; return; }
-    const walkIn = !credits.parentElement.hidden;
-    const nCredits = Number(credits.value);
-    if (walkIn && !(credits.value !== "" && Number.isInteger(nCredits) && nCredits >= 0 && nCredits <= 50)) {
-      msg.textContent = "Mock tests allowed: a whole number from 0 to 50."; return;
-    }
+    const walkIn = !packBox.hidden;
+    const pack = {};
+    let bad = "";
+    PACK.forEach(([k, t]) => {
+      const v = packIn[k].value === "" ? 0 : Number(packIn[k].value);
+      if (!(Number.isInteger(v) && v >= 0 && v <= 50)) bad = t;
+      pack[k] = v;
+    });
+    if (walkIn && bad) { msg.textContent = bad + ": a whole number from 0 to 50."; return; }
+    if (walkIn && !Object.values(pack).some(v => v > 0)) { msg.textContent = "Type how many tests the student bought."; return; }
+    const nCredits = pack.mock;
     go.disabled = true;
     msg.style.color = "#5A6482";
     msg.textContent = "Creating…";
@@ -179,14 +193,14 @@ async function newStudentForm(parent, done) {
       const b = picked ? { batchId: picked.id, batchName: picked.name } : { batchId: null, batchName: null };
       await setDoc(doc(db, "users", uid), {
         name: n, email: e, phone: clean(phone.value, 20), role: "student", status: "active",
-        ieltsModule: course.value, ...b, ...(walkIn ? { mockCredits: nCredits } : {}), emailVerified: false,
+        ieltsModule: course.value, ...b, ...(walkIn ? { mockCredits: nCredits, walkPack: { listening: pack.listening, reading: pack.reading, writing: pack.writing, speaking: pack.speaking } } : {}), emailVerified: false,
         createdAt: serverTimestamp(), createdBy: auth.currentUser.uid, addedByOffice: true
       });
       logActivity("account", "Added student " + n + " (" + e + ")", { collection: "users", docId: uid });
       msg.style.color = "#17724B";
       msg.style.whiteSpace = "pre-line";
       msg.textContent = "Created. Login: " + e + " · Password: " + p +
-        (walkIn ? "\nReady now: Mock Test only, " + nCredits + " mock" + (nCredits === 1 ? "" : "s") : "");
+        (walkIn ? "\nReady now: " + PACK.filter(([k]) => pack[k] > 0).map(([k, t]) => pack[k] + " " + t).join(", ") : "");
       name.value = ""; email.value = ""; phone.value = "";
       pass.value = "EA" + Math.floor(100000 + Math.random() * 900000);
       if (done) done();

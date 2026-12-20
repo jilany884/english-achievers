@@ -32,6 +32,13 @@ export async function quotaFor(me) {
   });
   if (batch && batch.mockOnly && num(q.mock) === undefined) out.mock = Infinity;   // walk-in: set per student
   if (typeof me.mockCredits === "number") out.mock = me.mockCredits;               // student's own number wins
+  // walk-in package: only what was bought (speaking = live Speaking-only mock days)
+  if (me.walkPack && typeof me.walkPack === "object") {
+    ["listening", "reading", "writing", "speaking"].forEach(k => {
+      const n = me.walkPack[k];
+      out[k] = typeof n === "number" && n >= 0 ? n : 0;
+    });
+  }
   return out;
 }
 
@@ -88,8 +95,12 @@ export async function practiceAllowed(me, skill, item) {
 // Cambridge IELTS tests can be taken again and again: a retake gets its own
 // result document (id_uid_time) and does not use up the test limit.
 const retakes = new Set();
+// Walk-ins (mock-only.js) take Cambridge tests like any bought test: once, counted
+let walkIn = false;
+export function setWalkIn(on) { walkIn = !!on; }
+export function walkInOn() { return walkIn; }
 export function isCambridge(item) {
-  return !!(item && item.cambridgeBook);
+  return !walkIn && !!(item && item.cambridgeBook);
 }
 export function attemptRef(practiceId, uid) {
   return doc(db, "practiceAttempts", retakes.has(practiceId)
@@ -99,6 +110,38 @@ export function attemptRef(practiceId, uid) {
 export function addUsage(batch, uid, kind) {
   batch.set(doc(db, "testUsage", uid), { [kind]: increment(1) }, { merge: true });
 }
-export function takeBackMock(batch, uid, resultId) {
-  batch.set(doc(db, "testUsage", uid), { mock: increment(-1), lastCancel: resultId }, { merge: true });
+export function takeBackMock(batch, uid, resultId, kind = "mock") {
+  batch.set(doc(db, "testUsage", uid), { [kind]: increment(-1), lastCancel: resultId }, { merge: true });
+}
+
+// Walk-in: "4 left of 5 bought" at the top of a bought skill's page
+export async function walkInBanner(me, skill) {
+  if (!walkIn || !me) return;
+  try {
+    const pc = document.getElementById("pageContent");
+    if (!pc) return;
+    const q = await quotaFor(me);
+    const limit = q[skill];
+    if (!isFinite(limit)) return;
+    const used = Number((await usageOf(me.uid))[skill]) || 0;
+    const left = Math.max(0, limit - used);
+    let box = document.getElementById("eaWalkInLeft");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "eaWalkInLeft";
+      box.style.cssText = "margin:8px 0 12px;padding:14px 16px;border-radius:16px;background:#141C5E;color:#fff";
+      pc.prepend(box);
+    }
+    box.innerHTML = "";
+    const cap = document.createElement("div");
+    cap.style.cssText = "font-size:12px;letter-spacing:.06em;color:#C9CEF0";
+    cap.textContent = "YOUR " + skill.toUpperCase() + " TESTS";
+    const line = document.createElement("div");
+    line.style.cssText = "margin-top:2px;font-size:14px;color:#DDE1F7";
+    const big = document.createElement("b");
+    big.style.cssText = "font-size:22px;color:#F2C45A;margin-right:6px";
+    big.textContent = left + " left";
+    line.append(big, document.createTextNode("of " + limit + " bought · take them any time"));
+    box.append(cap, line);
+  } catch (e) { /* only a note */ }
 }
