@@ -127,6 +127,15 @@ function style() {
   #payReceipt .rc-act button{height:42px;padding:0 18px;border-radius:12px;border:1px solid #C9CEF0;background:#fff;color:#283593;font:700 14px inherit;cursor:pointer}
   #payReceipt .rc-act button.pri{background:#141C5E;border-color:#141C5E;color:#fff}
   #payReceipt .rc-amt{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #payReceipt tr.rc-due td{font-weight:700;color:#C8102E}
+  #payReceipt tr.rc-clear td{font-weight:700;color:#17724B}
+  #payReceipt .rc-seal{display:flex;justify-content:center;margin:22px 0 6px}
+  #payReceipt .rc-seal div{transform:rotate(-10deg);border:4px double currentColor;border-radius:12px;padding:6px 22px 7px;text-align:center;
+    line-height:1;opacity:.88;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #payReceipt .rc-seal b{display:block;font-size:38px;font-weight:900;letter-spacing:6px}
+  #payReceipt .rc-seal small{display:block;font-size:11px;font-weight:700;letter-spacing:1.5px;margin-top:5px}
+  #payReceipt .rc-seal.due{color:#C8102E}
+  #payReceipt .rc-seal.paid{color:#17724B}
   @media print{
     html,body.pay-printing{height:auto!important;min-height:0!important;background:#fff!important;padding:0!important;margin:0!important;overflow:visible!important}
     body.pay-printing > *:not(#payReceipt){display:none!important}
@@ -142,7 +151,9 @@ function style() {
     body.pay-printing #payReceipt td{padding:6px 0}
     body.pay-printing #payReceipt .rc-amt{margin:12px 0;padding:10px 12px;font-size:13px}
     body.pay-printing #payReceipt .rc-amt b{font-size:20px}
-    body.pay-printing #payReceipt .rc-sign{margin-top:40px;font-size:10.5px}
+    body.pay-printing #payReceipt .rc-sign{margin-top:28px;font-size:10.5px}
+    body.pay-printing #payReceipt .rc-seal{margin:16px 0 4px}
+    body.pay-printing #payReceipt .rc-seal b{font-size:32px}
     body.pay-printing #payReceipt .rc-sign span{min-width:130px}
     body.pay-printing #payReceipt .rc-act{display:none}
   }
@@ -265,9 +276,33 @@ function receiptNo() {
 // =====================================
 // RECEIPT (print or save as PDF)
 // =====================================
+// Fee, paid and due as of this receipt: every payment of the student up to
+// and including this one. Falls back to what the caller passed.
+async function feeStatus(p, after) {
+  if (!p || !p.studentId) return after || null;
+  try {
+    const [f, ps] = await Promise.all([
+      getDoc(doc(db, "studentFees", p.studentId)),
+      getDocs(query(collection(db, "payments"), where("studentId", "==", p.studentId)))
+    ]);
+    if (!f.exists()) return null;
+    const fee = f.data();
+    const total = Math.max(0, (Number(fee.courseFee) || 0) - (Number(fee.discount) || 0));
+    const list = [];
+    ps.forEach(d => list.push({ id: d.id, ...d.data() }));
+    if (!list.some(x => x.id === p.id)) list.push(p);
+    list.sort((a, b) => (paidAt(a) - paidAt(b)) || (ms(a.createdAt) - ms(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
+    let paid = 0;
+    for (const x of list) { paid += Number(x.amount) || 0; if (x.id === p.id) break; }
+    return { total, paid, due: Math.max(0, total - paid) };
+  } catch (e) { return after || null; }
+}
+
 export async function showReceipt(p, student, after) {
   style();
   const inst = await institute();
+  const fs = await feeStatus(p, after);
+  const cName = p.course || (student ? await courseName(student.course) : "");
   const old = $("payReceipt");
   if (old) old.remove();
   const wrap = add(document.body, "div");
@@ -289,18 +324,24 @@ export async function showReceipt(p, student, after) {
   line("Student", student ? student.name : p.studentName);
   line("Email", student ? student.email : p.studentEmail);
   if (student && student.phone) line("Phone", student.phone);
-  line("Course", p.course || (student ? await courseName(student.course) : ""));
+  line("Course", cName);
   line("Batch", student ? student.batch : p.batchName);
   line("Paid by", p.method);
   if (p.note) line("For", p.note);
-  if (after) {
-    line("Course fee", money(after.total));
-    line("Paid so far", money(after.paid));
-    line("Still due", money(after.due));
+  if (fs) {
+    line("Course fee", money(fs.total));
+    line("Total paid", money(fs.paid));
+    line("Due", money(fs.due));
+    tb.lastChild.className = fs.due > 0 ? "rc-due" : "rc-clear";
   }
   const amt = add(rc, "div", null, "rc-amt");
   add(amt, "span", "Amount received");
   add(amt, "b", money(p.amount));
+  if (fs) {
+    const seal = add(add(rc, "div", null, "rc-seal " + (fs.due > 0 ? "due" : "paid")), "div");
+    add(seal, "b", fs.due > 0 ? "DUE" : "PAID");
+    add(seal, "small", fs.due > 0 ? money(fs.due) + " DUE" : "IN FULL");
+  }
   const sign = add(rc, "div", null, "rc-sign");
   add(sign, "span", "Received by: " + (p.byName || "Office"));
   add(sign, "span", "Student signature");
