@@ -23,6 +23,9 @@ body.ea-mock-only #bottomNav{justify-content:center}
 body.ea-mock-only #backBtn,body.ea-mock-only .back-btn{display:none!important}
 body.ea-mock-only #pageContent [data-page]:not([data-page="mock"]):not([data-page="myCertificates"]){display:none!important}
 body.ea-mock-only #eaMockOnlyNote{display:block}
+/* new design: no side menu, no menu or profile button; Logout stays in the header */
+body.ea-mock-only #eaTbMenu,body.ea-mock-only #eaTbMe,body.ea-mock-only .hx-side,body.ea-mock-only #hxShade,body.ea-mock-only .hx-top,body.ea-mock-only .hx-burger{display:none!important}
+html body.ea-mock-only .topbar #logoutBtn:not(.hidden){display:inline-flex!important;align-items:center;margin-left:auto}
 #eaMockOnlyNote{display:none;margin:8px 0 12px;padding:10px 14px;border-radius:12px;background:#FFF4E0;color:#7A4B00;font-size:13px;line-height:1.5}
 `;
   document.head.appendChild(s);

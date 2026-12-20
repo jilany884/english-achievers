@@ -52,6 +52,17 @@ service cloud.firestore {
         userProfile().permissions.hasAny([perm]);
     }
 
+    // Walk-in candidate: a student whose batch (or own profile) is marked
+    // "Mock test only". They may use the Mock Test only, not practice,
+    // notes, videos or study files.
+    function isWalkIn() {
+      return isStudent() && (
+        userProfile().get('mockOnly', false) == true ||
+        (userProfile().get('batchId', null) is string &&
+          get(/databases/$(database)/documents/batches/$(userProfile().batchId)).data.get('mockOnly', false) == true)
+      );
+    }
+
     // Any approved (active) admin, teacher or student
     function activeUser() {
       return signedIn() &&
@@ -221,10 +232,18 @@ service cloud.firestore {
           request.resource.data.createdBy == request.auth.uid &&
           request.resource.data.keys().hasOnly([
             'name', 'email', 'phone', 'role', 'status', 'ieltsModule', 'batchId', 'batchName',
-            'emailVerified', 'createdAt', 'createdBy', 'addedByOffice'
+            'emailVerified', 'createdAt', 'createdBy', 'addedByOffice', 'mockCredits'
           ]) &&
           (!('phone' in request.resource.data) || safeText(request.resource.data.phone)) &&
-          (request.resource.data.batchId == null || isAdmin())
+          (
+            request.resource.data.get('batchId', null) == null || isAdmin() ||
+            // office staff may put a walk-in into a "Mock test only" batch
+            (request.resource.data.batchId is string &&
+              get(/databases/$(database)/documents/batches/$(request.resource.data.batchId)).data.get('mockOnly', false) == true)
+          ) &&
+          (!('mockCredits' in request.resource.data) ||
+            (request.resource.data.mockCredits is int &&
+             request.resource.data.mockCredits >= 0 && request.resource.data.mockCredits <= 50))
         )
         ||
         (
@@ -382,7 +401,7 @@ service cloud.firestore {
 
       allow read: if isAdmin() || isTeacher()
         || (
-          isStudent() &&
+          isStudent() && !isWalkIn() &&
           (
             'ALL' in resource.data.batchIds ||
             userProfile().batchId in resource.data.batchIds
@@ -704,9 +723,13 @@ service cloud.firestore {
           'sessionId', 'sessionTitle', 'examDate', 'startTime', 'speakingDate',
           'studentId', 'studentName', 'studentEmail', 'batchId', 'batchName',
           'course', 'slotId', 'slotTime', 'speakingExaminerId',
-          'speakingExaminerName', 'stage', 'createdAt', 'speakingMode'
+          'speakingExaminerName', 'stage', 'createdAt', 'speakingMode', 'parts'
         ]) &&
-        request.resource.data.get('speakingMode', 'room') in ['room', 'video'];
+        request.resource.data.get('speakingMode', 'room') in ['room', 'video'] &&
+        // partial mock: the parts must be the mock day's own
+        (!('parts' in request.resource.data) ||
+          request.resource.data.parts ==
+            get(/databases/$(database)/documents/mockSessions/$(request.resource.data.sessionId)).data.get('parts', null));
 
       allow update: if
         (
@@ -976,24 +999,24 @@ service cloud.firestore {
 
     // Notes & recording of a class
     match /classNotes/{id} {
-      allow read: if activeUser();
+      allow read: if activeUser() && !isWalkIn();
       allow create, update: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
       allow delete: if isAdmin();
     }
 
     // Syllabus: topic of every class, per course
     match /syllabus/{course} {
-      allow read: if activeUser();
+      allow read: if activeUser() && !isWalkIn();
       allow write: if isAdmin();
     }
 
     // Video lessons (YouTube links) and who watched them
     match /videoLessons/{id} {
-      allow read: if activeUser();
+      allow read: if activeUser() && !isWalkIn();
       allow write: if isAdmin();
     }
     match /videoCategories/{id} {
-      allow read: if activeUser();
+      allow read: if activeUser() && !isWalkIn();
       allow write: if isAdmin();
     }
     match /videoWatch/{id} {
@@ -1041,7 +1064,7 @@ service cloud.firestore {
     }
     match /partnerQueue/{uid} {
       allow read: if isStudent() || isAdmin();
-      allow create: if isStudent() && request.auth.uid == uid && request.resource.data.uid == uid;
+      allow create: if isStudent() && !isWalkIn() && request.auth.uid == uid && request.resource.data.uid == uid;
       allow update: if isStudent() && (
         request.auth.uid == uid ||
         (resource.data.status == 'waiting' &&
@@ -1104,7 +1127,7 @@ service cloud.firestore {
     // Study files: links to PDFs, pictures or pages for a batch (or "all")
     match /studyFiles/{id} {
       allow read: if isAdmin() || isTeacher() ||
-        (isStudent() && (resource.data.batchId == 'all' || studentOwnsBatch(resource.data.batchId)));
+        (isStudent() && !isWalkIn() && (resource.data.batchId == 'all' || studentOwnsBatch(resource.data.batchId)));
       allow create: if request.resource.data.createdBy == request.auth.uid &&
         (isAdmin() || (isTeacherWith('files') && teacherHasBatch(request.resource.data.batchId))) &&
         request.resource.data.keys().hasOnly(['title', 'note', 'url', 'kind', 'batchId', 'batchName',

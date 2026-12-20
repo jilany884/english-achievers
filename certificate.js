@@ -39,13 +39,18 @@ function add(parent, tag, text, cls) {
   return el;
 }
 
-const bands = r => [r.listening && r.listening.band, r.reading && r.reading.band, r.writingBand, r.speakingBand];
+const ALL_PARTS = ["listening", "reading", "writing", "speaking"];
+// a partial mock (r.parts) counts only its own parts
+const bands = r => {
+  const all = { listening: r.listening && r.listening.band, reading: r.reading && r.reading.band, writing: r.writingBand, speaking: r.speakingBand };
+  return (Array.isArray(r.parts) && r.parts.length ? r.parts : ALL_PARTS).map(p => all[p]);
+};
 const complete = r => bands(r).every(b => typeof b === "number");
 function overall(r) {
   if (typeof r.overall === "number") return r.overall;
   if (!complete(r)) return null;
   // IELTS rounding: .25 goes up to .5, .75 up to the next whole band
-  return Math.round(bands(r).reduce((a, b) => a + b, 0) / 4 * 2) / 2;
+  return Math.round(bands(r).reduce((a, b) => a + b, 0) / bands(r).length * 2) / 2;
 }
 function cefr(b) {
   if (typeof b !== "number") return "–";

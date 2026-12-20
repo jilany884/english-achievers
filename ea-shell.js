@@ -327,6 +327,7 @@ function closeSide() {
   if (sh) sh.classList.remove("open");
 }
 function openSide() {
+  if (document.body.classList.contains("ea-mock-only")) return;   // walk-in: Mock Test only
   buildSide();
   $("hxSide").classList.add("open");
   $("hxShade").classList.add("open");

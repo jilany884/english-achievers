@@ -208,3 +208,56 @@ test('bug report: only a real picture can be sent as the screenshot', async () =
   await assertFails(rep('r4', 'data:image/jpeg;base64,AAAA"><script>'));
   await assertFails(rep('r5', 'javascript:alert(1)'));
 });
+
+// ---------------- walk-in (Mock test only) ----------------
+async function seedWalkIn() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/o1'), { role: 'staff', status: 'active', name: 'Office', permissions: ['students'] });
+    await setDoc(doc(db, 'users/w2'), { role: 'student', status: 'active', name: 'Own flag', batchId: null, mockOnly: true });
+    await setDoc(doc(db, 'mockSessions/mp'), { title: 'L+R', parts: ['listening', 'reading'] });
+    await setDoc(doc(db, 'studyFiles/f1'), { title: 'File', batchId: 'all', url: 'https://x.com/a.pdf', kind: 'pdf' });
+    await setDoc(doc(db, 'videoLessons/v1'), { title: 'Video' });
+  });
+}
+const walkInStudent = (batchId, extra = {}) => ({
+  name: 'Rafi', email: 'r@x.com', phone: '017', role: 'student', status: 'active', ieltsModule: 'academic',
+  batchId, batchName: 'X', emailVerified: false, createdAt: serverTimestamp(), createdBy: 'o1', addedByOffice: true, ...extra,
+});
+
+test('walk-in: cannot read practice tests, notes, videos or study files; normal student can', async () => {
+  await seedWalkIn();
+  await assertFails(getDoc(doc(as('w1'), 'practiceItems/L1')));
+  await assertFails(getDoc(doc(as('w1'), 'classNotes/n1')));
+  await assertFails(getDoc(doc(as('w1'), 'videoLessons/v1')));
+  await assertFails(getDoc(doc(as('w1'), 'studyFiles/f1')));
+  await assertFails(getDoc(doc(as('w2'), 'practiceItems/L1')));
+  await assertSucceeds(getDoc(doc(as('s1'), 'practiceItems/L1')));
+  await assertSucceeds(getDoc(doc(as('s1'), 'classNotes/n1')));
+  await assertSucceeds(getDoc(doc(as('s1'), 'studyFiles/f1')));
+});
+test('walk-in: can still read mock days and its own profile', async () => {
+  await seedWalkIn();
+  await assertSucceeds(getDoc(doc(as('w1'), 'mockSessions/mp')));
+  await assertSucceeds(getDoc(doc(as('w1'), 'users/w1')));
+});
+test('office staff: may add a student to a Mock-only batch with a mock count, not to a normal batch', async () => {
+  await seedWalkIn();
+  await assertSucceeds(setDoc(doc(as('o1'), 'users/nw1'), walkInStudent('bw', { mockCredits: 2 })));
+  await assertSucceeds(setDoc(doc(as('o1'), 'users/nw2'), walkInStudent(null)));
+  await assertFails(setDoc(doc(as('o1'), 'users/nw3'), walkInStudent('b1')));
+  await assertFails(setDoc(doc(as('o1'), 'users/nw4'), walkInStudent('bw', { mockCredits: 99 })));
+  await assertFails(setDoc(doc(as('o1'), 'users/nw5'), walkInStudent('bw', { mockCredits: '2' })));
+});
+test('partial mock: registration parts must match the mock day', async () => {
+  await seedWalkIn();
+  const reg = (parts) => {
+    const db = as('w1');
+    const b = writeBatch(db);
+    b.set(doc(db, 'mockResults', 'mp_w1'), { ...registration('w1', 'mp'), slotId: '', slotTime: '', parts });
+    b.set(doc(db, 'testUsage', 'w1'), { mock: increment(1) }, { merge: true });
+    return b.commit();
+  };
+  await assertFails(reg(['listening']));
+  await assertSucceeds(reg(['listening', 'reading']));
+});

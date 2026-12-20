@@ -106,7 +106,7 @@ async function activeBatches() {
   try {
     const snap = await getDocs(query(collection(db, "batches"), where("status", "==", "active")));
     const out = [];
-    snap.forEach(d => out.push({ id: d.id, name: d.data().name || "Batch" }));
+    snap.forEach(d => out.push({ id: d.id, name: d.data().name || "Batch", mockOnly: d.data().mockOnly === true }));
     return out.sort((a, b) => a.name.localeCompare(b.name));
   } catch (e) { return []; }
 }
@@ -144,8 +144,18 @@ async function newStudentForm(parent, done) {
   Object.entries(COURSES).forEach(([v, t]) => { const o = add(course, "option", t); o.value = v; });
   const batch = input(g, "Batch", "select");
   add(batch, "option", "No batch yet").value = "";
-  if (isAdmin()) (await activeBatches()).forEach(b => { const o = add(batch, "option", b.name); o.value = b.id; });
-  else batch.parentElement.hidden = true;           // office staff: the Admin gives the batch
+  // Admin: every batch. Office staff: only walk-in ("Mock test only") batches; the Admin gives the rest
+  const batchList = (await activeBatches()).filter(b => isAdmin() || b.mockOnly);
+  batchList.forEach(b => { const o = add(batch, "option", b.name + (b.mockOnly ? " (Mock only)" : "")); o.value = b.id; });
+  if (!batchList.length) batch.parentElement.hidden = true;
+  // walk-in: how many mock tests the student paid for
+  const credits = input(g, "Mock tests allowed", "number", "1", { min: 0, max: 50, step: 1 });
+  const showCredits = () => {
+    const b = batchList.find(x => x.id === batch.value);
+    credits.parentElement.hidden = !(b && b.mockOnly);
+  };
+  batch.addEventListener("change", showCredits);
+  showCredits();
   const pass = input(g, "Password (at least 6 letters)", "text", "EA" + Math.floor(100000 + Math.random() * 900000), { autocomplete: "off" });
   const go = btn(panel, { label: "Create student", iconName: "plus", primary: true });
   const msg = add(panel, "p", "", "pp-msg");
@@ -155,20 +165,28 @@ async function newStudentForm(parent, done) {
     if (n.length < 2) { msg.textContent = "Type the student's full name."; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { msg.textContent = "Type a valid email."; return; }
     if (p.length < 6) { msg.textContent = "The password must have at least 6 characters."; return; }
+    const walkIn = !credits.parentElement.hidden;
+    const nCredits = Number(credits.value);
+    if (walkIn && !(credits.value !== "" && Number.isInteger(nCredits) && nCredits >= 0 && nCredits <= 50)) {
+      msg.textContent = "Mock tests allowed: a whole number from 0 to 50."; return;
+    }
     go.disabled = true;
     msg.style.color = "#5A6482";
     msg.textContent = "Creating…";
     try {
       const uid = await makeLogin(e, p);
-      const b = batch.value ? { batchId: batch.value, batchName: batch.options[batch.selectedIndex].text } : { batchId: null, batchName: null };
+      const picked = batchList.find(x => x.id === batch.value);
+      const b = picked ? { batchId: picked.id, batchName: picked.name } : { batchId: null, batchName: null };
       await setDoc(doc(db, "users", uid), {
         name: n, email: e, phone: clean(phone.value, 20), role: "student", status: "active",
-        ieltsModule: course.value, ...b, emailVerified: false,
+        ieltsModule: course.value, ...b, ...(walkIn ? { mockCredits: nCredits } : {}), emailVerified: false,
         createdAt: serverTimestamp(), createdBy: auth.currentUser.uid, addedByOffice: true
       });
       logActivity("account", "Added student " + n + " (" + e + ")", { collection: "users", docId: uid });
       msg.style.color = "#17724B";
-      msg.textContent = "Created. Login: " + e + " · Password: " + p;
+      msg.style.whiteSpace = "pre-line";
+      msg.textContent = "Created. Login: " + e + " · Password: " + p +
+        (walkIn ? "\nReady now: Mock Test only, " + nCredits + " mock" + (nCredits === 1 ? "" : "s") : "");
       name.value = ""; email.value = ""; phone.value = "";
       pass.value = "EA" + Math.floor(100000 + Math.random() * 900000);
       if (done) done();

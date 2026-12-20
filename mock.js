@@ -167,8 +167,16 @@ function roundBand(v) {
   return Math.round(v * 2) / 2;
 }
 
+// parts of a mock day (a partial mock has fewer; old mock days have all four)
+const ALL_PARTS = ["listening", "reading", "writing", "speaking"];
+function partsOf(x) {
+  return x && Array.isArray(x.parts) && x.parts.length ? x.parts : ALL_PARTS;
+}
+const hasPart = (x, p) => partsOf(x).includes(p);
+
 function overallOf(r) {
-  const bands = [r.listening?.band, r.reading?.band, r.writingBand, r.speakingBand];
+  const all = { listening: r.listening?.band, reading: r.reading?.band, writing: r.writingBand, speaking: r.speakingBand };
+  const bands = partsOf(r).map(p => all[p]);
   if (bands.some(b => typeof b !== "number")) return null;
   return roundBand(bands.reduce((a, b) => a + b, 0) / 4);
 }
@@ -311,26 +319,29 @@ function registerCard(session, me, course) {
   const card = document.createElement("div");
   card.style.cssText = LOOK.card + ";border-left:5px solid #C8102E";
   add(card, "h3", session.title || "Mock Test", "margin:0 0 8px;color:" + LOOK.ink);
+  const noSpeak = !hasPart(session, "speaking");
+  const written = partsOf(session).filter(p => p !== "speaking").map(p => p[0].toUpperCase() + p.slice(1));
   const facts = metaRow(card, [
-    ["calendar", "Listening, Reading & Writing: " + niceDate(session.examDate, session.startTime)],
+    ["calendar", (written.length === 3 ? "Listening, Reading & Writing" : written.join(" & ")) + ": " +
+      niceDate(session.examDate, session.startTime)],
+    noSpeak ? ["mic", "No Speaking in this mock"] :
     ["mic", "Speaking: " + new Date(at(session.speakingDate || session.examDate)).toLocaleDateString(undefined,
       { weekday: "short", day: "numeric", month: "short" }) + ", choose your time below"]
   ], "display:grid;gap:6px;margin:0 0 12px;font-size:14px;color:" + LOOK.muted);
   facts.querySelectorAll(".ea-wi").forEach(x => { x.style.whiteSpace = "normal"; x.style.alignItems = "flex-start"; });
 
-  const slotBox = add(card, "div", "Loading Speaking times...", MUTED);
+  const slotBox = add(card, "div", noSpeak ? "" : "Loading Speaking times...", MUTED);
   const message = add(card, "p", "", "font-size:13px;margin:8px 0 0");
 
   (async () => {
-    const taken = new Set((await fetchList(query(collection(db, "mockSlots"),
+    const taken = noSpeak ? new Set() : new Set((await fetchList(query(collection(db, "mockSlots"),
       where("sessionId", "==", session.id)))).map(x => x.slotId));
     slotBox.innerHTML = "";
-    const free = (session.slots || []).filter(sl => !taken.has(sl.id));
+    const free = noSpeak ? [{ id: "", time: "" }] : (session.slots || []).filter(sl => !taken.has(sl.id));
     if (!free.length) {
       add(slotBox, "p", "All Speaking times are booked. Please contact your teacher.", "color:#C0392B;font-weight:bold");
       return;
     }
-    label(slotBox, "Choose your Speaking time");
     const select = document.createElement("select");
     select.style.cssText = INPUT;
     free.forEach(sl => {
@@ -339,11 +350,14 @@ function registerCard(session, me, course) {
       o.textContent = sl.time + (sl.examinerName ? "  ·  Examiner: " + sl.examinerName : "");
       select.appendChild(o);
     });
-    slotBox.appendChild(select);
+    if (!noSpeak) {
+      label(slotBox, "Choose your Speaking time");
+      slotBox.appendChild(select);
+    }
 
     // Speaking face-to-face or video (when the mock day allows both)
     let modeSel = null;
-    if (session.speakingMode === "both") {
+    if (session.speakingMode === "both" && !noSpeak) {
       label(slotBox, "How will you take Speaking?");
       modeSel = document.createElement("select");
       modeSel.style.cssText = INPUT;
@@ -359,20 +373,20 @@ function registerCard(session, me, course) {
 
     const btn = add(slotBox, "button", "", "width:100%;padding:13px;font-size:15px;" + GOLD_BTN);
     btn.type = "button";
-    const btnLabel = () => withIcon(btn, "done", "Register & book this time", { size: 17 });
+    const btnLabel = () => withIcon(btn, "done", noSpeak ? "Register" : "Register & book this time", { size: 17 });
     btnLabel();
     btn.addEventListener("click", async () => {
       const slot = free.find(sl => sl.id === select.value);
       if (!slot) return;
       const missing = picker.check();
       if (missing) { message.style.color = "#C0392B"; message.textContent = missing; return; }
-      if (!(await eaConfirm("Register for " + (session.title || "this mock") + "?\nSpeaking time: " + slot.time))) return;
+      if (!(await eaConfirm("Register for " + (session.title || "this mock") + "?" + (noSpeak ? "" : "\nSpeaking time: " + slot.time)))) return;
       btn.disabled = true;
       btn.textContent = "Booking...";
       message.textContent = "";
       try {
         // Book the time first – if someone else just took it, this fails
-        await withTimeout(setDoc(doc(db, "mockSlots", session.id + "_" + slot.id), {
+        if (!noSpeak) await withTimeout(setDoc(doc(db, "mockSlots", session.id + "_" + slot.id), {
           sessionId: session.id, slotId: slot.id, studentId: me.uid, createdAt: serverTimestamp()
         }));
         const reg = {
@@ -392,6 +406,7 @@ function registerCard(session, me, course) {
           speakingExaminerId: slot.examinerId || "",
           speakingExaminerName: slot.examinerName || "",
           ...(modeSel ? { speakingMode: modeSel.value } : {}),
+          ...(Array.isArray(session.parts) ? { parts: session.parts } : {}),
           stage: "registered",
           createdAt: serverTimestamp()
         };
@@ -437,10 +452,12 @@ function myCard(r, session, me, course, mine = []) {
   rows.className = "mk-rows";   // keep the page restyler from turning it white
   const line = (icon, text, done) => add(rows, "div", icon + "  " + text + (done ? "  ✓" : ""),
     "padding:5px 0;font-size:14px;color:" + (done ? "#7CE0A8" : "#E6EAF3"));
-  line("🎧📖✍️", "Listening, Reading, Writing – " + niceDate(r.examDate, r.startTime),
+  const noSpeak = !hasPart(r, "speaking");
+  const written = partsOf(r).filter(p => p !== "speaking").map(p => p[0].toUpperCase() + p.slice(1));
+  line("🎧📖✍️", written.join(", ") + " – " + niceDate(r.examDate, r.startTime),
     stage === "done");
   const spMode = speakingModeOf(r, session);
-  line(spMode === "room" ? "👤" : "🎙️", "Speaking (" + (spMode === "room" ? "face-to-face" : "video call") + ") – " +
+  if (!noSpeak) line(spMode === "room" ? "👤" : "🎙️", "Speaking (" + (spMode === "room" ? "face-to-face" : "video call") + ") – " +
     niceDate(r.speakingDate || r.examDate, r.slotTime) +
     (r.speakingExaminerName ? " · " + r.speakingExaminerName : ""), typeof r.speakingBand === "number");
 
@@ -492,7 +509,7 @@ function myCard(r, session, me, course, mine = []) {
           "margin-top:10px;padding:9px 12px;border-radius:8px;border:1px solid #FFFFFF33;background:transparent;color:#C8D0E4;font-size:12px");
         cancel.type = "button";
         cancel.addEventListener("click", async () => {
-          if (!(await eaConfirm("Cancel your registration and free your Speaking time?"))) return;
+          if (!(await eaConfirm(noSpeak ? "Cancel your registration?" : "Cancel your registration and free your Speaking time?"))) return;
           try {
             // give the mock test back to the student's counter in the same write
             try {
@@ -504,7 +521,7 @@ function myCard(r, session, me, course, mine = []) {
               // registrations made before the counter existed: just remove them
               await deleteDoc(doc(db, "mockResults", r.id));
             }
-            await deleteDoc(doc(db, "mockSlots", r.sessionId + "_" + r.slotId));
+            if (r.slotId) await deleteDoc(doc(db, "mockSlots", r.sessionId + "_" + r.slotId));
             renderStudentMock();
           } catch (error) {
             alert("Could not cancel: " + error.message);
@@ -548,7 +565,7 @@ function myCard(r, session, me, course, mine = []) {
 
   // Speaking: face-to-face room, or video call (a student may switch)
   const speakBox = add(card, "div");
-  if (session && typeof r.speakingBand !== "number") {
+  if (session && !noSpeak && typeof r.speakingBand !== "number") {
     const canSwitch = session.speakingMode === "both" && now < speakAt;
     const switchBtn = (text, to) => {
       const sw = add(speakBox, "button", text,
@@ -576,7 +593,7 @@ function myCard(r, session, me, course, mine = []) {
       if (canSwitch) switchBtn("Can't come? Switch to a video call", "video");
     }
   }
-  if (session && typeof r.speakingBand !== "number" && spMode === "video") {
+  if (session && !noSpeak && typeof r.speakingBand !== "number" && spMode === "video") {
     const slot = (session.slots || []).find(sl => sl.id === r.slotId) || { id: r.slotId };
     const canJoin = now >= speakAt - 10 * 60000 && now <= speakAt + 45 * 60000;
     const join = add(speakBox, "button", canJoin ? "🎥 Join Speaking video call" :
@@ -612,8 +629,8 @@ function myCard(r, session, me, course, mine = []) {
     add(res, "p", "YOUR BANDS", "margin:0;font-size:11px;letter-spacing:1.5px;color:#C9A45C;font-weight:bold");
     bandGrid(res, r);
     const pending = [];
-    if (stage === "done" && typeof r.writingBand !== "number") pending.push("Writing");
-    if (typeof r.speakingBand !== "number") pending.push("Speaking");
+    if (stage === "done" && hasPart(r, "writing") && typeof r.writingBand !== "number") pending.push("Writing");
+    if (!noSpeak && typeof r.speakingBand !== "number") pending.push("Speaking");
     if (pending.length && stage === "done") {
       add(res, "p", "⏳ Waiting for " + pending.join(" & ") + " scores from your examiner.",
         "margin:8px 0 0;font-size:12px;color:#C8D0E4");
@@ -845,6 +862,20 @@ async function runExam(r, session, me) {
     return;
   }
 
+  if ((stage === "writing" || stage === "writingStarted") && !session.task1Academic && !session.task1General && !session.task2) {
+    // partial mock without Writing: finished after Reading
+    try { await saveResult(r, { stage: "done" }); } catch (error) {
+      transition("Could not save", [["⚠️", error.message + ". Check your internet and tap Continue Mock Test.", true]], "← Back", back);
+      return;
+    }
+    transition("🎉 You finished the Mock Test!", [
+      ["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")],
+      ["📖", "Reading band: " + (r.reading ? r.reading.band : "–")],
+      ...(hasPart(r, "speaking") ? [["🎙️", "Speaking: at " + (r.slotTime || "your time") + "."]] : [])
+    ], "Back to Mock Test", back);
+    return;
+  }
+
   if (stage === "writing" || stage === "writingStarted") {
     // Writing mode (Admin › Students): typed, on paper, or the student chooses
     const wmode = ["paper", "choose"].includes(me.writingMode) ? me.writingMode : "type";
@@ -1031,7 +1062,7 @@ function runWriting(r, session, me, paper = false) {
         ["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")],
         ["📖", "Reading band: " + (r.reading ? r.reading.band : "–")],
         ["✍️", paper ? "Writing: make sure the teacher has your paper. Your examiner will score it." : "Writing: your examiner will score it."],
-        ["🎙️", "Speaking: join the video call at " + (r.slotTime || "your time") + "."]
+        ...(hasPart(r, "speaking") ? [["🎙️", "Speaking: join the video call at " + (r.slotTime || "your time") + "."]] : [])
       ], "Back to Mock Test", () => renderStudentMock());
     } catch (error) {
       submitting = false;
@@ -1497,20 +1528,34 @@ async function adminSessions(box) {
   const selT1G = testSelect(form, "✍️ Writing Task 1 – General Training", writing.filter(i => i.task === "task1-general"));
   const selT2 = testSelect(form, "✍️ Writing Task 2", writing.filter(i => i.task === "task2"));
   const selS = testSelect(form, "🎙️ Speaking questions for the examiner (optional)", speaking);
+  // partial mock: no Speaking at all (no slots, no booking)
+  const noSpeakRow = add(form, "label", "",
+    "display:flex;align-items:center;gap:10px;margin:4px 0 10px;padding:10px;border-radius:10px;" +
+    "background:#F5F7FB;border:1px solid #E6EAF2;font-size:14px;font-weight:bold");
+  const noSpeakBox = document.createElement("input");
+  noSpeakBox.type = "checkbox";
+  noSpeakBox.style.cssText = "width:20px;height:20px;margin:0;flex:none";
+  noSpeakRow.appendChild(noSpeakBox);
+  add(noSpeakRow, "span", "No Speaking in this mock (only the parts chosen above)");
   showPracticeTests(false);
   usePracticeBox.addEventListener("change", () => showPracticeTests(usePracticeBox.checked));
 
-  add(form, "h4", "Speaking slots", "margin:10px 0 4px;color:#1746A2");
-  label(form, "Speaking date");
+  const speakArea = add(form, "div");
+  add(speakArea, "h4", "Speaking slots", "margin:10px 0 4px;color:#1746A2");
+  label(speakArea, "Speaking date");
   const speakDate = document.createElement("input");
   speakDate.type = "date";
   speakDate.style.cssText = INPUT;
-  form.appendChild(speakDate);
+  speakArea.appendChild(speakDate);
   examDate.addEventListener("change", () => { if (!speakDate.value) speakDate.value = examDate.value; });
 
   const slots = [];
-  const slotList = add(form, "div");
-  const gen = add(form, "div", "", "padding:12px;border-radius:12px;background:#F5F7FB;margin:6px 0 12px");
+  const slotList = add(speakArea, "div");
+  const gen = add(speakArea, "div", "", "padding:12px;border-radius:12px;background:#F5F7FB;margin:6px 0 12px");
+  noSpeakBox.addEventListener("change", () => {
+    speakArea.style.display = noSpeakBox.checked ? "none" : "";
+    selS.disabled = noSpeakBox.checked;
+  });
   add(gen, "p", "Add slots for one examiner", "margin:0 0 6px;font-weight:bold");
   const [g1, g2] = [add(gen, "div", "", "display:flex;gap:8px"), null];
   const from = document.createElement("input"); from.type = "time"; from.value = "14:00"; from.style.cssText = INPUT + ";flex:1";
@@ -1592,7 +1637,7 @@ async function adminSessions(box) {
     if (!title.value.trim()) errs.push("Add a title.");
     if (!examDate.value || !startTime.value) errs.push("Choose the exam date and start time.");
     if (!selL.value && !selRA.value && !selT2.value) errs.push("Choose at least one test.");
-    if (!slots.length) errs.push("Add Speaking slots.");
+    if (!slots.length && !noSpeakBox.checked) errs.push("Add Speaking slots (or tick No Speaking).");
     if (!audience().length) errs.push("Tick at least one batch (or All IELTS batches).");
     if (errs.length) { msg.textContent = errs.join("\n"); return; }
     const get = id => copyItem(items.find(i => i.id === id));
@@ -1608,8 +1653,15 @@ async function adminSessions(box) {
         task1Academic: get(selT1A.value),
         task1General: get(selT1G.value),
         task2: get(selT2.value),
-        speaking: get(selS.value)
+        speaking: noSpeakBox.checked ? null : get(selS.value)
       };
+      // which parts this mock day has (partial mock = fewer)
+      const parts = [
+        selL.value && "listening",
+        (selRA.value || selRG.value) && "reading",
+        (selT1A.value || selT1G.value || selT2.value) && "writing",
+        !noSpeakBox.checked && "speaking"
+      ].filter(Boolean);
       await withTimeout(createMock(ref, {
         title: title.value.trim(),
         examDate: examDate.value,
@@ -1617,8 +1669,9 @@ async function adminSessions(box) {
         lateMinutes: Number(late.value),
         speakingDate: speakDate.value || examDate.value,
         batchIds: audience(),
+        parts,
         ...getRoom(),
-        slots,
+        slots: noSpeakBox.checked ? [] : slots,
         registrationOpen: true,
         createdBy: profile.uid,
         createdAt: serverTimestamp()
@@ -1636,7 +1689,8 @@ async function adminSessions(box) {
     const regs = results.filter(r => r.sessionId === s.id);
     const card = add(box, "div", "", CARD);
     add(card, "h3", s.title || "Mock", "margin:0 0 4px");
-    add(card, "p", "🗓️ " + niceDate(s.examDate, s.startTime) + "  ·  🎙️ " + (s.slots || []).length + " slots",
+    add(card, "p", "🗓️ " + niceDate(s.examDate, s.startTime) + "  ·  " +
+      (hasPart(s, "speaking") ? "🎙️ " + (s.slots || []).length + " slots" : "Partial: " + partsOf(s).join(", ")),
       MUTED);
     add(card, "p", "👥 " + regs.length + " registered · " + regs.filter(r => r.stage === "done").length + " finished",
       "margin:4px 0;font-weight:bold;color:#16865B");
