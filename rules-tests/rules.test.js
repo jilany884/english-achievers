@@ -236,6 +236,84 @@ test('complaints: sender and Admin read, teachers never; only real fields', asyn
   await assertSucceeds(deleteDoc(doc(as('a1'), 'complaints/c4')));
 });
 
+// ---------------- Pop-ups & offers ----------------
+async function seedPromo(extra = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'promos/m1'), { service: 'mock', title: 'Mock', active: true,
+      cap: { s0: 2, s1: 0 }, taken: {}, ...extra });
+  });
+}
+const promoReq = (uid, extra = {}) => ({ promoId: 'm1', uid, name: 'S', phone: '017', userStatus: 'active', batchName: 'B1',
+  service: 'mock', title: 'Mock', seat: 's0', slot: '9 AM', choice: 'full', module: '', state: 'new', createdAt: serverTimestamp(), ...extra });
+function bookPromo(db, uid, extra = {}, bump = 1, seat) {
+  const r = promoReq(uid, extra);
+  const b = writeBatch(db);
+  b.set(doc(db, 'promoRequests', 'm1_' + uid), r);
+  if (bump) b.update(doc(db, 'promos', 'm1'), { ['taken.' + (seat || r.seat)]: increment(bump) });
+  return b.commit();
+}
+test('promos: Admin makes them, everyone signed in reads, students cannot change', async () => {
+  const p = { service: 'batch', title: 'Jan batch', active: true, cap: { all: 20 }, taken: {} };
+  await assertSucceeds(setDoc(doc(as('a1'), 'promos/p1'), p));
+  await assertFails(setDoc(doc(as('a1'), 'promos/p2'), { ...p, taken: { all: 5 } }));
+  await assertFails(setDoc(doc(as('s1'), 'promos/p3'), p));
+  await assertFails(setDoc(doc(as('t1'), 'promos/p3'), p));
+  await assertSucceeds(getDoc(doc(as('s1'), 'promos/p1')));
+  await assertSucceeds(getDoc(doc(as('p1'), 'promos/p1')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'promos/p1')));
+  await assertFails(updateDoc(doc(as('s1'), 'promos/p1'), { title: 'x' }));
+  await assertFails(updateDoc(doc(as('s1'), 'promos/p1'), { 'taken.all': increment(1) }));   // no request with it
+  await assertSucceeds(updateDoc(doc(as('a1'), 'promos/p1'), { active: false, 'taken.all': 3 }));
+  await assertFails(deleteDoc(doc(as('s1'), 'promos/p1')));
+  await assertSucceeds(deleteDoc(doc(as('a1'), 'promos/p1')));
+});
+
+test('promo requests: one per student, takes one seat, never over the seats', async () => {
+  await seedPromo();
+  await assertFails(bookPromo(as('s1'), 's1', {}, 0));                 // request without taking the seat
+  await assertFails(bookPromo(as('s1'), 's1', {}, 2));                 // two seats
+  await assertFails(bookPromo(as('s1'), 's1', { seat: 's0' }, 1, 's1')); // seat of another slot
+  await assertFails(bookPromo(as('s1'), 's1', { uid: 's2' }));          // someone else
+  await assertFails(bookPromo(as('s1'), 's1', { state: 'done' }));
+  await assertFails(bookPromo(as('s1'), 's1', { service: 'batch' }));
+  await assertFails(bookPromo(as('s1'), 's1', { userStatus: 'pending' }));
+  await assertFails(bookPromo(as('s1'), 's1', { extra: 1 }));
+  await assertSucceeds(bookPromo(as('s1'), 's1'));
+  await assertFails(bookPromo(as('s1'), 's1'));                         // second time
+  await assertSucceeds(bookPromo(as('p1'), 'p1', { userStatus: 'pending' }));   // new sign-up
+  await assertFails(bookPromo(as('s2'), 's2'));                         // 2 of 2 seats taken
+  await assertSucceeds(bookPromo(as('s2'), 's2', { seat: 's1' }));      // s1 has no limit
+  await assertFails(bookPromo(as('t1'), 't1'));                         // teachers never
+  await assertSucceeds(getDoc(doc(as('s1'), 'promoRequests/m1_s1')));
+  await assertFails(getDoc(doc(as('s2'), 'promoRequests/m1_s1')));
+  await assertFails(updateDoc(doc(as('s1'), 'promoRequests/m1_s1'), { state: 'done' }));
+  await assertFails(deleteDoc(doc(as('s1'), 'promoRequests/m1_s1')));
+  await assertSucceeds(updateDoc(doc(as('a1'), 'promoRequests/m1_s1'), { state: 'called' }));
+  await assertSucceeds(deleteDoc(doc(as('a1'), 'promoRequests/m1_s1')));
+});
+
+test('promo requests: a paused pop-up takes no requests', async () => {
+  await seedPromo({ active: false });
+  await assertFails(bookPromo(as('s1'), 's1'));
+});
+
+test('promo views and posters', async () => {
+  await seedPromo();
+  const v = (uid, tapped) => ({ promoId: 'm1', uid, tapped, at: serverTimestamp() });
+  const s1 = as('s1');
+  await assertSucceeds(setDoc(doc(s1, 'promoViews/m1_s1'), v('s1', false)));
+  await assertSucceeds(setDoc(doc(s1, 'promoViews/m1_s1'), v('s1', true)));
+  await assertFails(setDoc(doc(s1, 'promoViews/m1_s1'), v('s1', false)));   // tapped stays
+  await assertFails(setDoc(doc(s1, 'promoViews/m1_s2'), v('s2', false)));
+  await assertFails(getDoc(doc(as('s2'), 'promoViews/m1_s1')));
+  await assertSucceeds(getDoc(doc(as('a1'), 'promoViews/m1_s1')));
+  const img = { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(as('a1'), 'promoImages/m1'), img));
+  await assertFails(setDoc(doc(as('a1'), 'promoImages/m2'), { ...img, data: 'javascript:alert(1)' }));
+  await assertFails(setDoc(doc(s1, 'promoImages/m1'), img));
+  await assertSucceeds(getDoc(doc(as('p1'), 'promoImages/m1')));
+});
+
 // ---------------- walk-in (Mock test only) ----------------
 async function seedWalkIn() {
   await env.withSecurityRulesDisabled(async (ctx) => {

@@ -369,7 +369,7 @@ const MENU = [
     "manageMaterials", "videoLessons", "adminHomework"]],
   ["MONITORING", ["adminTestResults", "adminAuditLogs", "adminBugs", "adminComplaints"]],
   ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],
-  ["MESSAGES", ["adminNotices", "adminNotify", "adminPartner"]],
+  ["MESSAGES", ["adminNotices", "adminPromos", "adminNotify", "adminPartner"]],
   ["SETTINGS", ["adminSettings", "adminBackup"]]
 ];
 
@@ -425,7 +425,7 @@ function buildSide() {
     side.setAttribute("aria-label", "Admin menu");
   }
   const pages = tiles();
-  const sig = JSON.stringify(pages) + "|" + (window.eaComplaintsNew || 0);
+  const sig = JSON.stringify(pages) + "|" + (window.eaComplaintsNew || 0) + "|" + (window.eaPromoNew || 0);
   if (side.dataset.sig === sig) return;
   side.dataset.sig = sig;
 
@@ -474,6 +474,7 @@ function buildSide() {
   const rest = Object.keys(pages).filter(p => !used.has(p));
   if (rest.length) { add(nav, "h4", "MORE"); rest.forEach(item); }
   if (window.eaComplaintsSideCount) window.eaComplaintsSideCount();   // red count on Complain & Feedback
+  if (window.eaPromoSideCount) window.eaPromoSideCount();             // red count on Pop-ups & offers (new requests)
 
   const foot = add(side, "div", null, "ad-foot");
   add(foot, "div", "Dream Big – It Will Come True");

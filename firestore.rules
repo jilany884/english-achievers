@@ -619,6 +619,93 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Pop-ups & offers (promos.js): the Admin makes a pop-up for a new
+    // batch, mock test, course … Every signed-in person may read it (a new
+    // sign-up waiting for approval too). A student's request takes one seat:
+    // the request and "taken + 1" must be written together, and never more
+    // than the seats the Admin set.
+    function promoReq(id) {
+      return /databases/$(database)/documents/promoRequests/$(id + '_' + request.auth.uid);
+    }
+    function promoSeatTaken(id) {
+      return signedIn() &&
+        !exists(promoReq(id)) && existsAfter(promoReq(id)) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['taken']) &&
+        request.resource.data.taken.diff(resource.data.taken).affectedKeys()
+          .hasOnly([getAfter(promoReq(id)).data.seat]) &&
+        request.resource.data.taken[getAfter(promoReq(id)).data.seat] ==
+          resource.data.taken.get(getAfter(promoReq(id)).data.seat, 0) + 1 &&
+        (resource.data.cap.get(getAfter(promoReq(id)).data.seat, 0) == 0 ||
+          request.resource.data.taken[getAfter(promoReq(id)).data.seat] <=
+            resource.data.cap[getAfter(promoReq(id)).data.seat]);
+    }
+    match /promos/{id} {
+      allow read: if signedIn();
+      allow create: if isAdmin() &&
+        request.resource.data['service'] in ['batch', 'mock', 'partial', 'writing', 'course', 'other'] &&
+        request.resource.data.taken is map && request.resource.data.taken.size() == 0 &&
+        request.resource.data.cap is map &&
+        safeText(request.resource.data.title);
+      allow update: if (isAdmin() &&
+          request.resource.data.taken is map && request.resource.data.cap is map) ||
+        promoSeatTaken(id);
+      allow delete: if isAdmin();
+    }
+    match /promoImages/{id} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() &&
+        request.resource.data.keys().hasOnly(['data', 'updatedAt']) &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() <= 950000 &&
+        request.resource.data.data.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+      allow delete: if isAdmin();
+    }
+    match /promoRequests/{rid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn() &&
+        userProfile().role == 'student' &&
+        userProfile().status in ['active', 'pending'] &&
+        request.resource.data.keys().hasOnly(['promoId', 'uid', 'name', 'phone', 'userStatus', 'batchName',
+          'service', 'title', 'seat', 'slot', 'choice', 'module', 'state', 'createdAt']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.promoId is string &&
+        rid == request.resource.data.promoId + '_' + request.auth.uid &&
+        exists(/databases/$(database)/documents/promos/$(request.resource.data.promoId)) &&
+        get(/databases/$(database)/documents/promos/$(request.resource.data.promoId)).data.active == true &&
+        request.resource.data['service'] ==
+          get(/databases/$(database)/documents/promos/$(request.resource.data.promoId)).data['service'] &&
+        request.resource.data.seat is string &&
+        request.resource.data.seat.matches('^(all|s[0-9])$') &&
+        getAfter(/databases/$(database)/documents/promos/$(request.resource.data.promoId)).data.taken
+          .get(request.resource.data.seat, 0) ==
+        get(/databases/$(database)/documents/promos/$(request.resource.data.promoId)).data.taken
+          .get(request.resource.data.seat, 0) + 1 &&
+        request.resource.data.userStatus == userProfile().status &&
+        safeText(request.resource.data.name) && request.resource.data.name.size() <= 80 &&
+        safeText(request.resource.data.phone) && request.resource.data.phone.size() <= 30 &&
+        safeText(request.resource.data.batchName) && request.resource.data.batchName.size() <= 80 &&
+        safeText(request.resource.data.title) && request.resource.data.title.size() <= 120 &&
+        safeText(request.resource.data.slot) && request.resource.data.slot.size() <= 40 &&
+        request.resource.data.choice in ['', 'full', 'partial'] &&
+        request.resource.data.module in ['', 'listening', 'reading', 'writing', 'speaking'] &&
+        request.resource.data.state == 'new' &&
+        request.resource.data.createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+    // Who saw a pop-up and who tapped it (one record per person)
+    match /promoViews/{vid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if signedIn() &&
+        request.resource.data.keys().hasOnly(['promoId', 'uid', 'tapped', 'at']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.promoId is string && request.resource.data.promoId.size() <= 60 &&
+        vid == request.resource.data.promoId + '_' + request.auth.uid &&
+        request.resource.data.tapped is bool &&
+        (resource == null || resource.data.tapped == false || request.resource.data.tapped == true) &&
+        request.resource.data.at == request.time;
+      allow delete: if isAdmin();
+    }
+
     // Writing Task 1 charts (stored in pieces)
     match /taskImages/{imageId} {
       allow read: if activeUser();

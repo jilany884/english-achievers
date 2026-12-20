@@ -24,6 +24,7 @@
     adminReports: "Download data",
     adminBugs: "Problems sent by users",
     adminComplaints: "Complaints & feedback",
+    adminPromos: "Batch, mock & offer pop-ups",
     adminPayments: "Fees, payments & receipts",
     adminStaff: "Office staff & their jobs",
     adminCourses: "Name, fee & length",
@@ -86,6 +87,8 @@
     var people = document.getElementById("eaPeopleTiles");
     var notice = admin.querySelector('#eaPracticeTiles [data-page="adminNotices"]');
     if (people && notice) people.appendChild(notice);
+    var promo = admin.querySelector('#eaPracticeTiles [data-page="adminPromos"]');
+    if (people && promo) people.appendChild(promo);
 
     // Beta problem reports sit with Reports
     var bugs = admin.querySelector('#eaPracticeTiles [data-page="adminBugs"]');

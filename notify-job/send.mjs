@@ -183,6 +183,40 @@ await step("notice", async () => {
   }
 });
 
+// 5b. Pop-ups & offers (promos.js): "Also send a phone notification" → once, on the
+//     "Show from" day, to the students the pop-up is for; a new request → the Admins
+await step("promo", async () => {
+  const today = ymd(dhaka(now));
+  const todo = list(await db.collection("promos").where("notify", "==", true).where("notified", "==", false).get());
+  if (todo.length) {
+    const students = list(await db.collection("users").where("role", "==", "student").get());
+    for (const p of todo) {
+      if (p.active === false || (p.from && p.from > today)) continue;
+      if (!(p.until && p.until < today)) {
+        const a = p.audience || {};
+        const ids = Array.isArray(p.batchIds) ? p.batchIds : [];
+        const people = students.filter(u => {
+          if (p.service === "batch" && p.batchId && u.batchId === p.batchId) return false;
+          if (u.status === "pending") return !!a.pending;
+          if (u.status !== "active") return false;
+          return !!a.active || (a.noBatch && !u.batchId) || (a.batches && u.batchId && ids.includes(u.batchId));
+        });
+        for (const u of people) {
+          await note("promo_" + p.id + "_" + u.id, u.id, "promo", "📣 " + short(p.title || "New offer", 70),
+            short([p.subtitle, p.date ? "Starts " + p.date : "", p.offer].filter(Boolean).join(" · ") || "Open the app to see it", 100), "dashboard");
+        }
+      }
+      await db.collection("promos").doc(p.id).update({ notified: true });
+    }
+  }
+  for (const r of await newer("promoRequests", "createdAt")) {
+    for (const a of await admins()) {
+      await note("prq_" + r.id + "_" + a.id, a.id, "promo", "🙋 New request: " + short(r.title || "Pop-up", 60),
+        short((r.name || "A student") + (r.slot ? " · " + r.slot : ""), 100), "adminPromos");
+    }
+  }
+});
+
 // 6. New homework answer → the teacher who gave it
 await step("new answer", async () => {
   for (const s of await newer("submissions", "submittedAt")) {
