@@ -23,7 +23,7 @@ const MENU = {
     ["", [["dashboard", "Overview"]]],
     ["PRACTICE", [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["speaking", "Speaking"], ["mock", "Mock tests"]]],
     ["LEARN", [["videoLessons", "Videos"], ["vocabulary", "Vocab & Grammar"], ["cambridge", "Cambridge IELTS"], ["speakingPartner", "Speaking Partner"],
-      ["studyFiles", "Study files"], ["myCourses", "My course"]]],
+      ["studyFiles", "Study files"], ["myCourses", "My course"], ["shortCourses", "Crash courses"]]],
     ["MY WORK", [["assignments", "Homework"], ["results", "Results"], ["myMistakes", "My mistakes"], ["myBadges", "My badges"],
       ["leaderboard", "Leaderboard"], ["myPayments", "Payments"]]],
     ["ACCOUNT", [["profile", "My profile"]]]

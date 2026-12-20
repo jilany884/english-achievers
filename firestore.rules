@@ -1159,6 +1159,56 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- SHORT COURSES (IELTS Crash course / Intensive care) ----------
+    // The course and its day-by-day plan: everyone active reads, only Admin writes.
+    match /shortCourses/{courseId} {
+      allow read: if activeUser() && !isWalkIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // A student asks to join (doc id = courseId_uid). Admin approves or declines.
+    function validCourseRequest(id) {
+      return isStudent() && !isWalkIn() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.courseId is string &&
+        id == request.resource.data.courseId + '_' + request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.keys().hasOnly(['courseId', 'courseName', 'uid', 'name', 'phone', 'batchName', 'status', 'createdAt']) &&
+        safeText(request.resource.data.courseName) && request.resource.data.courseName.size() <= 80 &&
+        safeText(request.resource.data.name) && request.resource.data.name.size() <= 80 &&
+        safeText(request.resource.data.phone) && request.resource.data.phone.size() <= 30 &&
+        safeText(request.resource.data.batchName) && request.resource.data.batchName.size() <= 80 &&
+        get(/databases/$(database)/documents/shortCourses/$(request.resource.data.courseId)).data.get('active', true) != false;
+    }
+    match /shortCourseRequests/{id} {
+      allow get: if isAdmin() ||
+        (signedIn() && id.matches('^.+_' + request.auth.uid + '$') &&
+          (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if validCourseRequest(id);
+      // a declined student may ask again
+      allow update: if isAdmin() || (resource.data.status == 'declined' && validCourseRequest(id));
+      allow delete: if isAdmin() ||
+        (isStudent() && resource.data.uid == request.auth.uid && resource.data.status == 'pending');
+    }
+
+    // Ticked tasks and exam date of one enrolled student (doc id = courseId_uid)
+    match /shortCourseProgress/{id} {
+      allow get: if isAdmin() || isTeacher() ||
+        (signedIn() && id.matches('^.+_' + request.auth.uid + '$') &&
+          (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isStudent() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.courseId is string &&
+        id == request.resource.data.courseId + '_' + request.auth.uid &&
+        request.resource.data.keys().hasOnly(['courseId', 'uid', 'done', 'examDate', 'updatedAt']) &&
+        request.resource.data.done is map && request.resource.data.done.size() <= 200 &&
+        request.resource.data.examDate is string && request.resource.data.examDate.size() <= 10 &&
+        get(/databases/$(database)/documents/shortCourseRequests/$(id)).data.status == 'approved';
+      allow delete: if isAdmin();
+    }
+
     // ---------- PAYMENTS & FEES ----------
     // Fee of one student (doc id = the student's uid)
     // Study files: links to PDFs, pictures or pages for a batch (or "all")

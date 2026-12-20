@@ -26,6 +26,7 @@
     adminPayments: "Fees, payments & receipts",
     adminStaff: "Office staff & their jobs",
     adminCourses: "Name, fee & length",
+    adminShortCourses: "Daily plan & enroll requests",
     adminSettings: "Name, address & phone",
     adminBackup: "Download data & month numbers",
     leaderboard: "Points by batch",

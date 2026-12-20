@@ -2206,6 +2206,9 @@ document.addEventListener("click", event => {
     go.addEventListener("click", openProfile);
   });
 
+  // crash / intensive course the student is in (ea-crash.js)
+  if (window.eaShortCourseHome) await window.eaShortCourseHome(L);
+
   // practice
   const pr = S.panel(L, "target", spoken ? "Practice" : "IELTS practice");
   const col = { listening: S.C.blue, reading: S.C.red, writing: S.C.green, speaking: S.C.gold };

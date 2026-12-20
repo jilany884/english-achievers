@@ -340,3 +340,44 @@ test('package: Cambridge for a walk-in is free only when the Admin chose it', as
   await assertSucceeds(submit(as('w3'), 'w3', 'C1', { batchId: 'bw', bump: 0 }));
   await assertSucceeds(submit(as('w3'), 'w3', 'C1', { batchId: 'bw', id: 'C1_w3_1700000000000', bump: 0 }));
 });
+
+// ---------------- short courses (crash / intensive) ----------------
+async function seedShort() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'shortCourses/sc1'), { name: 'IELTS Crash Course', active: true, plan: [], taken: 0 });
+    await setDoc(doc(db, 'shortCourses/sc2'), { name: 'Hidden course', active: false, plan: [] });
+  });
+}
+const joinReq = (uid, courseId = 'sc1') => ({ courseId, courseName: 'IELTS Crash Course', uid, name: 'Student One', phone: '', batchName: 'B1', status: 'pending', createdAt: serverTimestamp() });
+
+test('short course: students read, only Admin writes', async () => {
+  await seedShort();
+  await assertSucceeds(getDoc(doc(as('s1'), 'shortCourses/sc1')));
+  await assertFails(getDoc(doc(as('w1'), 'shortCourses/sc1')));
+  await assertFails(setDoc(doc(as('s1'), 'shortCourses/sc1'), { name: 'x' }));
+  await assertSucceeds(setDoc(doc(as('a1'), 'shortCourses/sc3'), { name: 'New', active: true }));
+});
+test('short course: a student may ask to join only for self, pending, open course', async () => {
+  await seedShort();
+  await assertSucceeds(setDoc(doc(as('s1'), 'shortCourseRequests/sc1_s1'), joinReq('s1')));
+  await assertFails(setDoc(doc(as('s1'), 'shortCourseRequests/sc1_s2'), joinReq('s2')));
+  await assertFails(setDoc(doc(as('s2'), 'shortCourseRequests/sc1_s2'), { ...joinReq('s2'), status: 'approved' }));
+  await assertFails(setDoc(doc(as('s2'), 'shortCourseRequests/sc2_s2'), joinReq('s2', 'sc2')));
+  await assertFails(setDoc(doc(as('w1'), 'shortCourseRequests/sc1_w1'), joinReq('w1')));
+  await assertFails(updateDoc(doc(as('s1'), 'shortCourseRequests/sc1_s1'), { status: 'approved' }));
+  await assertFails(getDoc(doc(as('s2'), 'shortCourseRequests/sc1_s1')));
+  await assertSucceeds(getDoc(doc(as('s2'), 'shortCourseRequests/sc1_s2')));
+  await assertSucceeds(updateDoc(doc(as('a1'), 'shortCourseRequests/sc1_s1'), { status: 'approved' }));
+});
+test('short course: progress only after approval, own doc only', async () => {
+  await seedShort();
+  const prog = (uid) => ({ courseId: 'sc1', uid, done: { 1: [0, 1] }, examDate: '2027-01-08', updatedAt: serverTimestamp() });
+  await setDoc(doc(as('s1'), 'shortCourseRequests/sc1_s1'), joinReq('s1'));
+  await assertFails(setDoc(doc(as('s1'), 'shortCourseProgress/sc1_s1'), prog('s1')));
+  await updateDoc(doc(as('a1'), 'shortCourseRequests/sc1_s1'), { status: 'approved' });
+  await assertSucceeds(setDoc(doc(as('s1'), 'shortCourseProgress/sc1_s1'), prog('s1')));
+  await assertFails(setDoc(doc(as('s2'), 'shortCourseProgress/sc1_s1'), prog('s1')));
+  await assertFails(getDoc(doc(as('s2'), 'shortCourseProgress/sc1_s1')));
+  await assertSucceeds(getDoc(doc(as('t1'), 'shortCourseProgress/sc1_s1')));
+});
