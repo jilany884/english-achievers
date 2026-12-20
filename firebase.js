@@ -268,6 +268,28 @@ const db = IN_ANDROID_APP
   : getFirestore(app);
 const rtdb = getDatabase(app);
 
+// =====================================================
+// LIVE PRESENCE HELPERS (status/<uid> in the Realtime Database)
+// An app that sits in the background, or a tab that lost its network, can
+// leave "online" behind for hours. Every open app refreshes its entry about
+// once a minute (status/<uid>/doing/at), so an entry that has not been
+// refreshed for PRESENCE_STALE_MS is not counted as online.
+// =====================================================
+const PRESENCE_STALE_MS = 4 * 60 * 1000;
+let serverOffset = 0;
+try {
+  onValue(rtdbRef(rtdb, ".info/serverTimeOffset"), snap => { serverOffset = Number(snap.val()) || 0; });
+} catch (e) { /* ignore */ }
+function serverNow() { return Date.now() + serverOffset; }
+function presenceSeen(p) {
+  if (!p) return 0;
+  const n = v => (typeof v === "number" ? v : 0);
+  return Math.max(n(p.last_changed), n(p.seen), p.doing ? n(p.doing.at) : 0);
+}
+function presenceLive(p) {
+  return !!(p && p.state === "online" && serverNow() - presenceSeen(p) < PRESENCE_STALE_MS);
+}
+
 // Secondary app, used only for creating Teacher accounts
 const teacherApp = initializeApp(firebaseConfig, "teacherApp");
 const teacherAuth = getAuth(teacherApp);
@@ -501,6 +523,13 @@ async function signInWithEmailAndPassword(authInstance, email, password) {
 
 async function signOut(authInstance) {
   if (authInstance === auth && auth.currentUser) {
+    // Mark the user offline first (after sign-out the app may no longer write
+    // it, and the open connection would keep showing "online"). Max 1.2 s.
+    const uid = auth.currentUser.uid;
+    await Promise.race([
+      rtdbSet(rtdbRef(rtdb, "status/" + uid), { state: "offline", last_changed: rtdbServerTimestamp() }).catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, 1200))
+    ]);
     // Write the log, but never wait more than 1.5 seconds for it
     await Promise.race([
       logActivity("session", "Logged out"),
@@ -528,6 +557,7 @@ export {
   logActivity,
 
   rtdb, rtdbRef, rtdbSet, onValue, onDisconnect, rtdbServerTimestamp,
+  presenceLive, presenceSeen, serverNow, PRESENCE_STALE_MS,
 
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,

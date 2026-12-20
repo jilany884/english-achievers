@@ -56,7 +56,7 @@ import {
   doc, setDoc, getDoc, updateDoc, serverTimestamp, deleteField,
   collection, getDocs, query, where, onSnapshot,
   rtdb, rtdbRef, rtdbSet, onValue, onDisconnect,
-  rtdbServerTimestamp,
+  rtdbServerTimestamp, presenceLive,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
@@ -406,9 +406,23 @@ function startPresence(user) {
 
   const statusRef = rtdbRef(rtdb, "status/" + user.uid);
   const connectedRef = rtdbRef(rtdb, ".info/connected");
+  let connected = false;
 
-  presenceUnsubscribe = onValue(connectedRef, async snapshot => {
-    if (snapshot.val() !== true) return;
+  const write = state => rtdbSet(statusRef, {
+    state,
+    last_changed: rtdbServerTimestamp()
+  });
+
+  // "online" only while the app is on the screen; the "doing" line is sent
+  // again right after (admin-home.js listens for ea-presence-online)
+  const goOnline = async () => {
+    await write("online");
+    window.dispatchEvent(new Event("ea-presence-online"));
+  };
+
+  const stopWatch = onValue(connectedRef, async snapshot => {
+    connected = snapshot.val() === true;
+    if (!connected) return;
 
     try {
       await onDisconnect(statusRef).set({
@@ -416,15 +430,30 @@ function startPresence(user) {
         last_changed: rtdbServerTimestamp()
       });
 
-      await rtdbSet(statusRef, {
-        state: "online",
-        last_changed: rtdbServerTimestamp()
-      });
+      if (document.hidden) await write("offline");
+      else await goOnline();
 
     } catch (error) {
       console.error("Presence update error:", error);
     }
   });
+
+  // App sent to the background / tab hidden → offline; back → online again
+  const onHide = () => { if (connected && auth.currentUser) write("offline").catch(() => {}); };
+  const onShow = () => { if (connected && auth.currentUser && !document.hidden) goOnline().catch(() => {}); };
+  const onVis = () => (document.hidden ? onHide() : onShow());
+  document.addEventListener("visibilitychange", onVis);
+  document.addEventListener("pause", onHide);    // Android app (Capacitor)
+  document.addEventListener("resume", onShow);
+  window.addEventListener("pagehide", onHide);
+
+  presenceUnsubscribe = () => {
+    stopWatch();
+    document.removeEventListener("visibilitychange", onVis);
+    document.removeEventListener("pause", onHide);
+    document.removeEventListener("resume", onShow);
+    window.removeEventListener("pagehide", onHide);
+  };
 }
 
 async function setCurrentUserOffline() {
@@ -506,8 +535,7 @@ function renderAdminOnlineUsers() {
   if (!countElement || !list) return;
 
   const onlineUsers = adminUserProfiles.filter(user =>
-    adminPresenceData[user.uid] &&
-    adminPresenceData[user.uid].state === "online"
+    presenceLive(adminPresenceData[user.uid])
   );
 
   countElement.textContent = onlineUsers.length;

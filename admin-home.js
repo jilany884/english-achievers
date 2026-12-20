@@ -11,7 +11,8 @@
 
 import {
   auth, db, doc, getDoc, getDocs, updateDoc, collection, query, where, orderBy, limit,
-  onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork
+  onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork,
+  presenceLive, serverNow
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
 import { feeTotals, money } from "./ea-payments.js";
@@ -795,7 +796,9 @@ function ring(parent, pct, color) {
 }
 
 function onlineList(byId) {
-  return Object.entries(presence).filter(([id, p]) => p && p.state === "online" && byId[id])
+  // only entries refreshed in the last few minutes (an app left in the
+  // background or closed without a goodbye no longer counts)
+  return Object.entries(presence).filter(([id, p]) => presenceLive(p) && byId[id])
     .sort((a, b) => ms(b[1].last_changed) - ms(a[1].last_changed));
 }
 function drawOnlineBits(byId) {
@@ -1176,7 +1179,7 @@ function drawLive(lu, userById) {
     add(tx, "b", (u.name || u.email || "User") + (ROLE[u.role] || ""));
     const doing = p.doing && p.doing.text;
     add(tx, "small", doing ? (doing === "Dashboard" ? "Home page" : doing) : "Online");
-    add(r, "small", since(ms(p.last_changed)), "adx-since");
+    add(r, "small", since(ms(p.last_changed) - (serverNow() - Date.now())), "adx-since");
   });
 }
 
@@ -1200,17 +1203,23 @@ function updatedText() {
   return "Updated " + (m < 1 ? "just now" : m + " min ago");
 }
 
+function redrawLive() {
+  if (!data || !$("adLiveUsers")) return;
+  const byId = {};
+  data.users.forEach(u => { byId[u.id] = u; });
+  drawLive($("adLiveUsers"), byId);
+  drawOnlineBits(byId);
+}
 function startPresenceWatch() {
   if (presenceStop) return;
   try {
-    presenceStop = onValue(rtdbRef(rtdb, "status"), snap => {
+    const stop = onValue(rtdbRef(rtdb, "status"), snap => {
       presence = (snap && snap.val && snap.val()) || {};
-      if (!data || !$("adLiveUsers")) return;
-      const byId = {};
-      data.users.forEach(u => { byId[u.id] = u; });
-      drawLive($("adLiveUsers"), byId);
-      drawOnlineBits(byId);
+      redrawLive();
     }, () => {});
+    // entries that stop being refreshed drop out even when nothing changes
+    const tick = setInterval(redrawLive, 30000);
+    presenceStop = () => { clearInterval(tick); stop(); };
   } catch (e) { /* ignore */ }
 }
 
@@ -1278,12 +1287,17 @@ document.addEventListener("pointerup", e => {
   async function send(force) {
     const user = auth.currentUser;
     if (!user) { last = ""; return; }
+    if (document.hidden) return;
     const text = current();
     if (text === last && !force) return;
     last = text;
     try {
       await rtdbSet(rtdbRef(rtdb, "status/" + user.uid + "/doing"), { text, at: rtdbServerTimestamp() });
-    } catch (e) { /* the database may not allow it – then the list just says "Online" */ }
+    } catch (e) {
+      // the database may not allow "doing" – then refresh the online mark
+      // itself, so the Admin list still knows this app is open
+      try { await rtdbSet(rtdbRef(rtdb, "status/" + user.uid), { state: "online", last_changed: rtdbServerTimestamp() }); } catch (e2) { /* ignore */ }
+    }
   }
   let timer = null;
   const later = () => { clearTimeout(timer); timer = setTimeout(() => send(false), 800); };
@@ -1296,6 +1310,8 @@ document.addEventListener("pointerup", e => {
     } else setTimeout(watch, 500);
   })();
   onAuthStateChanged(auth, user => { last = ""; if (user) setTimeout(() => send(true), 2500); });
-  // the online status is rewritten on reconnect, so repeat now and then
-  setInterval(() => send(true), 120000);
+  // the online status is rewritten on reconnect / coming back to the app
+  window.addEventListener("ea-presence-online", () => setTimeout(() => send(true), 600));
+  // heartbeat: every minute while the app is on the screen
+  setInterval(() => send(true), 60000);
 })();
