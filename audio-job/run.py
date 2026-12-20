@@ -78,6 +78,7 @@ def render_gemini(part, items, shift, progress):
             people.append(w)
     G.set_names([(s["label"], s["desc"]) for s in part["speakers"]])
     voices = G.pick_voices([(w, desc.get(w, "")) for w in people], shift + part["n"] * 5)
+    print("   Gemini voices:", voices)
     style = "Speakers: " + "; ".join(f"{w} – {desc.get(w, 'British')}" for w in people)
     bufs, run = [], []
 
@@ -140,7 +141,11 @@ def make(job_id, ref, text):
     # Different voices for every test: a random announcer for the whole test,
     # and a random turn of the speaker voices
     # (seeded by the job, so a job that waits for tomorrow's quota keeps the same voices)
-    rng = random.Random(job_id)
+    # seeded by the test text: the same test always gets the same voices, so a test made again
+    # reuses the pieces already made (fewer requests); a different test gets different voices
+    import hashlib
+    body = re.sub(r"^#ENGINE=\w+\n", "", text)
+    rng = random.Random(hashlib.sha256(body.encode()).hexdigest())
     shift = rng.randrange(1000)
     over = {"Announcer": rng.choice(K.MALE)}
     for part in parts:

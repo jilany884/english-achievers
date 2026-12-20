@@ -19,7 +19,8 @@ KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SR = 24000
 
 FEMALE = ["Kore", "Aoede", "Leda", "Despina", "Erinome", "Sulafat", "Achernar", "Gacrux",
-          "Callirrhoe", "Autonoe", "Laomedeia", "Vindemiatrix", "Zephyr", "Pulcherrima"]
+          "Callirrhoe", "Autonoe", "Laomedeia", "Vindemiatrix", "Zephyr"]
+# (Pulcherrima is left out: it sounded like a man for a woman's part)
 MALE = ["Charon", "Orus", "Iapetus", "Algieba", "Schedar", "Rasalgethi", "Alnilam", "Sadaltager",
         "Enceladus", "Umbriel", "Achird", "Algenib", "Fenrir", "Puck", "Zubenelgenubi", "Sadachbia"]
 
