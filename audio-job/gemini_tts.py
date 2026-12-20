@@ -18,6 +18,8 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SR = 24000
 
+# (checked by ear in our tests: Despina, Aoede, Callirrhoe, Erinome, Achernar, Vindemiatrix, Leda;
+#  Alnilam, Achird, Charon, Schedar)
 FEMALE = ["Kore", "Aoede", "Leda", "Despina", "Erinome", "Sulafat", "Achernar", "Gacrux",
           "Callirrhoe", "Autonoe", "Laomedeia", "Vindemiatrix", "Zephyr"]
 # (Pulcherrima is left out: it sounded like a man for a woman's part)
@@ -71,7 +73,16 @@ def models():
 def pick_voices(speakers, shift):
     """speakers: [(label, description)] -> {label: Gemini voice}; female/male from the description."""
     out, used = {}, set()
+    # A script can name the voice: "… – Gemini voice: Despina" in the Speakers list
+    every = {v.lower(): v for v in FEMALE + MALE + ["Pulcherrima"]}
+    for label, desc in speakers:
+        m = re.search(r"gemini voice:\s*([a-z]+)", (desc or "").lower())
+        if m and m.group(1) in every:
+            out[label] = every[m.group(1)]
+            used.add(out[label])
     for k, (label, desc) in enumerate(speakers):
+        if label in out:
+            continue
         d = (desc or "").lower()
         female = (bool(re.search(r"\bfemale\b|\bwoman\b|\bgirl\b", d)) or
                   bool(re.match(r"^(woman|girl|mrs|ms|miss)\b", label, re.I))) and "male or female" not in d
