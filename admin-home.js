@@ -273,7 +273,7 @@ body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not
 .adx-tt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .adx-tt small.warn{color:#C8102E;font-weight:700}
 .adx-mons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.adx-mons > :last-child{grid-column:1 / -1}
+.adx-mons > :last-child:nth-child(odd){grid-column:1 / -1}
 .adx-mon{position:relative;border:1px solid #E7EAF2;border-radius:14px;padding:16px 14px 14px;background:#fff;min-width:0;display:flex;flex-direction:column;gap:6px}
 .adx-mon::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;border-radius:14px 14px 0 0;background:var(--c)}
 .adx-mon.go{cursor:pointer}
@@ -320,7 +320,7 @@ body.ea-admin-on footer{display:flex;justify-content:space-between;align-items:c
 body.ea-admin-on footer strong{font-size:12px;font-weight:600;letter-spacing:0;color:#7A84A0}
 @media (min-width:700px){
   .adx-mons{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .adx-mons > :last-child{grid-column:auto}
+  .adx-mons > :last-child:nth-child(odd){grid-column:auto}
 }
 @media (min-width:1200px){
   .adx-grid{grid-template-columns:minmax(0,1fr) 330px}
@@ -328,6 +328,7 @@ body.ea-admin-on footer strong{font-size:12px;font-weight:600;letter-spacing:0;c
 @media (min-width:1300px){
   .adx-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
   .adx-mons{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .adx-mons:has(> :nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:640px){
   .adx-top{gap:8px}
@@ -366,7 +367,7 @@ const MENU = [
   ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments"]],
   ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking",
     "manageMaterials", "videoLessons", "adminHomework"]],
-  ["MONITORING", ["adminTestResults", "adminAuditLogs", "adminBugs"]],
+  ["MONITORING", ["adminTestResults", "adminAuditLogs", "adminBugs", "adminComplaints"]],
   ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],
   ["MESSAGES", ["adminNotices", "adminNotify", "adminPartner"]],
   ["SETTINGS", ["adminSettings", "adminBackup"]]
@@ -424,7 +425,7 @@ function buildSide() {
     side.setAttribute("aria-label", "Admin menu");
   }
   const pages = tiles();
-  const sig = JSON.stringify(pages);
+  const sig = JSON.stringify(pages) + "|" + (window.eaComplaintsNew || 0);
   if (side.dataset.sig === sig) return;
   side.dataset.sig = sig;
 
@@ -472,6 +473,7 @@ function buildSide() {
   });
   const rest = Object.keys(pages).filter(p => !used.has(p));
   if (rest.length) { add(nav, "h4", "MORE"); rest.forEach(item); }
+  if (window.eaComplaintsSideCount) window.eaComplaintsSideCount();   // red count on Complain & Feedback
 
   const foot = add(side, "div", null, "ad-foot");
   add(foot, "div", "Dream Big – It Will Come True");
@@ -496,7 +498,7 @@ function buildSide() {
 
 async function load() {
   const safe = p => p.catch(() => null);
-  const [users, batches, assigns, subs, attempts, items, mocks, logs, fees, notices] = await Promise.all([
+  const [users, batches, assigns, subs, attempts, items, mocks, logs, fees, notices, complaints] = await Promise.all([
     safe(getDocs(collection(db, "users"))),
     safe(getDocs(collection(db, "batches"))),
     safe(getDocs(collection(db, "assignments"))),
@@ -506,12 +508,14 @@ async function load() {
     safe(getDocs(collection(db, "mockResults"))),
     safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5)))),
     safe(feeTotals()),                             // Payments & Fees (null until the rules are published)
-    safe(getDocs(query(collection(db, "announcements"), where("active", "==", true))))
+    safe(getDocs(query(collection(db, "announcements"), where("active", "==", true)))),
+    safe(getDocs(collection(db, "complaints")))      // Complain & Feedback (null until the rules are published)
   ]);
   const list = s => { const a = []; if (s) s.forEach(d => a.push({ id: d.id, ...d.data() })); return a; };
   return {
     users: list(users), batches: list(batches), assigns: list(assigns), subs: list(subs), attempts: list(attempts),
-    items: list(items), mocks: list(mocks), logs: list(logs), fees, notices: list(notices)
+    items: list(items), mocks: list(mocks), logs: list(logs), fees, notices: list(notices),
+    complaints: complaints ? list(complaints) : null
   };
 }
 
@@ -1072,6 +1076,19 @@ function draw() {
   });
   add(c5, "div", null, "adx-bars").innerHTML = bars + "</svg>";
   add(c5, "div", "Due today: " + perDay[days.indexOf(t)], "adx-det");
+
+  // 6 complain & feedback (complaints.js)
+  if (D.complaints) {
+    const cNew = D.complaints.filter(c => (c.status || "new") === "new");
+    const rated = D.complaints.filter(c => c.kind === "feedback" && c.stars);
+    const c6 = mcard("#C8102E", "#FDE8EB", "megaphone", "Complaints", "adminComplaints");
+    add(c6, "div", cNew.length ? cNew.length + " new" : "0", "adx-num");
+    add(c6, "div", (rated.length ? "★ " + (rated.reduce((s, c) => s + c.stars, 0) / rated.length).toFixed(1) + " feedback · " : "") +
+      (cNew.length ? cNew.filter(c => c.kind === "complain").length + " complain, " + cNew.filter(c => c.kind === "feedback").length + " feedback" : "Nothing new"), "adx-det");
+    if (cNew.length) act(c6, "Read them", "adminComplaints", "#FDE8EB", "#C8102E");
+    window.eaComplaintsNew = cNew.length;
+    buildSide();
+  }
 
   drawOnlineBits(userById);
 

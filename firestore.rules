@@ -590,6 +590,35 @@ service cloud.firestore {
         request.resource.data.screenshot.matches('(data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)?');
     }
 
+    // Complain & Feedback: a student or teacher writes to the Admin.
+    // Only the Admin reads every one (teachers never), the sender reads
+    // their own (to see the Admin's reply). Only the Admin changes or deletes.
+    match /complaints/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if (isStudent() || isTeacher()) &&
+        request.resource.data.keys().hasOnly(['uid', 'name', 'role', 'batch', 'hideName', 'kind', 'topic',
+          'message', 'stars', 'status', 'reply', 'createdAt']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.role == userProfile().role &&
+        request.resource.data.hideName is bool &&
+        safeText(request.resource.data.name) && request.resource.data.name.size() <= 80 &&
+        (request.resource.data.hideName == false || request.resource.data.name == '') &&
+        safeText(request.resource.data.batch) && request.resource.data.batch.size() <= 80 &&
+        (request.resource.data.hideName == false || request.resource.data.batch == '') &&
+        request.resource.data.kind in ['complain', 'feedback'] &&
+        request.resource.data.topic in ['class', 'fees', 'office', 'app', 'other'] &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.stars is int &&
+        (request.resource.data.kind == 'complain' ?
+          (request.resource.data.stars == 0 && request.resource.data.message.size() >= 3) :
+          (request.resource.data.stars >= 1 && request.resource.data.stars <= 5)) &&
+        request.resource.data.status == 'new' &&
+        request.resource.data.reply == '' &&
+        request.resource.data.createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
     // Writing Task 1 charts (stored in pieces)
     match /taskImages/{imageId} {
       allow read: if activeUser();

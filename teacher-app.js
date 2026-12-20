@@ -414,6 +414,7 @@ function paintAvatar() {
   a.style.cursor = "pointer";
 }
 
+window.eaTeacherProfile = () => openTeacherProfile();   // "‹ Profile" in complaints.js
 async function openTeacherProfile() {
   style();
   showContent();
@@ -629,6 +630,9 @@ function drawTeacherProfile(wrap, batches, editing) {
     hpBtn.style.flex = "none";
     hpBtn.addEventListener("click", () => window.eaReportProblem());
   }
+
+  // ---------- complain & feedback (complaints.js)
+  if (window.eaComplaintCard) window.eaComplaintCard(wrap, "tp-card");
 
   // ---------- password
   const pw = add(wrap, "div", null, "tp-card");

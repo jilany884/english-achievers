@@ -23,6 +23,7 @@
     adminBatchProgress: "Progress by batch",
     adminReports: "Download data",
     adminBugs: "Problems sent by users",
+    adminComplaints: "Complaints & feedback",
     adminPayments: "Fees, payments & receipts",
     adminStaff: "Office staff & their jobs",
     adminCourses: "Name, fee & length",
@@ -90,6 +91,8 @@
     var bugs = admin.querySelector('#eaPracticeTiles [data-page="adminBugs"]');
     var reports = admin.querySelector('[data-page="adminReports"]');
     if (bugs && reports && reports.parentNode) reports.parentNode.appendChild(bugs);
+    var cf = admin.querySelector('#eaPracticeTiles [data-page="adminComplaints"]');
+    if (cf && reports && reports.parentNode) reports.parentNode.appendChild(cf);
 
     // Live Online Users panel goes under the hero
     var panel = document.getElementById("adminOnlinePanel");

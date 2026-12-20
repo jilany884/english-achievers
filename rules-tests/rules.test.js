@@ -209,6 +209,33 @@ test('bug report: only a real picture can be sent as the screenshot', async () =
   await assertFails(rep('r5', 'javascript:alert(1)'));
 });
 
+// ---------------- Complain & Feedback ----------------
+test('complaints: sender and Admin read, teachers never; only real fields', async () => {
+  const c = (extra = {}) => ({ uid: 's1', name: 'Student One', role: 'student', batch: 'B1', hideName: false, kind: 'complain',
+    topic: 'class', message: 'Class started late', stars: 0, status: 'new', reply: '', createdAt: serverTimestamp(), ...extra });
+  const s1 = as('s1');
+  await assertSucceeds(setDoc(doc(s1, 'complaints/c1'), c()));
+  await assertSucceeds(setDoc(doc(s1, 'complaints/c2'), c({ name: '', batch: '', hideName: true })));
+  await assertSucceeds(setDoc(doc(s1, 'complaints/c3'), c({ kind: 'feedback', stars: 5, message: '' })));
+  await assertSucceeds(setDoc(doc(as('t1'), 'complaints/c4'), c({ uid: 't1', role: 'teacher', name: 'Teacher', batch: '' })));
+  await assertFails(setDoc(doc(s1, 'complaints/x1'), c({ uid: 's2' })));                 // someone else
+  await assertFails(setDoc(doc(s1, 'complaints/x2'), c({ hideName: true })));           // hidden but name sent
+  await assertFails(setDoc(doc(s1, 'complaints/x3'), c({ status: 'solved' })));
+  await assertFails(setDoc(doc(s1, 'complaints/x4'), c({ reply: 'ok' })));
+  await assertFails(setDoc(doc(s1, 'complaints/x5'), c({ kind: 'feedback', stars: 0 })));
+  await assertFails(setDoc(doc(s1, 'complaints/x6'), c({ role: 'teacher' })));
+  await assertFails(setDoc(doc(s1, 'complaints/x7'), c({ extra: 1 })));
+  await assertFails(setDoc(doc(as('p1'), 'complaints/x8'), c({ uid: 'p1' })));          // not approved
+  await assertSucceeds(getDoc(doc(s1, 'complaints/c1')));
+  await assertFails(getDoc(doc(as('s2'), 'complaints/c1')));
+  await assertFails(getDoc(doc(as('t1'), 'complaints/c1')));
+  await assertFails(updateDoc(doc(s1, 'complaints/c1'), { status: 'solved' }));
+  await assertSucceeds(getDoc(doc(as('a1'), 'complaints/c1')));
+  await assertSucceeds(updateDoc(doc(as('a1'), 'complaints/c1'), { status: 'solved', reply: 'Fixed' }));
+  await assertFails(deleteDoc(doc(as('t1'), 'complaints/c4')));
+  await assertSucceeds(deleteDoc(doc(as('a1'), 'complaints/c4')));
+});
+
 // ---------------- walk-in (Mock test only) ----------------
 async function seedWalkIn() {
   await env.withSecurityRulesDisabled(async (ctx) => {

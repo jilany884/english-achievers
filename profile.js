@@ -589,6 +589,7 @@ async function shrinkPhoto(file) {
   return out;
 }
 
+window.eaStudentProfile = () => openProfile();   // "‹ Profile" in complaints.js
 async function openProfile() {
   showContent();
   const content = $("pageContent");
@@ -937,6 +938,9 @@ function drawProfile(wrap) {
     hpBtn.type = "button";
     hpBtn.addEventListener("click", () => window.eaReportProblem());
   }
+
+  // ---------- complain & feedback (complaints.js)
+  if (window.eaComplaintCard) window.eaComplaintCard(wrap, "", CARD);
 
   // ---------- password
   const pw = add(wrap, "div", "", CARD);

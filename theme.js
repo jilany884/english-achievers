@@ -97,7 +97,7 @@ const PAGE_ICON = {
   adminMock: "award", adminListening: "headphones", adminReading: "book", adminWriting: "pen", adminSpeaking: "mic",
   adminAcademic: "chart", adminHomework: "clipboard", adminActivities: "activity", adminAuditLogs: "shield",
   adminTeacherActivities: "history", adminStudentActivities: "history", adminEnrollmentHistory: "calendar",
-  adminAccountHistory: "user", adminBatchProgress: "chart", adminReports: "download", adminBugs: "bug",
+  adminAccountHistory: "user", adminBatchProgress: "chart", adminReports: "download", adminBugs: "bug", adminComplaints: "megaphone",
   adminFiles: "folder", adminMonitor: "activity", adminTestResults: "bars",
   // LMS additions
   adminPayments: "wallet", myPayments: "wallet", adminCourses: "layers", myCourses: "layers", adminShortCourses: "flame", shortCourses: "flame",
