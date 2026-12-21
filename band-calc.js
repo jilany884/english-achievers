@@ -66,6 +66,22 @@ function style() {
 .bc-note{font-size:12px;color:#6B7290;margin:8px 0 0}
 .bc-how{font-size:12.5px;color:#4A5175;line-height:1.6}
 .bc-reset{width:100%;border:0;border-radius:14px;padding:12px;background:#ECEEFB;color:#1A2270;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}
+html.ea-dark .bc-card{background:#1A2040!important;border-color:#2A3158!important;box-shadow:none}
+html.ea-dark .bc-row h3,html.ea-dark .bc-card b{color:#EEF0FA!important}
+html.ea-dark .bc-card label,html.ea-dark .bc-in span,html.ea-dark .bc-note,html.ea-dark .bc-how{color:#9AA3C7!important}
+html.ea-dark .bc-in input,html.ea-dark .bc-in select{background:#141936!important;border-color:#2A3158!important;color:#EEF0FA!important;-webkit-text-fill-color:#EEF0FA!important;color-scheme:dark}
+html.ea-dark .bc-in input::placeholder{color:#6B74A0!important;-webkit-text-fill-color:#6B74A0!important}
+html.ea-dark .bc-in select option{background:#141936;color:#EEF0FA}
+html.ea-dark .bc-ic{background:#252C5A!important;color:#A9B4FF!important}
+html.ea-dark .bc-ic.red{background:#3A1A2A!important;color:#FF7A8E!important}
+html.ea-dark .bc-pill{background:#252C5A!important;color:#A9B4FF!important}
+html.ea-dark .bc-seg{background:#141936!important}
+html.ea-dark .bc-seg button{color:#9AA3C7!important}
+html.ea-dark .bc-seg button.on{background:#252C5A!important;color:#FFFFFF!important}
+html.ea-dark .bc-ring{background:#141936!important;color:#FFFFFF!important}
+html.ea-dark .bc-ring b{color:#FFFFFF!important}
+html.ea-dark .bc-ring span{color:#9AA3C7!important}
+html.ea-dark .bc-reset{background:#252C5A!important;color:#A9B4FF!important}
 `;
   document.head.appendChild(s);
 }
@@ -245,5 +261,7 @@ window.addEventListener("click", event => {
   event.stopImmediatePropagation();
   // close the Admin side menu if it is open
   ["adSide", "adShade"].forEach(id => { const el = $(id); if (el) el.classList.remove("open"); });
+  const tabs = $("adTabs");                // Admin page tabs (e.g. "All tests · Mock tests") belong to the last page
+  if (tabs) tabs.style.display = "none";
   openCalc();
 }, true);
