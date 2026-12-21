@@ -19,6 +19,7 @@ import { registerSkill } from "./ea-registry.js";
 import { mistakeCards } from "./ea-mistakes.js";
 import { emptyCard, typeBreakdown, LOOK, withIcon, iconOnly, heroTitle, metaRow, iconTile, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 import { cambridgePicker } from "./ea-cambridge.js";
+import { serialSort } from "./ea-order.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -755,8 +756,7 @@ async function renderStudentReading() {
         if (item.skill === "reading") map.set(item.id, item);
       });
 
-      const items = [...map.values()]
-        .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+      const items = await serialSort([...map.values()], "reading");   // admin's order (ea-order.js)
 
       const mine = attempts
         .filter(a => a.skill === "reading")
@@ -3342,25 +3342,16 @@ async function renderAdminTests(box) {
         return;
       }
 
-      {
-        const practice = items.filter(i => !i.forMock);
-        const mocks = items.filter(i => i.forMock);
-        [["Practice tests (" + practice.length + ") – students see these", practice, "#1746A2"],
-         ["Mock Test questions (" + mocks.length + ") – only used inside a Mock Test", mocks, "#B0421F"]]
-          .forEach(([text, group, colour]) => {
-            const h = document.createElement("h4");
-            h.textContent = text;
-            h.style.cssText = "margin:16px 0 6px;color:" + colour;
-            list.appendChild(h);
-            if (!group.length) {
-              const p = document.createElement("p");
-              p.textContent = "None yet.";
-              p.style.cssText = MUTED;
-              list.appendChild(p);
-            }
-            group.forEach(item => list.appendChild(itemCard(item)));
-          });
-      }
+      await (await import("./ea-testlist.js")).organiseTests({
+        skill: "reading", label: "Reading", list, form, items, batches, attempts, me: profile,
+        card: itemCard, reload: load,
+        audience: item => audienceText(item, batches),
+        facts: item => [TEST_TYPES[item.module] || "",
+          isFullTest(item) ? "Full test · " + sectionsOf(item).length + " passages" : "",
+          allQuestions(item).length + " Q", minutesOf(item) + " min",
+          item.cambridgeBook ? "Cambridge " + item.cambridgeBook + " · Test " + (item.cambridgeTest || 1) : ""],
+        results: () => renderAdminReading("results")
+      });
 
     } catch (error) {
       console.error("Admin reading load error:", error);
