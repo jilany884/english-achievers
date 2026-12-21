@@ -241,7 +241,7 @@ const MENU = [
   ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminTests", "adminMock", "adminListening",
     "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "videoLessons", "adminNotices", "adminNotify", "adminPartner"]],
   ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminAuditLogs", "adminBugs"]],
-  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminReports"]]
+  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminReports", "bandCalc"]]
 ];
 
 function closeSide() {
@@ -282,6 +282,7 @@ function tiles() {
     if (b.hidden) return;
     out[b.dataset.page] = ((b.querySelector(".ea-tile-label") || b.querySelector("span") || b).textContent || "").trim();
   });
+  out.bandCalc = "Band Calculator";      // band-calc.js (menu only, no dashboard tile)
   return out;
 }
 
