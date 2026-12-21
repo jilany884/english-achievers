@@ -32,6 +32,9 @@ for f in root.glob("*.js"):
 idx = root / "index.html"
 h = idx.read_text(encoding="utf8")
 h = h.replace("<head>", '<head>\n<meta name="robots" content="noindex,nofollow">', 1)
+# App Check is off on the test site, so do not fetch its file early there
+h, n = re.subn(r'\n *<link [^>]*data-app-check>', "", h)
+assert n == 2, "App Check preload lines not found in index.html"
 # a thin red line at the very top of the page (not over the bottom menu)
 banner = ('<div id="eaTestStrip" style="background:#C0392B;color:#fff;text-align:center;font:bold 11px/18px sans-serif;'
           'padding-top:env(safe-area-inset-top);pointer-events:none">TEST SITE · not the real app</div>')

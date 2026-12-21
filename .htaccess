@@ -1,0 +1,31 @@
+# Speed settings for the web server (cPanel / Apache / LiteSpeed).
+# 1) Zip text files before sending (about 4x smaller: ~2 MB of app code -> ~560 KB).
+# 2) Pictures and icons are kept on the phone for 30 days.
+# 3) App code (html, js, css, json) is kept too, but the phone asks the server
+#    "changed?" each time, so a new update still shows at once (the answer is tiny).
+# Every rule sits inside <IfModule>, so a server without that part just skips it.
+# (GitHub Pages ignores this file.)
+
+<IfModule mod_brotli.c>
+  AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/plain application/javascript text/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain application/javascript text/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(png|jpe?g|webp|gif|svg|ico|woff2?)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+  <FilesMatch "\.(html?|js|mjs|css|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "^sw\.js$">
+    Header set Cache-Control "no-cache, no-store"
+  </FilesMatch>
+</IfModule>

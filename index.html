@@ -27,6 +27,10 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js" crossorigin>
+  <!-- App Check (main site only): fetch its file and Google reCAPTCHA early,
+       because the app waits for App Check before it reads anything -->
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js" crossorigin data-app-check>
+  <link rel="preconnect" href="https://www.google.com" crossorigin data-app-check>
   <link rel="modulepreload" href="native.js">
   <link rel="modulepreload" href="script.js">
   <link rel="modulepreload" href="beta.js">
