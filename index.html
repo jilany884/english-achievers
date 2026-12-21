@@ -48,18 +48,11 @@
   <link rel="modulepreload" href="no-paste.js">
   <link rel="modulepreload" href="writing.js">
   <link rel="modulepreload" href="safe-download.js">
-  <link rel="modulepreload" href="admin-reports.js">
   <link rel="modulepreload" href="open-fix.js">
-  <link rel="modulepreload" href="admin-files.js">
-  <link rel="modulepreload" href="admin-monitor.js">
   <link rel="modulepreload" href="submissions.js">
-  <link rel="modulepreload" href="teacher-tools.js">
   <link rel="modulepreload" href="theme.js">
-  <link rel="modulepreload" href="admin-home.js">
-  <link rel="modulepreload" href="teacher-app.js">
   <link rel="modulepreload" href="student-feedback.js">
   <link rel="modulepreload" href="classes.js">
-  <link rel="modulepreload" href="tests-admin.js">
   <link rel="modulepreload" href="videos.js">
   <link rel="modulepreload" href="verify.js">
   <link rel="modulepreload" href="partner.js">
@@ -77,6 +70,10 @@
   <link rel="modulepreload" href="ea-registry.js">
   <link rel="modulepreload" href="ea-mistakes.js">
   <link rel="modulepreload" href="ea-cambridge.js">
+  <link rel="modulepreload" href="ea-doing.js">
+  <!-- Admin / Teacher files: fetched here only when the last login
+       on this phone was not a student (see ea-role.js) -->
+  <script src="ea-role.js" defer></script>
   <!-- Installable app (PWA / APK) -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">

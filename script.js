@@ -14,11 +14,16 @@ const APP_PARTS = [
   "./no-paste.js",
   "./writing.js",
   "./safe-download.js",
-  "./admin-reports.js",
   "./open-fix.js",
+  "./submissions.js",
+  "./ea-doing.js"
+];
+// Admin / Teacher parts. Students skip them to open faster (ea-role.js).
+// profile.js loads admin-home, teacher-app and tests-admin.
+const STAFF_PARTS = [
+  "./admin-reports.js",
   "./admin-files.js",
   "./admin-monitor.js",
-  "./submissions.js",
   "./teacher-tools.js"
 ];
 
@@ -49,6 +54,7 @@ function showLoadProblem() {
 }
 
 APP_PARTS.forEach(path => loadPart(path));
+if (!window.eaStudentOnly) STAFF_PARTS.forEach(path => loadPart(path));
 import { callStorageFunction } from "./supabase.js";
 
 import {
@@ -67,6 +73,33 @@ import {
 import { DEFAULT_QUOTA, QUOTA_NAMES } from "./quota.js";
 import * as AUI from "./ea-admin-ui.js";
 const $ = id => document.getElementById(id);
+
+// Remember who logged in on this phone (ea-role.js reads it on the next open).
+// A teacher or admin on a phone where a student logged in last: open the app
+// once more (it then fetches every part, in the usual order). If that is not
+// possible, fetch the skipped parts now.
+let staffLate = null;
+onAuthStateChanged(auth, async user => {
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    if (!snap.exists() || auth.currentUser?.uid !== user.uid) return;
+    const role = snap.data().role || "";
+    if (!role) return;
+    try { localStorage.setItem("ea-last-role", role); } catch (e) { /* private mode */ }
+    if (role === "student" || !window.eaStudentOnly || staffLate) return;
+    window.eaStudentOnly = false;
+    let saved = false, again = true;
+    try { saved = localStorage.getItem("ea-last-role") === role; } catch (e) { /* private mode */ }
+    try {
+      again = sessionStorage.getItem("ea-role-reload") === "1";   // at most once
+      if (!again) sessionStorage.setItem("ea-role-reload", "1");
+    } catch (e) { again = true; }
+    if (saved && !again) { location.reload(); return; }
+    staffLate = Promise.all([...STAFF_PARTS, "./admin-home.js", "./teacher-app.js", "./tests-admin.js"]
+      .map(path => loadPart(path)));
+  } catch (e) { /* the next open fetches everything anyway */ }
+});
 
 let currentMode = "login";
 let currentUserRole = null;
