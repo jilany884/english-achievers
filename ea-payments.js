@@ -836,6 +836,10 @@ function opCss() {
   #payOp .mrow{display:flex;align-items:center;gap:10px;margin:4px 0 0}
   #payOp .mrow b{flex:1;font-size:15px}
   #payOp .mset{border:1px solid #E3E6F3;border-radius:14px;padding:10px 12px;margin:10px 0}
+  #payOp .qrprev{display:block;width:120px;height:120px;object-fit:contain;border:1px solid #E3E6F3;border-radius:10px;margin:8px 0 0;background:#fff}
+  .op-qr{text-align:center;margin:10px 0 4px}
+  .op-qr img{display:block;width:220px;max-width:100%;height:auto;margin:0 auto 8px;border:1px solid #E3E6F3;border-radius:14px;background:#fff;padding:8px}
+  .op-qr .pay-mini{margin:0 auto}
   html.ea-dark .op-chip,html.ea-dark .op-item,html.ea-dark .op-f input,html.ea-dark .op-f select{background:#1B2150;border-color:#2E3670;color:#E4E7FF}
   html.ea-dark .op-card{background:#1B2150!important}
   html.ea-dark .op-num{background:#141A44;border-color:#2E3670}
@@ -847,6 +851,52 @@ async function opSettings() {
     const s = await getDoc(doc(db, "appSettings", "onlinePay"));
     return s.exists() ? s.data() : null;
   } catch (e) { return null; }
+}
+// QR picture of one method: appSettings/opqr_<method> = { data }
+const qrCache = {};
+async function opQr(m) {
+  if (m in qrCache) return qrCache[m];
+  let d = "";
+  try {
+    const s = await getDoc(doc(db, "appSettings", "opqr_" + m));
+    d = s.exists() ? String(s.data().data || "") : "";
+  } catch (e) { d = ""; }
+  qrCache[m] = /^data:image\/(png|jpeg|webp);base64,/.test(d) ? d : "";
+  return qrCache[m];
+}
+// QR → sharp PNG (or JPEG if big), up to 900 px
+function qrPicture(file) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = k < 1;
+      g.drawImage(img, 0, 0, c.width, c.height);
+      let out = c.toDataURL("image/png");
+      if (out.length > 600000) out = c.toDataURL("image/jpeg", 0.92);
+      URL.revokeObjectURL(url);
+      if (out.length > 800000) bad(new Error("too big")); else ok(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("not a picture")); };
+    img.src = url;
+  });
+}
+function saveQr(dataUrl, name) {
+  const bin = atob(dataUrl.split(",")[1]);
+  const type = dataUrl.slice(5, dataUrl.indexOf(";"));
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([arr], { type }));
+  a.download = name + (type === "image/png" ? ".png" : ".jpg");
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 function opMethods(set) {
   if (!set || !set.methods) return [];
@@ -1009,6 +1059,23 @@ async function openPayForm(set, due, again) {
     step("B", [set.note ? String(set.note) : "Write your name in Reference, if your app asks for it."]);
     step("C", ["Keep the SMS. It has the ", ["TrxID"], "."]);
     senLab.textContent = "Your " + opName(chosen) + " number";
+    if (cfg.qr) {
+      const want = chosen;
+      const qb = add(numBox, "div", null, "op-qr");
+      opQr(want).then(d => {
+        if (!d || want !== chosen) { qb.remove(); return; }
+        add(qb, "p", "Or pay by QR: tap Save QR, then open Scan QR in the " + opName(want) +
+          " app and choose this picture from your gallery.", "pay-note").style.textAlign = "left";
+        const im = add(qb, "img");
+        im.src = d;
+        im.alt = opName(want) + " QR code";
+        const sb = add(qb, "button", null, "pay-mini");
+        sb.type = "button";
+        sb.innerHTML = icon("download", 15);
+        add(sb, "span", "Save QR");
+        sb.addEventListener("click", () => saveQr(d, "English-Achievers-" + opName(want) + "-QR"));
+      });
+    }
   }
   drawNum();
 
@@ -1298,7 +1365,22 @@ async function opSettingsForm() {
     const ty = add(card, "select");
     OP_TYPES.forEach(([v, t, w]) => { const o = add(ty, "option", t + " (" + w + ")"); o.value = v; });
     ty.value = cfg.type || "personal";
-    rows[m.id] = { on, num, ty };
+    add(card, "label", "QR picture (optional)");
+    const qf = add(card, "input"); qf.type = "file"; qf.accept = "image/*";
+    const prev = add(card, "img", null, "qrprev");
+    prev.alt = m.name + " QR";
+    prev.hidden = true;
+    const rl = add(card, "label", null, "chk");
+    const rm = add(rl, "input"); rm.type = "checkbox";
+    add(rl, "span", "Remove the QR");
+    rl.hidden = true;
+    if (cfg.qr) opQr(m.id).then(d => { if (d) { prev.src = d; prev.hidden = false; rl.hidden = false; } });
+    qf.addEventListener("change", () => {
+      const f = qf.files && qf.files[0];
+      if (!f) return;
+      prev.src = URL.createObjectURL(f); prev.hidden = false; rm.checked = false;
+    });
+    rows[m.id] = { on, num, ty, qf, rm, had: !!cfg.qr };
   });
   const r1 = add(box, "label", null, "chk");
   const onlyDue = add(r1, "input"); onlyDue.type = "checkbox"; onlyDue.checked = set.onlyDue !== false;
@@ -1316,10 +1398,25 @@ async function opSettingsForm() {
       const x = rows[m.id];
       const number = x.num.value.replace(/[^0-9]/g, "");
       if (x.on.checked && !/^01[0-9]{9,10}$/.test(number)) { msg.textContent = "Type a correct " + m.name + " number (starts with 01)."; return; }
-      out[m.id] = { on: x.on.checked, number, type: x.ty.value };
+      out[m.id] = { on: x.on.checked, number, type: x.ty.value, qr: x.had && !x.rm.checked };
     }
     save.disabled = true;
     try {
+      for (const m of OP) {
+        const x = rows[m.id];
+        const f = x.qf.files && x.qf.files[0];
+        if (f) {
+          let d;
+          try { d = await qrPicture(f); }
+          catch (e) { msg.textContent = "The " + m.name + " QR picture could not be used. Try another."; save.disabled = false; return; }
+          await setDoc(doc(db, "appSettings", "opqr_" + m.id), { data: d, updatedAt: serverTimestamp() });
+          qrCache[m.id] = d;
+          out[m.id].qr = true;
+        } else if (x.had && x.rm.checked) {
+          await deleteDoc(doc(db, "appSettings", "opqr_" + m.id));
+          qrCache[m.id] = "";
+        }
+      }
       await setDoc(doc(db, "appSettings", "onlinePay"), { methods: out, onlyDue: onlyDue.checked, note: clean(note.value, 120),
         updatedAt: serverTimestamp(), updatedBy: auth.currentUser.uid });
       logActivity("payments", "Changed online payment numbers", { collection: "appSettings", docId: "onlinePay" });
