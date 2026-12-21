@@ -464,6 +464,43 @@ await step("health", async () => {
   log("health: supabase", upd.supaOk ? "ok" : "NOT reachable (" + upd.supaError + ")", upd.storageBytes != null ? "· files " + Math.round(upd.storageBytes / 1048576) + " MB" : "");
 });
 
+// Is the website up? Two failed checks in a row (10 minutes apart) → tell the admins.
+// When it works again → one more note.
+await step("site up", async () => {
+  let ok = false, why = "";
+  for (let i = 0; i < 2 && !ok; i++) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(SITE + "?uptime=" + now, { signal: ctl.signal, headers: { "Cache-Control": "no-cache" } });
+      const text = r.ok ? await r.text() : "";
+      ok = r.ok && /English Achievers/i.test(text);
+      if (!ok) why = r.ok ? "page is empty" : "HTTP " + r.status;
+    } catch (e) { why = e.name === "AbortError" ? "no answer in 15 s" : String(e.message || e); }
+    finally { clearTimeout(t); }
+    if (!ok && i === 0) await new Promise(res => setTimeout(res, 5000));
+  }
+  const fails = ok ? 0 : (Number(health.siteFails) || 0) + 1;
+  const upd = { siteOk: ok, siteFails: fails, siteCheckedAt: Timestamp.fromMillis(now), siteError: ok ? "" : why };
+  if (!ok && fails >= 2 && !health.siteDownSince) {
+    upd.siteDownSince = Timestamp.fromMillis(now);
+    for (const a of await admins()) {
+      await note("sitedown_" + now + "_" + a.id, a.id, "summary", "⚠️ The website is down",
+        "app.englishachievers.com is not opening (" + why + "). Checked twice, 10 minutes apart.", "dashboard");
+    }
+  }
+  if (ok && health.siteDownSince) {
+    upd.siteDownSince = null;
+    const mins = Math.round((now - ms(health.siteDownSince)) / 60000);
+    for (const a of await admins()) {
+      await note("siteup_" + now + "_" + a.id, a.id, "summary", "✓ The website is working again",
+        "It was down for about " + mins + " minutes.", "dashboard");
+    }
+  }
+  await healthRef.set(upd, { merge: true });
+  log("site:", ok ? "up" : "DOWN (" + why + ", " + fails + " in a row)");
+});
+
 await step("crash reports", async () => {
   const fresh = await newer("crashReports", "createdAt");
   if (!fresh.length) return;

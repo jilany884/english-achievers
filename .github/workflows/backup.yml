@@ -1,0 +1,43 @@
+name: Nightly backup
+
+# Every night at 3:00 (Bangladesh time) = 21:00 UTC. Can also be started by hand.
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write        # "Keep the schedule alive" below
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: backup-job
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: backup-job
+        run: npm install --no-audit --no-fund
+      - name: Back up the database
+        working-directory: backup-job
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node backup.mjs
+
+      # GitHub stops scheduled jobs after 60 days without changes in the repo.
+      - name: Keep the schedule alive
+        if: always() && github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/backup.yml/enable"
