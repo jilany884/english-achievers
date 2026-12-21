@@ -17,6 +17,7 @@ import {
 import { practiceAllowed, attemptRef, addUsage, isCambridge } from "./quota.js";
 import { registerSkill } from "./ea-registry.js";
 import { cambridgePicker } from "./ea-cambridge.js";
+import { serialSort } from "./ea-order.js";
 import { emptyCard, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 const $ = id => document.getElementById(id);
 
@@ -527,9 +528,8 @@ async function renderStudentSpeaking() {
     const map = new Map();
     lists.flat().forEach(item => { if (item.skill === "speaking") map.set(item.id, item); });
 
-    const items = [...map.values()]
-      .filter(item => !course || item.course === course)
-      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+    const items = await serialSort([...map.values()]
+      .filter(item => !course || item.course === course), "speaking");   // admin's order (ea-order.js)
 
     const mine = attempts
       .filter(a => a.skill === "speaking")
@@ -1577,25 +1577,15 @@ async function renderAdminTests(box) {
         list.textContent = "Nothing created yet.";
         return;
       }
-      {
-        const practice = items.filter(i => !i.forMock);
-        const mocks = items.filter(i => i.forMock);
-        [["📚 Practice tests (" + practice.length + ") – students see these", practice, "#1746A2"],
-         ["🎯 Mock Test questions (" + mocks.length + ") – only used inside a Mock Test", mocks, "#B0421F"]]
-          .forEach(([text, group, colour]) => {
-            const h = document.createElement("h4");
-            h.textContent = text;
-            h.style.cssText = "margin:16px 0 6px;color:" + colour;
-            list.appendChild(h);
-            if (!group.length) {
-              const p = document.createElement("p");
-              p.textContent = "None yet.";
-              p.style.cssText = MUTED;
-              list.appendChild(p);
-            }
-            group.forEach(item => list.appendChild(itemCard(item)));
-          });
-      }
+      await (await import("./ea-testlist.js")).organiseTests({
+        skill: "speaking", label: "Speaking", list, form, items, batches, attempts, me: profile,
+        card: itemCard, reload: load, waiting: true,
+        audience: item => audienceText(item),
+        facts: item => [COURSES[item.course] || "Speaking",
+          (item.parts || []).filter(p => p.part).map(p => partName(p.part)).join(", "),
+          answerCount(item) + " answers"],
+        results: () => renderAdminSpeaking("reviews")
+      });
     } catch (error) {
       console.error("Admin speaking load error:", error);
       list.textContent = "Unable to load: " + error.message;

@@ -13,6 +13,7 @@ import {
 import { examPaper, chartPicker } from "./task-image.js";
 import { registerSkill } from "./ea-registry.js";
 import { cambridgePicker } from "./ea-cambridge.js";
+import { serialSort } from "./ea-order.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
 import { practiceAllowed, attemptRef, addUsage, isCambridge, walkInOn, walkInBanner, walkInHides } from "./quota.js";
@@ -318,9 +319,8 @@ async function renderStudentWriting() {
 
       const module = await myModule(me);
 
-      const items = [...map.values()]
-        .filter(item => taskFits(item.task, module))
-        .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+      const items = await serialSort([...map.values()]
+        .filter(item => taskFits(item.task, module)), "writing");   // admin's order (ea-order.js)
 
       questionsBox.innerHTML = "";
 
@@ -1357,7 +1357,7 @@ async function renderAdminQuestions(box) {
       attempts = a;
 
       buildForm();
-      renderList();
+      await renderList();
 
     } catch (error) {
       console.error("Admin writing load error:", error);
@@ -1517,7 +1517,7 @@ async function renderAdminQuestions(box) {
     }
   }
 
-  function renderList() {
+  async function renderList() {
     list.innerHTML = "";
     listTitle.textContent = "Questions (" + items.length + ")";
 
@@ -1526,25 +1526,14 @@ async function renderAdminQuestions(box) {
       return;
     }
 
-    {
-        const practice = items.filter(i => !i.forMock);
-        const mocks = items.filter(i => i.forMock);
-        [["📚 Practice tests (" + practice.length + ") – students see these", practice, "#1746A2"],
-         ["🎯 Mock Test questions (" + mocks.length + ") – only used inside a Mock Test", mocks, "#B0421F"]]
-          .forEach(([text, group, colour]) => {
-            const h = document.createElement("h4");
-            h.textContent = text;
-            h.style.cssText = "margin:16px 0 6px;color:" + colour;
-            list.appendChild(h);
-            if (!group.length) {
-              const p = document.createElement("p");
-              p.textContent = "None yet.";
-              p.style.cssText = MUTED;
-              list.appendChild(p);
-            }
-            group.forEach(item => list.appendChild(buildQuestionCard(item)));
-          });
-      }
+    await (await import("./ea-testlist.js")).organiseTests({
+      skill: "writing", label: "Writing", list, form, items, batches, attempts, me: profile,
+      card: buildQuestionCard, reload: load, waiting: true,
+      audience: item => audienceText(item, batches),
+      facts: item => [taskLabel(item.task), (item.minutes || "") + " min", (item.minWords || "") + "+ words",
+        item.cambridgeBook ? "Cambridge " + item.cambridgeBook + " · Test " + (item.cambridgeTest || 1) : ""],
+      results: () => renderAdminWriting("attempts")
+    });
   }
 
   function buildQuestionCard(item) {
