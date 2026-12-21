@@ -19,11 +19,8 @@ import {
   collection, query, where, serverTimestamp, onAuthStateChanged, batchWork
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
-import "./admin-home.js";
-import "./teacher-app.js";
 import "./student-feedback.js";
 import "./classes.js";
-import "./tests-admin.js";
 import "./videos.js";
 import "./verify.js";
 import "./partner.js";
@@ -33,6 +30,23 @@ import "./notify.js";
 import "./certificate.js";
 import "./account-tools.js";
 import "./copy-guard.js";
+
+// Admin and Teacher parts: skipped for students (ea-role.js). For everyone
+// else they still run before the rest of this file, in the same order as before.
+async function staffPart(path) {
+  for (let i = 0; ; i++) {
+    try { return await import(i ? path + "?retry=" + i + "-" + Date.now() : path); }
+    catch (error) {
+      if (i >= 3) { console.error("Could not load " + path, error); return null; }
+      await new Promise(r => setTimeout(r, 1200 * (i + 1)));
+    }
+  }
+}
+if (!window.eaStudentOnly) {
+  await staffPart("./admin-home.js");
+  await staffPart("./teacher-app.js");
+  await staffPart("./tests-admin.js");
+}
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 const STORE_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";

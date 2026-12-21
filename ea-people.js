@@ -506,7 +506,11 @@ function teacherTiles() {
 // =====================================
 function adminTile() {
   const box = $("eaPeopleTiles");
-  if (!box || box.querySelector('[data-page="adminStaff"]')) return;
+  if (!box) return;
+  const was = box.querySelector('[data-page="adminStaff"]');
+  // keep "Office staff" as the last People tile (this file now loads in its
+  // own time, so other tiles can arrive after it)
+  if (was) { if (box.lastElementChild !== was) box.appendChild(was); return; }
   const b = document.createElement("button");
   b.className = "tool-item";
   b.type = "button";
