@@ -5,14 +5,15 @@
 //   The page, phone and time are saved automatically.
 //   window.eaReportProblem() opens it.
 // - Admin: "Problem reports" page – see every report, mark it
-//   Fixed / Open, delete.
+//   Fixed / Not fixed, delete. Tap a report to open it; the
+//   screenshot opens big inside the app. Newest 20 first.
 // SHOW_BETA = true brings back the BETA badge and the small
 // "Report" button on every page (for a testing period).
 // =====================================================
 
 import {
   auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
-  collection, serverTimestamp, onAuthStateChanged
+  collection, query, orderBy, limit, serverTimestamp, onAuthStateChanged
 } from "./firebase.js";
 
 const SHOW_BETA = false;
@@ -237,6 +238,11 @@ function openReport(fromPage) {
 
 // ---------- Admin page
 const TYPE_TEXT = { bug: "🐞 Bug", design: "🎨 Design", content: "📄 Content", idea: "💡 Idea" };
+// Status words: "Not fixed" (was "Open"), so the label is not taken for a button
+const STATUS_TEXT = s => s === "fixed" ? "✅ Fixed" : "🟠 Not fixed";
+const PAGE_SIZE = 20;
+let shownCount = PAGE_SIZE;
+let reportItems = [];
 
 function showContent() {
   ["authSection", "pendingSection", "restrictedSection", "dashboardSection"].forEach(id => {
@@ -248,75 +254,155 @@ function showContent() {
   window.scrollTo(0, 0);
 }
 
-async function renderAdminReports(filter = "open") {
+function whenText(r) {
+  const t = toMillis(r.createdAt);
+  return t ? new Date(t).toLocaleString() : "";
+}
+
+// Big picture inside the app (window.open does not work in the Android app)
+function showPicture(src) {
+  const layer = document.createElement("div");
+  layer.id = "eaReportPic";
+  layer.style.cssText = "position:fixed;inset:0;z-index:10001;background:rgba(5,8,18,.92);display:flex;" +
+    "align-items:center;justify-content:center;padding:16px;box-sizing:border-box";
+  const img = add(layer, "img", "", "max-width:100%;max-height:100%;border-radius:8px;object-fit:contain;background:#fff");
+  img.src = src;
+  img.alt = "Screenshot";
+  const x = add(layer, "button", "✕", "position:absolute;top:12px;right:12px;width:42px;height:42px;border-radius:21px;" +
+    "border:0;background:#fff;color:#17233B;font-size:20px;font-weight:bold");
+  x.type = "button";
+  x.setAttribute("aria-label", "Close picture");
+  const close = () => layer.remove();
+  x.addEventListener("click", close);
+  layer.addEventListener("click", e => { if (e.target === layer) close(); });
+  document.body.appendChild(layer);
+}
+
+function statusPill(parent, r) {
+  return add(parent, "span", STATUS_TEXT(r.status),
+    "font-size:12px;font-weight:bold;padding:3px 9px;border-radius:10px;white-space:nowrap;" +
+    (r.status === "fixed" ? "background:#E6F6EE;color:#16865B" : "background:#FFF1E8;color:#B0421F"));
+}
+
+async function loadReports() {
+  const snap = await getDocs(query(collection(db, "betaReports"), orderBy("createdAt", "desc"), limit(shownCount)));
+  const items = [];
+  snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+  return items;
+}
+
+async function renderAdminReports(filter = "open", reload = true) {
   const content = $("pageContent");
   content.innerHTML = "";
   const wrap = add(content, "div", "", "padding:5px");
   add(wrap, "h2", "Problem reports");
-  add(wrap, "p", "Problems and ideas sent by students and teachers. " + VERSION, MUTED);
+  add(wrap, "p", "Problems and ideas sent by students and teachers. Tap a report to open it. " + VERSION, MUTED);
   const tabs = add(wrap, "div", "", "display:flex;gap:8px;margin:12px 0");
   const list = add(wrap, "div", "", "");
-  list.textContent = "Loading...";
 
-  let items = [];
-  try {
-    const snap = await getDocs(collection(db, "betaReports"));
-    snap.forEach(d => items.push({ id: d.id, ...d.data() }));
-  } catch (e) {
-    list.textContent = "Unable to load: " + e.message;
-    return;
+  if (reload) {
+    list.textContent = "Loading...";
+    try {
+      reportItems = await loadReports();
+    } catch (e) {
+      list.textContent = "";
+      add(list, "p", "Could not load the reports: " + (e.message || e), "color:#C0392B;font-size:14px");
+      const again = add(list, "button", "Try again", BTN);
+      again.type = "button";
+      again.addEventListener("click", () => renderAdminReports(filter));
+      return;
+    }
   }
-  items.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+  const items = reportItems;
 
-  [["open", "Open"], ["fixed", "Fixed"], ["all", "All"]].forEach(([v, t]) => {
+  [["open", "Not fixed"], ["fixed", "Fixed"], ["all", "All"]].forEach(([v, t]) => {
     const n = v === "all" ? items.length : items.filter(i => (i.status || "open") === v).length;
-    const b = add(tabs, "button", t + " (" + n + ")", (v === filter ? BTN : GREY_BTN) + ";flex:1");
+    const b = add(tabs, "button", t + " (" + n + ")", (v === filter ? BTN : GREY_BTN) + ";flex:1;padding:10px 6px");
     b.type = "button";
-    b.addEventListener("click", () => renderAdminReports(v));
+    b.addEventListener("click", () => renderAdminReports(v, false));
   });
 
   list.innerHTML = "";
   const shown = items.filter(i => filter === "all" || (i.status || "open") === filter);
-  if (!shown.length) { add(list, "p", filter === "open" ? "🎉 No open reports." : "Nothing here.", MUTED); return; }
+  if (!shown.length) add(list, "p", filter === "open" ? "🎉 No reports waiting." : "Nothing here.", MUTED);
 
   shown.forEach(r => {
-    const card = add(list, "div", "", CARD);
-    const top = add(card, "div", "", "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap");
+    const card = add(list, "div", "", CARD + ";cursor:pointer");
+    card.setAttribute("role", "button");
+    card.tabIndex = 0;
+    const top = add(card, "div", "", "display:flex;justify-content:space-between;align-items:center;gap:8px");
     add(top, "strong", TYPE_TEXT[r.type] || "Report");
-    add(top, "span", r.status === "fixed" ? "✅ Fixed" : "🟠 Open",
-      "font-size:12px;font-weight:bold;color:" + (r.status === "fixed" ? "#16865B" : "#B0421F"));
-    add(card, "p", r.message || "", "white-space:pre-wrap;line-height:1.6;margin:8px 0");
-    add(card, "p", "👤 " + (r.reporterName || "") + " (" + (r.reporterRole || "") + ")  ·  📍 " + (r.page || "") +
-      "  ·  🕑 " + (toMillis(r.createdAt) ? new Date(toMillis(r.createdAt)).toLocaleString() : ""), MUTED);
-    add(card, "p", "📱 " + (r.device || ""), "color:#8A93A8;font-size:12px;word-break:break-all");
-    // Only a real picture is shown, so a bad report cannot run code on the admin's phone
-    if (isPicture(r.screenshot)) {
-      const img = add(card, "img", "", "max-width:100%;max-height:260px;border:1px solid #E1E6EF;border-radius:8px;cursor:zoom-in;display:block;margin:6px 0");
-      img.src = r.screenshot;
-      img.addEventListener("click", () => {
-        const w = window.open();
-        if (!w) return;
-        const big = w.document.createElement("img");
-        big.src = r.screenshot;
-        big.style.maxWidth = "100%";
-        w.document.body.appendChild(big);
-      });
-    }
-    const btns = add(card, "div", "", "display:flex;gap:8px;margin-top:8px");
-    const toggle = add(btns, "button", r.status === "fixed" ? "↩ Mark open" : "✅ Mark fixed", GREY_BTN);
-    toggle.type = "button";
-    toggle.addEventListener("click", async () => {
-      try {
-        await updateDoc(doc(db, "betaReports", r.id), { status: r.status === "fixed" ? "open" : "fixed" });
-        renderAdminReports(filter);
-      } catch (e) { alert(e.message); }
-    });
-    const del = add(btns, "button", "🗑 Delete", DANGER_BTN);
-    del.type = "button";
-    del.addEventListener("click", async () => {
-      if (!(await eaConfirm("Delete this report?"))) return;
-      try { await deleteDoc(doc(db, "betaReports", r.id)); renderAdminReports(filter); } catch (e) { alert(e.message); }
-    });
+    statusPill(top, r);
+    add(card, "p", r.message || "", "margin:8px 0;line-height:1.5;overflow:hidden;display:-webkit-box;" +
+      "-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:pre-wrap");
+    const foot = add(card, "div", "", "display:flex;justify-content:space-between;align-items:center;gap:8px");
+    add(foot, "span", "👤 " + (r.reporterName || "") + (isPicture(r.screenshot) ? "  ·  📷 Picture" : "") + "  ·  🕑 " + whenText(r), MUTED);
+    add(foot, "span", "Open ›", "color:#1746a2;font-weight:bold;font-size:14px;white-space:nowrap");
+    card.addEventListener("click", () => openReportDetail(r, filter));
+    card.addEventListener("keydown", e => { if (e.key === "Enter") openReportDetail(r, filter); });
+  });
+
+  // older reports, 20 at a time
+  if (items.length >= shownCount) {
+    const more = add(list, "button", "Load older reports", GREY_BTN + ";width:100%;margin-top:6px");
+    more.type = "button";
+    more.addEventListener("click", () => { shownCount += PAGE_SIZE; renderAdminReports(filter); });
+  }
+}
+
+function openReportDetail(r, filter) {
+  const content = $("pageContent");
+  content.innerHTML = "";
+  window.scrollTo(0, 0);
+  const wrap = add(content, "div", "", "padding:5px");
+  const back = add(wrap, "button", "‹ All reports", "display:block;width:auto;text-align:left;border:0;background:none;color:#1746a2;font-weight:bold;font-size:15px;padding:4px 0;margin:0 0 6px");
+  back.type = "button";
+  back.addEventListener("click", () => renderAdminReports(filter, false));
+
+  const card = add(wrap, "div", "", CARD);
+  const top = add(card, "div", "", "display:flex;justify-content:space-between;align-items:center;gap:8px");
+  add(top, "h3", TYPE_TEXT[r.type] || "Report", "margin:0");
+  statusPill(top, r);
+  add(card, "p", r.message || "", "white-space:pre-wrap;line-height:1.6;margin:10px 0;font-size:15px");
+
+  const info = add(card, "div", "", "border-top:1px solid #E1E6EF;padding-top:8px");
+  [["From", (r.reporterName || "") + (r.reporterRole ? " (" + r.reporterRole + ")" : "")],
+   ["Page", r.page || ""], ["Sent", whenText(r)], ["App", r.version || ""], ["Phone", r.device || ""]].forEach(([k, v]) => {
+    const row = add(info, "div", "", "display:flex;gap:8px;margin:4px 0;font-size:13px");
+    add(row, "span", k, "flex:none;width:52px;color:#65718A");
+    add(row, "span", v, "flex:1;min-width:0;color:#17233B;word-break:break-word");
+  });
+
+  // Only a real picture is shown, so a bad report cannot run code on the admin's phone
+  if (isPicture(r.screenshot)) {
+    add(card, "p", "Screenshot (tap to see it big)", MUTED + ";margin:12px 0 4px");
+    const img = add(card, "img", "", "max-width:100%;max-height:320px;border:1px solid #E1E6EF;border-radius:8px;cursor:zoom-in;display:block");
+    img.src = r.screenshot;
+    img.alt = "Screenshot";
+    img.addEventListener("click", () => showPicture(r.screenshot));
+  }
+
+  const btns = add(card, "div", "", "display:flex;gap:8px;margin-top:14px");
+  const toggle = add(btns, "button", r.status === "fixed" ? "↩ Mark not fixed" : "✅ Mark fixed", BTN + ";flex:2");
+  toggle.type = "button";
+  toggle.addEventListener("click", async () => {
+    toggle.disabled = true;
+    try {
+      const status = r.status === "fixed" ? "open" : "fixed";
+      await updateDoc(doc(db, "betaReports", r.id), { status });
+      r.status = status;
+      openReportDetail(r, filter);
+    } catch (e) { toggle.disabled = false; alert(e.message); }
+  });
+  const del = add(btns, "button", "🗑 Delete", DANGER_BTN + ";flex:1");
+  del.type = "button";
+  del.addEventListener("click", async () => {
+    if (!(await eaConfirm("Delete this report?"))) return;
+    try {
+      await deleteDoc(doc(db, "betaReports", r.id));
+      reportItems = reportItems.filter(x => x.id !== r.id);
+      renderAdminReports(filter, false);
+    } catch (e) { alert(e.message); }
   });
 }
 
@@ -361,6 +447,7 @@ window.eaReportProblem = () => openReport("Sent from Profile");
     event.preventDefault();
     event.stopImmediatePropagation();
     showContent();
+    shownCount = PAGE_SIZE;
     renderAdminReports("open");
   }, true);
 }
