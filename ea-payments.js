@@ -770,8 +770,13 @@ const OP = [
   { id: "bkash", name: "bKash", color: "#E2136E" },
   { id: "nagad", name: "Nagad", color: "#F26B21" },
   { id: "rocket", name: "Rocket", color: "#8C3494" },
-  { id: "mcash", name: "mCash", color: "#00843D" }
+  { id: "mcash", name: "mCash", color: "#00843D" },
+  { id: "bank", name: "Bank", color: "#1F5FA8" }
 ];
+const isBank = id => id === "bank";
+// what the student types as "from" and as the transaction id
+const senderOk = (m, v) => isBank(m) ? /^[0-9]{4,20}$/.test(v) : /^01[0-9]{9,10}$/.test(v);
+const trxOk = (m, v) => isBank(m) ? /^[A-Z0-9]{4,30}$/.test(v) : /^[A-Z0-9]{6,20}$/.test(v);
 const OP_TYPES = [["personal", "Personal", "Send Money"], ["agent", "Agent", "Cash Out"], ["merchant", "Merchant", "Payment"]];
 const opName = id => (OP.find(m => m.id === id) || {}).name || id;
 const opColor = id => (OP.find(m => m.id === id) || {}).color || "#283593";
@@ -1004,7 +1009,7 @@ async function openPayForm(set, due, again) {
   const p1 = add(root, "div", null, "ea-panel");
   add(p1, "h3", "1. Choose how you pay");
   const chips = add(p1, "div", null, "op-chips");
-  add(p1, "h3", "2. Send money to this number");
+  const p1h2 = add(p1, "h3", "2. Send money to this number");
   const numBox = add(p1, "div");
 
   const p2 = add(root, "div", null, "ea-panel op-f");
@@ -1018,6 +1023,7 @@ async function openPayForm(set, due, again) {
   const myPhone = String(me.phone || "").replace(/[^0-9]/g, "").replace(/^880/, "0");
   const senIn = inp("tel", again ? again.sender : (/^01[0-9]{9,10}$/.test(myPhone) ? myPhone : ""), "01XXXXXXXXX");
   const l3 = lab("TrxID (from the SMS)");
+  l3.dataset.x = "trx";
   const trxIn = inp("text", again ? again.trxId : "", "e.g. BHK7Q2M9XA");
   trxIn.autocapitalize = "characters";
   trxIn.autocomplete = "off";
@@ -1036,12 +1042,29 @@ async function openPayForm(set, due, again) {
       b.type = "button";
       add(b, "i").style.background = m.color;
       add(b, "span", m.name);
-      b.addEventListener("click", () => { chosen = m.id; drawNum(); });
+      b.addEventListener("click", () => {
+        if (chosen === m.id) return;
+        const wasBank = isBank(chosen);
+        chosen = m.id;
+        msg.textContent = "";
+        // the "from" box means a phone number for wallets, an account for Bank
+        if (isBank(chosen) !== wasBank) senIn.value = isBank(chosen) ? "" : (/^01[0-9]{9,10}$/.test(myPhone) ? myPhone : "");
+        drawNum();
+      });
     });
     numBox.innerHTML = "";
     const cfg = set.methods[chosen];
+    const bank = isBank(chosen);
+    p1h2.textContent = bank ? "2. Send money to this bank account" : "2. Send money to this number";
+    if (bank) {
+      const bt = add(numBox, "div", null, "op-kv");
+      [["BANK", cfg.bankName], ["ACCOUNT NAME", cfg.accountName], ["BRANCH", cfg.branch], ["ROUTING NO.", cfg.routing]].forEach(([k, v]) => {
+        if (!v) return;
+        const d = add(bt, "div"); add(d, "small", k); d.appendChild(document.createTextNode(v));
+      });
+    }
     const nb = add(numBox, "div", null, "op-num");
-    nb.insertAdjacentHTML("beforeend", icon("phone", 20));
+    nb.insertAdjacentHTML("beforeend", icon(bank ? "wallet" : "phone", 20));
     add(nb, "b", cfg.number);
     const cp = add(nb, "button", null, "pay-mini");
     cp.type = "button";
@@ -1055,16 +1078,29 @@ async function openPayForm(set, due, again) {
       const t = add(d, "div");
       parts.forEach(x => { if (Array.isArray(x)) add(t, "b", x[0]); else t.appendChild(document.createTextNode(x)); });
     };
-    step("A", ["Open the " + opName(chosen) + " app and tap ", [type[2]], " (this is " + (type[0] === "agent" ? "an " : "a ") + type[1] + " number)."]);
-    step("B", [set.note ? String(set.note) : "Write your name in Reference, if your app asks for it."]);
-    step("C", ["Keep the SMS. It has the ", ["TrxID"], "."]);
-    senLab.textContent = "Your " + opName(chosen) + " number";
+    if (bank) {
+      step("A", ["Send it from your bank app (", ["NPSB / BEFTN / fund transfer"], "), or deposit it at the bank."]);
+      step("B", [set.note ? String(set.note) : "Write your name in Reference / Remarks."]);
+      step("C", ["Keep the receipt or SMS. It has the ", ["transaction / reference ID"], "."]);
+      senLab.textContent = "Your bank account number (or its last 4 digits)";
+      senIn.placeholder = "e.g. 1234";
+      l3.textContent = "Transaction / reference ID";
+      trxIn.placeholder = "e.g. FT2612210012";
+    } else {
+      step("A", ["Open the " + opName(chosen) + " app and tap ", [type[2]], " (this is " + (type[0] === "agent" ? "an " : "a ") + type[1] + " number)."]);
+      step("B", [set.note ? String(set.note) : "Write your name in Reference, if your app asks for it."]);
+      step("C", ["Keep the SMS. It has the ", ["TrxID"], "."]);
+      senLab.textContent = "Your " + opName(chosen) + " number";
+      senIn.placeholder = "01XXXXXXXXX";
+      l3.textContent = "TrxID (from the SMS)";
+      trxIn.placeholder = "e.g. BHK7Q2M9XA";
+    }
     if (cfg.qr) {
       const want = chosen;
       const qb = add(numBox, "div", null, "op-qr");
       opQr(want).then(d => {
         if (!d || want !== chosen) { qb.remove(); return; }
-        add(qb, "p", "Or pay by QR: tap Save QR, then open Scan QR in the " + opName(want) +
+        add(qb, "p", "Or pay by QR: tap Save QR, then open Scan QR in your " + (isBank(want) ? "bank" : opName(want)) +
           " app and choose this picture from your gallery.", "pay-note").style.textAlign = "left";
         const im = add(qb, "img");
         im.src = d;
@@ -1082,11 +1118,12 @@ async function openPayForm(set, due, again) {
   const bad = t => { msg.className = "op-err"; msg.textContent = t; };
   send.addEventListener("click", async () => {
     const amount = Math.round(Number(amtIn.value));
-    const sender = senIn.value.replace(/[^0-9]/g, "").replace(/^880/, "0");
+    let sender = senIn.value.replace(/[^0-9]/g, "");
+    if (!isBank(chosen)) sender = sender.replace(/^880/, "0");
     const trx = trxIn.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!(amount >= 1) || amount > 1000000) return bad("Type the amount you sent.");
-    if (!/^01[0-9]{9,10}$/.test(sender)) return bad("Type the number you sent from (starts with 01).");
-    if (!/^[A-Z0-9]{6,20}$/.test(trx)) return bad("Type the TrxID from the SMS (letters and numbers).");
+    if (!senderOk(chosen, sender)) return bad(isBank(chosen) ? "Type your account number or its last 4 digits." : "Type the number you sent from (starts with 01).");
+    if (!trxOk(chosen, trx)) return bad(isBank(chosen) ? "Type the transaction / reference ID (letters and numbers)." : "Type the TrxID from the SMS (letters and numbers).");
     send.disabled = true;
     msg.textContent = "";
     let shot = null;
@@ -1137,7 +1174,8 @@ function openPaySent(op) {
   c.innerHTML = icon("clock", 38);
   c.style.color = "#8A6500";
   add(hero, "h2", "Payment sent for checking");
-  add(hero, "p", "The office will check it in their " + opName(op.method) + " app. You will get a notification when it is approved.");
+  add(hero, "p", "The office will check it in their " + (isBank(op.method) ? "bank statement" : opName(op.method) + " app") +
+    ". You will get a notification when it is approved.");
   const panel = add(root, "div", null, "ea-panel");
   kv(panel, [["AMOUNT", money(op.amount)], ["METHOD", opName(op.method)], ["FROM NUMBER", op.sender], ["TrxID", op.trxId],
     ["SENT", when(op.t)], ["STATUS", opPill("pending")]]);
@@ -1235,7 +1273,8 @@ function opApprove(o, s) {
   const { box, close } = opModal();
   add(box, "div", "CHECK BEFORE YOU APPROVE", "ey");
   add(box, "h2", "Approve " + money(o.amount) + " from " + String(o.name || "the student").split(" ")[0] + "?");
-  add(box, "p", "Open the institute's " + opName(o.method) + " app, go to the statement and find this TrxID.", "sub");
+  add(box, "p", isBank(o.method) ? "Open the institute's bank statement (or bank app) and find this transaction / reference ID." :
+    "Open the institute's " + opName(o.method) + " app, go to the statement and find this TrxID.", "sub");
   const nb = add(box, "div", null, "op-num");
   add(nb, "b", o.trxId);
   const cp = add(nb, "button", null, "pay-mini");
@@ -1244,8 +1283,8 @@ function opApprove(o, s) {
   add(cp, "span", "Copy");
   cp.addEventListener("click", () => copyText(o.trxId, cp));
   const chk = t => { const l = add(box, "label", null, "chk"); const i = add(l, "input"); i.type = "checkbox"; add(l, "span", t); return i; };
-  const c1 = chk("I found this TrxID in the " + opName(o.method) + " statement");
-  const c2 = chk("The amount and the sender number (" + o.sender + ") match");
+  const c1 = chk(isBank(o.method) ? "I found this transaction in the bank statement" : "I found this TrxID in the " + opName(o.method) + " statement");
+  const c2 = chk(isBank(o.method) ? "The amount and the account (" + o.sender + ") match" : "The amount and the sender number (" + o.sender + ") match");
   const f = add(box, "div", null, "op-f");
   add(f, "label", "Amount received (৳)");
   const amtIn = add(f, "input"); amtIn.type = "number"; amtIn.value = o.amount;
@@ -1269,7 +1308,7 @@ function opApprove(o, s) {
     const p = {
       studentId: o.uid, studentName: clean(o.name || (s && s.name) || "Student", 80), studentEmail: clean(s ? s.email : "", 120),
       batchName: clean(o.batchName || (s && s.batch) || "", 80), course: clean(cName, 80),
-      amount, method: opName(o.method) + " (online)", paidOn: dIn.value, note: clean(nIn.value, 120), receiptNo: receiptNo(),
+      amount, method: (isBank(o.method) ? "Bank transfer" : opName(o.method)) + " (online)", paidOn: dIn.value, note: clean(nIn.value, 120), receiptNo: receiptNo(),
       by: auth.currentUser.uid, byName: clean(me.name || "Office", 60), createdAt: serverTimestamp(),
       onlineId: o.id, trxId: o.trxId, sender: o.sender
     };
@@ -1348,7 +1387,7 @@ async function opSettingsForm() {
   const methods = set.methods || {};
   const { box, close } = opModal();
   add(box, "div", "SETTINGS", "ey");
-  add(box, "h2", "Online payment numbers");
+  add(box, "h2", "Online payment numbers & bank");
   add(box, "p", "Students see only the methods that are on.", "sub");
   const rows = {};
   OP.forEach(m => {
@@ -1359,10 +1398,27 @@ async function opSettingsForm() {
     const on = add(r, "input"); on.type = "checkbox"; on.checked = !!cfg.on;
     const nm = add(r, "b", m.name);
     nm.style.color = m.color;
-    add(card, "label", "Number students send to");
-    const num = add(card, "input"); num.type = "tel"; num.value = cfg.number || ""; num.placeholder = "01XXXXXXXXX";
-    add(card, "label", "Account type (sets the steps students see)");
+    const bankF = {};
+    if (isBank(m.id)) {
+      [["bankName", "Bank name", "e.g. Dutch-Bangla Bank"], ["accountName", "Account name", "e.g. English Achievers"]].forEach(([k, t, ph]) => {
+        add(card, "label", t);
+        const i = add(card, "input"); i.type = "text"; i.maxLength = 80; i.value = cfg[k] || ""; i.placeholder = ph;
+        bankF[k] = i;
+      });
+    }
+    add(card, "label", isBank(m.id) ? "Account number" : "Number students send to");
+    const num = add(card, "input"); num.type = "tel"; num.value = cfg.number || "";
+    num.placeholder = isBank(m.id) ? "Account number" : "01XXXXXXXXX";
+    if (isBank(m.id)) {
+      [["branch", "Branch", "e.g. Mirpur"], ["routing", "Routing number (optional)", "9 digits"]].forEach(([k, t, ph]) => {
+        add(card, "label", t);
+        const i = add(card, "input"); i.type = "text"; i.maxLength = 60; i.value = cfg[k] || ""; i.placeholder = ph;
+        bankF[k] = i;
+      });
+    }
+    if (!isBank(m.id)) add(card, "label", "Account type (sets the steps students see)");
     const ty = add(card, "select");
+    if (isBank(m.id)) ty.hidden = true;
     OP_TYPES.forEach(([v, t, w]) => { const o = add(ty, "option", t + " (" + w + ")"); o.value = v; });
     ty.value = cfg.type || "personal";
     add(card, "label", "QR picture (optional)");
@@ -1380,7 +1436,7 @@ async function opSettingsForm() {
       if (!f) return;
       prev.src = URL.createObjectURL(f); prev.hidden = false; rm.checked = false;
     });
-    rows[m.id] = { on, num, ty, qf, rm, had: !!cfg.qr };
+    rows[m.id] = { on, num, ty, qf, rm, bankF, had: !!cfg.qr };
   });
   const r1 = add(box, "label", null, "chk");
   const onlyDue = add(r1, "input"); onlyDue.type = "checkbox"; onlyDue.checked = set.onlyDue !== false;
@@ -1397,6 +1453,15 @@ async function opSettingsForm() {
     for (const m of OP) {
       const x = rows[m.id];
       const number = x.num.value.replace(/[^0-9]/g, "");
+      if (isBank(m.id)) {
+        const v = k => clean(x.bankF[k].value, 80);
+        if (x.on.checked && (!/^[0-9]{6,20}$/.test(number) || !v("bankName") || !v("accountName"))) {
+          msg.textContent = "For Bank, type the bank name, account name and account number."; return;
+        }
+        out[m.id] = { on: x.on.checked, number, bankName: v("bankName"), accountName: v("accountName"), branch: v("branch"),
+          routing: x.bankF.routing.value.replace(/[^0-9]/g, "").slice(0, 12), qr: x.had && !x.rm.checked };
+        continue;
+      }
       if (x.on.checked && !/^01[0-9]{9,10}$/.test(number)) { msg.textContent = "Type a correct " + m.name + " number (starts with 01)."; return; }
       out[m.id] = { on: x.on.checked, number, type: x.ty.value, qr: x.had && !x.rm.checked };
     }

@@ -219,7 +219,7 @@ await step("promo", async () => {
 
 // 5c. Online payment (ea-payments.js): a new TrxID → Admins + Payments staff;
 //     approved / not approved → the student
-const OP_NAMES = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", mcash: "mCash" };
+const OP_NAMES = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", mcash: "mCash", bank: "Bank" };
 await step("online pay", async () => {
   const fresh = await newer("onlinePayments", "createdAt");
   if (fresh.length) {

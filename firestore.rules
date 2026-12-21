@@ -1381,7 +1381,7 @@ service cloud.firestore {
 
     // ---------- ONLINE PAYMENT (manual TrxID) ----------
     // The student sends money to the institute's bKash / Nagad / Rocket / mCash
-    // number, then sends the TrxID. id = method + '_' + TrxID, so one TrxID can
+    // number (or to the bank account), then sends the TrxID / reference ID. id = method + '_' + TrxID, so one TrxID can
     // be sent only once. Admin / Payments staff check it in their own app:
     // Approve (together with a new payments doc) or Reject with a reason.
     function opPayer() {
@@ -1389,13 +1389,14 @@ service cloud.firestore {
     }
     function opSent(d) {
       return d.amount is number && d.amount >= 1 && d.amount <= 1000000 &&
-        d.sender is string && d.sender.matches('^01[0-9]{9,10}$') &&
+        d.sender is string &&
+        (d.method == 'bank' ? d.sender.matches('^[0-9]{4,20}$') : d.sender.matches('^01[0-9]{9,10}$')) &&
         d.hasShot is bool &&
         d.state == 'pending' &&
         d.createdAt == request.time;
     }
     function opMethodOn(m) {
-      return m in ['bkash', 'nagad', 'rocket', 'mcash'] &&
+      return m in ['bkash', 'nagad', 'rocket', 'mcash', 'bank'] &&
         get(/databases/$(database)/documents/appSettings/onlinePay).data.methods[m].on == true;
     }
     match /onlinePayments/{id} {
@@ -1408,7 +1409,9 @@ service cloud.firestore {
           'hasShot', 'state', 'createdAt']) &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.trxId is string &&
-        request.resource.data.trxId.matches('^[A-Z0-9]{6,20}$') &&
+        (request.resource.data.method == 'bank' ?
+          request.resource.data.trxId.matches('^[A-Z0-9]{4,30}$') :
+          request.resource.data.trxId.matches('^[A-Z0-9]{6,20}$')) &&
         request.resource.data.method is string &&
         id == request.resource.data.method + '_' + request.resource.data.trxId &&
         opMethodOn(request.resource.data.method) &&

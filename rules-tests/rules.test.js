@@ -493,7 +493,8 @@ async function seedOnline() {
     const db = ctx.firestore();
     await setDoc(doc(db, 'appSettings/onlinePay'), { methods: {
       bkash: { on: true, number: '01700000000', type: 'personal' },
-      nagad: { on: false, number: '', type: 'personal' } } });
+      nagad: { on: false, number: '', type: 'personal' },
+      bank: { on: true, number: '1234567890', bankName: 'Bank', accountName: 'EA' } } });
     await setDoc(doc(db, 'users/o2'), { role: 'staff', status: 'active', name: 'Cashier', permissions: ['payments'] });
     await setDoc(doc(db, 'users/o3'), { role: 'staff', status: 'active', name: 'Office', permissions: ['students'] });
   });
@@ -514,6 +515,11 @@ test('online payment: a student sends a TrxID once, only for self, only for a me
   await assertFails(setDoc(doc(as('s2'), 'onlinePayments/bkash_APPROVED12'), { ...sent('s2', 'APPROVED12'), state: 'approved' }));
   await assertFails(setDoc(doc(as('p1'), 'onlinePayments/bkash_PENDING123'), sent('p1', 'PENDING123')));
   await assertFails(setDoc(doc(as('t1'), 'onlinePayments/bkash_TEACHER123'), sent('t1', 'TEACHER123')));
+  // bank: account digits as sender, longer reference id
+  await assertSucceeds(setDoc(doc(as('s2'), 'onlinePayments/bank_FT2612210012'),
+    { ...sent('s2', 'FT2612210012', 'bank'), sender: '1234' }));
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayments/bank_FT2612210099'),
+    { ...sent('s2', 'FT2612210099', 'bank'), sender: 'abc' }));
   // reading: own or unused id yes; someone else's no; office yes
   await assertSucceeds(getDoc(doc(as('s1'), 'onlinePayments/bkash_BHK7Q2M9XA')));
   await assertSucceeds(getDoc(doc(as('s2'), 'onlinePayments/bkash_NOTUSED123')));
