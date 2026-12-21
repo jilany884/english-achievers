@@ -519,7 +519,8 @@ export async function organiseTests(o) {
     sheetItem(sh.box, "trash", "Delete", "Asks again before deleting", "del").addEventListener("click", () => {
       sh.close();
       const pc = pageCard(it);
-      if (pc.del) pc.del.click(); else toast("Delete is not available here", true);
+      if (pc.del && !pc.del.disabled) pc.del.click();
+      else openCard(r, it, "view");   // shows why it can't be deleted
     });
   }
 
