@@ -2,7 +2,8 @@
 // ENGLISH ACHIEVERS – MANAGE IELTS TESTS (Admin)
 // One page with every Listening, Reading, Writing and
 // Speaking test:
-// - search and filter (skill, Practice / Mock / Hidden)
+// - one skill at a time, in the organised list of ea-testlist.js
+//   (folders, search, filters, ⋮ menu, Change order)
 // - who can see it (all batches, some batches, hidden, Mock only)
 // - how many students did it and their average band
 // - copy, delete, and a shortcut to edit the questions
@@ -191,7 +192,7 @@ async function load() {
     s.last = Math.max(s.last, ms(a.submittedAt));
     if (a.status === "submitted" && (a.skill === "writing" || a.skill === "speaking")) s.waiting++;
   });
-  return { items, batches, stats };
+  return { items, batches, stats, attempts };
 }
 
 // =====================================
@@ -220,7 +221,7 @@ async function openTests() {
 
 function draw(body) {
   body.innerHTML = "";
-  const { items, batches, stats } = cache;
+  const { items, batches, stats, attempts } = cache;
 
   // new test
   const nw = add(body, "div", null, "ta-new");
@@ -233,85 +234,50 @@ function draw(body) {
     b.addEventListener("click", () => openTool(page));
   });
 
-  // summary = type filter
-  const bySkill = items.filter(i => state.skill === "all" || i.skill === state.skill);
-  const sum = add(body, "div", null, "ta-sum");
-  [["all", "All"], ["practice", "Practice"], ["mock", "Mock only"], ["hidden", "Hidden"]].forEach(([k, t]) => {
-    const b = add(sum, "button", null, state.type === k ? "on" : "");
-    b.type = "button";
-    add(b, "b", String(bySkill.filter(i => k === "all" || typeOf(i) === k).length));
-    add(b, "small", t);
-    b.addEventListener("click", () => { state.type = k; draw(body); });
-  });
-
-  // skill tabs
+  // one skill at a time, in the same organised list as the skill pages (ea-testlist.js)
+  if (!SKILL[state.skill]) state.skill = "listening";
   const tabs = add(body, "div", null, "ta-tabs");
-  [["all", "All skills"], ...Object.entries(SKILL).map(([k, v]) => [k, v[0]])].forEach(([k, t]) => {
-    const n = items.filter(i => (k === "all" || i.skill === k) && (state.type === "all" || typeOf(i) === state.type)).length;
-    const b = add(tabs, "button", t + " · " + n, state.skill === k ? "on" : "");
+  Object.entries(SKILL).forEach(([k, v]) => {
+    const n = items.filter(i => i.skill === k).length;
+    const b = add(tabs, "button", v[0] + " · " + n, state.skill === k ? "on" : "");
     b.type = "button";
     b.addEventListener("click", () => { state.skill = k; draw(body); });
   });
 
-  const search = document.createElement("input");
-  search.type = "search";
-  search.placeholder = "Search test name";
-  search.value = state.q;
-  body.appendChild(search);
   const list = add(body, "div");
-  const drawList = () => {
-    list.innerHTML = "";
-    const q = state.q.trim().toLowerCase();
-    const shown = items.filter(i => (state.skill === "all" || i.skill === state.skill) &&
-      (state.type === "all" || typeOf(i) === state.type) && (!q || String(i.title || "").toLowerCase().includes(q)));
-    if (!shown.length) { add(list, "p", items.length ? "No test matches." : "No tests yet. Create one with the buttons above.", "ta-empty"); return; }
-    shown.forEach(i => card(list, i, batches, stats[i.id], body));
-  };
-  search.addEventListener("input", () => { state.q = search.value; drawList(); });
-  drawList();
+  add(list, "p", "Loading…", "ta-empty");
+  const skill = state.skill;
+  const [name, , , , page] = SKILL[skill];
+  const mine = items.filter(i => i.skill === skill);
+  import("./ea-testlist.js").then(m => m.organiseTests({
+    skill, label: name, list, form: null, items: mine, batches, attempts, me,
+    card: it => {
+      const c = document.createElement("div");
+      c.className = "ta-card ta";
+      actions(c, it, batches, stats[it.id], body);
+      return c;
+    },
+    reload: async () => { cache = await load(); draw(body); },
+    audience: it => audience(it, batches)[0],
+    facts: it => {
+      const st = stats[it.id];
+      const avg = st && st.bands.length ? Math.round(st.bands.reduce((a, b) => a + b, 0) / st.bands.length * 2) / 2 : null;
+      return bitsOf(it).slice(1).concat(avg == null ? [] : ["Avg band " + avg.toFixed(1)]);
+    },
+    results: () => openTool(page),
+    waiting: skill === "writing" || skill === "speaking"
+  })).catch(e => { list.innerHTML = ""; add(list, "p", "Unable to show the list: " + e.message, "ta-empty"); });
 }
 
-function card(list, item, batches, st, body) {
-  const [name, ic, bg, ink, page] = SKILL[item.skill];
-  const c = add(list, "div", null, "ta-card");
-  const top = add(c, "button", null, "ta-top");
-  top.type = "button";
-  const i = add(top, "div", null, "ta-ic");
-  i.style.background = bg; i.style.color = ink;
-  i.innerHTML = icon(ic, 20);
-  const tt = add(top, "div", null, "ta-tt");
-  add(tt, "b", item.title || name + " test");
-  const bits = [name];
+function bitsOf(item) {
+  const bits = [SKILL[item.skill][0]];
   if (item.skill === "writing") bits.push(TASK[item.task] || item.task || "");
   if (item.skill === "reading" && item.module) bits.push(MODULE[item.module] || item.module);
   const q = questionsOf(item);
   if (q) bits.push(q + " questions");
   if (item.minutes) bits.push(item.minutes + " min");
   if (Array.isArray(item.sections) && item.sections.length > 1) bits.push(item.sections.length + " parts");
-  add(tt, "small", bits.filter(Boolean).join(" · "));
-  const [aud, abg, aink] = audience(item, batches);
-  const p = add(tt, "span", aud, "ta-pill");
-  p.style.cssText += ";margin-top:6px;background:" + abg + ";color:" + aink;
-  const ar = add(top, "span");
-  ar.style.cssText = "color:#B6BCD3;line-height:0;flex:none;margin-top:10px;transition:transform .2s";
-  ar.innerHTML = icon("arrow", 18);
-
-  const s = add(c, "div", null, "ta-stats");
-  const avgB = st && st.bands.length ? Math.round(st.bands.reduce((a, b) => a + b, 0) / st.bands.length * 2) / 2 : null;
-  const stat = (k, v) => { const x = add(s, "span", k + " "); add(x, "b", v); };
-  stat("Done by", st ? st.students.size + (st.students.size === 1 ? " student" : " students") : "0 students");
-  stat("Avg band", avgB == null ? "–" : avgB.toFixed(1));
-  if (st && st.waiting) stat("To score", String(st.waiting));
-  stat(st && st.last ? "Last used" : "Added", st && st.last ? when(st.last) : when(ms(item.createdAt)) || "–");
-
-  const more = add(c, "div", null, "ta-more");
-  more.style.display = "none";
-  top.addEventListener("click", () => {
-    const open = more.style.display === "none";
-    more.style.display = open ? "block" : "none";
-    ar.style.transform = open ? "rotate(90deg)" : "";
-    if (open && !more.firstChild) actions(more, item, batches, st, body);
-  });
+  return bits.filter(Boolean);
 }
 
 function actions(box, item, batches, st, body) {
@@ -366,8 +332,15 @@ function actions(box, item, batches, st, body) {
   const edit = add(acts, "button", "✏️ Edit questions", "ta-btn");
   edit.type = "button";
   edit.addEventListener("click", () => {
-    toast("Find “" + (item.title || "the test") + "” in the list and tap ✏️ Edit");
     openTool(SKILL[item.skill][4]);
+    // the skill page lists tests with ea-testlist.js: open this one's form there
+    const t0 = Date.now();
+    (function find() {
+      const b = document.querySelector('.tl-r[data-id="' + item.id + '"] .tl-edit');
+      if (b) { b.click(); return; }
+      if (Date.now() - t0 < 10000) setTimeout(find, 300);
+      else toast("Find “" + (item.title || "the test") + "” in the list and tap Edit");
+    })();
   });
   const copy = add(acts, "button", "📄 Make a copy", "ta-btn");
   copy.type = "button";
