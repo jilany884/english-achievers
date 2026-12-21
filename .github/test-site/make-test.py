@@ -18,6 +18,10 @@ fb = root / "firebase.js"
 text = fb.read_text(encoding="utf8")
 new, n = re.subn(r"const firebaseConfig = \{.*?\};", TEST_CONFIG, text, count=1, flags=re.S)
 assert n == 1, "firebaseConfig not found in firebase.js"
+# The App Check key belongs to the main Firebase project and the main domain,
+# so it cannot work on the test site: switch App Check off there.
+new, n = re.subn(r'const APP_CHECK_SITE_KEY = "[^"]*";', 'const APP_CHECK_SITE_KEY = "";', new, count=1)
+assert n == 1, "APP_CHECK_SITE_KEY not found in firebase.js"
 fb.write_text(new, encoding="utf8")
 
 for f in root.glob("*.js"):

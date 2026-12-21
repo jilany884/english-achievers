@@ -46,7 +46,7 @@ import {
 
 // Security: Firebase App Check (proves requests come from our real website/app).
 // Paste the Fraud Defense (reCAPTCHA Enterprise) site key here to switch it on (see SECURITY-GUIDE.txt).
-const APP_CHECK_SITE_KEY = "";
+const APP_CHECK_SITE_KEY = "6Ldb3UwuAAAAAO2ryGJRGC4FmM01YHdQE0jGP_qa";   // main site only (the test site turns it off)
 
 const firebaseConfig = {
   apiKey: "AIzaSyAeXChUNN5c4Md_C1JnTEe0-7TKorO5Hl0",
