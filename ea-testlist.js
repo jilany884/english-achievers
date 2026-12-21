@@ -131,7 +131,7 @@ function style() {
 .tl-f:not(.open) .tl-rows{display:none}
 .tl-f.open .tl-chev{transform:rotate(90deg)}
 .tl-num{min-width:26px;height:26px;border-radius:8px;background:#1A2270;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;padding:0 4px;box-sizing:border-box}
-.tl-fh .tl-num{background:#E0A93B}
+.tl-fh .tl-num{background:#E0A93B;color:#3A2700}
 .tl-r{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-bottom:1px solid #F0F2F8;background:#fff}
 .tl-r:last-child{border-bottom:0}
 .tl-tile{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
