@@ -863,7 +863,10 @@ service cloud.firestore {
     // One-day changes: cancel / move / extra class
     match /classChanges/{id} {
       allow read: if activeUser();
-      allow create, update: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
+      allow create: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
+      // a teacher may only change entries of their own batch, and keep them there
+      allow update: if isAdmin() ||
+        (teacherHasBatch(resource.data.batchId) && teacherHasBatch(request.resource.data.batchId));
       allow delete: if isAdmin() || teacherHasBatch(resource.data.batchId);
     }
 
@@ -883,7 +886,9 @@ service cloud.firestore {
     // Notes & recording of a class
     match /classNotes/{id} {
       allow read: if activeUser();
-      allow create, update: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
+      allow create: if isAdmin() || teacherHasBatch(request.resource.data.batchId);
+      allow update: if isAdmin() ||
+        (teacherHasBatch(resource.data.batchId) && teacherHasBatch(request.resource.data.batchId));
       allow delete: if isAdmin();
     }
 

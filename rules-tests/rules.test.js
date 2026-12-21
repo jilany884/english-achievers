@@ -36,6 +36,8 @@ beforeEach(async () => {
     }
     await put('practiceItems/C1', { skill: 'listening', title: 'Cambridge 18 Test 1', batchIds: ['ALL'], cambridgeBook: 18, cambridgeTest: 1 });
     await put('classNotes/n1', { batchId: 'b1', text: 'note' });
+    await put('classNotes/n2', { batchId: 'b2', text: 'other batch' });
+    await put('classChanges/c2', { batchId: 'b2', type: 'cancel' });
   });
 });
 
@@ -121,6 +123,13 @@ test('teacher: sees students of own batch only', async () => {
 test('pending account cannot read class notes; active student can', async () => {
   await assertFails(getDoc(doc(as('p1'), 'classNotes/n1')));
   await assertSucceeds(getDoc(doc(as('s1'), 'classNotes/n1')));
+});
+
+test('teacher: can edit own batch class notes, not another batch (cannot move them over)', async () => {
+  await assertSucceeds(updateDoc(doc(as('t1'), 'classNotes/n1'), { text: 'edited' }));
+  await assertFails(updateDoc(doc(as('t1'), 'classNotes/n2'), { batchId: 'b1', text: 'taken' }));
+  await assertFails(updateDoc(doc(as('t1'), 'classChanges/c2'), { batchId: 'b1' }));
+  await assertFails(updateDoc(doc(as('t1'), 'classNotes/n1'), { batchId: 'b2' }));
 });
 
 // ---------------- practice tests ----------------
