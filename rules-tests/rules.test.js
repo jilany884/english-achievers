@@ -486,3 +486,89 @@ test('short course: progress only after approval, own doc only', async () => {
   await assertFails(getDoc(doc(as('s2'), 'shortCourseProgress/sc1_s1')));
   await assertSucceeds(getDoc(doc(as('t1'), 'shortCourseProgress/sc1_s1')));
 });
+
+// ---------- online payment (manual TrxID)
+async function seedOnline() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'appSettings/onlinePay'), { methods: {
+      bkash: { on: true, number: '01700000000', type: 'personal' },
+      nagad: { on: false, number: '', type: 'personal' } } });
+    await setDoc(doc(db, 'users/o2'), { role: 'staff', status: 'active', name: 'Cashier', permissions: ['payments'] });
+    await setDoc(doc(db, 'users/o3'), { role: 'staff', status: 'active', name: 'Office', permissions: ['students'] });
+  });
+}
+const sent = (uid, trx = 'BHK7Q2M9XA', method = 'bkash') => ({
+  uid, name: 'Student', batchName: 'B1', method, trxId: trx, amount: 3000, sender: '01711111111',
+  hasShot: false, state: 'pending', createdAt: serverTimestamp(),
+});
+test('online payment: a student sends a TrxID once, only for self, only for a method that is on', async () => {
+  await seedOnline();
+  await assertSucceeds(setDoc(doc(as('s1'), 'onlinePayments/bkash_BHK7Q2M9XA'), sent('s1')));
+  // same TrxID again (another student or the same) = blocked
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayments/bkash_BHK7Q2M9XA'), sent('s2')));
+  await assertFails(setDoc(doc(as('s1'), 'onlinePayments/bkash_BHK7Q2M9XA'), sent('s1')));
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayments/bkash_OTHER12345'), sent('s1', 'OTHER12345')));
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayments/bkash_WRONGID123'), sent('s2', 'ANOTHER123')));
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayments/nagad_NAGAD12345'), sent('s2', 'NAGAD12345', 'nagad')));
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayments/bkash_APPROVED12'), { ...sent('s2', 'APPROVED12'), state: 'approved' }));
+  await assertFails(setDoc(doc(as('p1'), 'onlinePayments/bkash_PENDING123'), sent('p1', 'PENDING123')));
+  await assertFails(setDoc(doc(as('t1'), 'onlinePayments/bkash_TEACHER123'), sent('t1', 'TEACHER123')));
+  // reading: own or unused id yes; someone else's no; office yes
+  await assertSucceeds(getDoc(doc(as('s1'), 'onlinePayments/bkash_BHK7Q2M9XA')));
+  await assertSucceeds(getDoc(doc(as('s2'), 'onlinePayments/bkash_NOTUSED123')));
+  await assertFails(getDoc(doc(as('s2'), 'onlinePayments/bkash_BHK7Q2M9XA')));
+  await assertSucceeds(getDoc(doc(as('o2'), 'onlinePayments/bkash_BHK7Q2M9XA')));
+  await assertFails(getDoc(doc(as('o3'), 'onlinePayments/bkash_BHK7Q2M9XA')));
+  // the student cannot approve
+  await assertFails(updateDoc(doc(as('s1'), 'onlinePayments/bkash_BHK7Q2M9XA'), { state: 'approved' }));
+});
+test('online payment: office approves only together with the payment; rejects with a reason; student sends again', async () => {
+  await seedOnline();
+  const id = 'bkash_BHK7Q2M9XA';
+  await setDoc(doc(as('s1'), 'onlinePayments/' + id), sent('s1'));
+  const decide = (uid, extra) => ({ decidedBy: uid, decidedByName: 'Cashier', decidedAt: serverTimestamp(), ...extra });
+  // approve without a payment = blocked
+  await assertFails(updateDoc(doc(as('o2'), 'onlinePayments/' + id), decide('o2', { state: 'approved', paymentId: 'nope', approvedAmount: 3000 })));
+  // staff without the payments job = blocked
+  const o3 = as('o3');
+  const b0 = writeBatch(o3);
+  b0.update(doc(o3, 'onlinePayments/' + id), decide('o3', { state: 'rejected', reason: 'x' }));
+  await assertFails(b0.commit());
+  // reject
+  await assertSucceeds(updateDoc(doc(as('o2'), 'onlinePayments/' + id), decide('o2', { state: 'rejected', reason: 'TrxID not found' })));
+  // the student sends again
+  await assertSucceeds(updateDoc(doc(as('s1'), 'onlinePayments/' + id),
+    { amount: 3000, sender: '01711111111', hasShot: false, state: 'pending', createdAt: serverTimestamp(), reason: '', resent: true }));
+  // another student cannot
+  await assertFails(updateDoc(doc(as('s2'), 'onlinePayments/' + id), { state: 'pending' }));
+  // approve together with the payment
+  const o2 = as('o2');
+  const b = writeBatch(o2);
+  b.set(doc(o2, 'payments/pay1'), { studentId: 's1', studentName: 'Student', amount: 3000, method: 'bKash (online)', note: '',
+    by: 'o2', onlineId: id, trxId: 'BHK7Q2M9XA' });
+  b.update(doc(o2, 'onlinePayments/' + id), decide('o2', { state: 'approved', paymentId: 'pay1', approvedAmount: 3000 }));
+  await assertSucceeds(b.commit());
+  // payment for another student = blocked
+  await setDoc(doc(as('s2'), 'onlinePayments/bkash_SECOND1234'), sent('s2', 'SECOND1234'));
+  const b2 = writeBatch(o2);
+  b2.set(doc(o2, 'payments/pay2'), { studentId: 's1', studentName: 'Student', amount: 3000, method: 'bKash (online)', note: '',
+    by: 'o2', onlineId: 'bkash_SECOND1234' });
+  b2.update(doc(o2, 'onlinePayments/bkash_SECOND1234'), decide('o2', { state: 'approved', paymentId: 'pay2', approvedAmount: 3000 }));
+  await assertFails(b2.commit());
+  // already decided = cannot change again
+  await assertFails(updateDoc(doc(as('o2'), 'onlinePayments/' + id), decide('o2', { state: 'rejected', reason: 'x' })));
+});
+test('online payment: screenshot only by the owner, only while waiting', async () => {
+  await seedOnline();
+  const pic = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+  const s1 = as('s1');
+  const b = writeBatch(s1);
+  b.set(doc(s1, 'onlinePayments/bkash_SHOT123456'), { ...sent('s1', 'SHOT123456'), hasShot: true });
+  b.set(doc(s1, 'onlinePayShots/bkash_SHOT123456'), { uid: 's1', data: pic });
+  await assertSucceeds(b.commit());
+  await assertFails(setDoc(doc(as('s2'), 'onlinePayShots/bkash_SHOT123456'), { uid: 's2', data: pic }));
+  await assertFails(setDoc(doc(as('s1'), 'onlinePayShots/bkash_SHOT123456'), { uid: 's1', data: 'javascript:alert(1)' }));
+  await assertSucceeds(getDoc(doc(as('o2'), 'onlinePayShots/bkash_SHOT123456')));
+  await assertFails(getDoc(doc(as('s2'), 'onlinePayShots/bkash_SHOT123456')));
+});

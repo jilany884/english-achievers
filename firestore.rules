@@ -1379,5 +1379,85 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- ONLINE PAYMENT (manual TrxID) ----------
+    // The student sends money to the institute's bKash / Nagad / Rocket / mCash
+    // number, then sends the TrxID. id = method + '_' + TrxID, so one TrxID can
+    // be sent only once. Admin / Payments staff check it in their own app:
+    // Approve (together with a new payments doc) or Reject with a reason.
+    function opPayer() {
+      return isStudent();
+    }
+    function opSent(d) {
+      return d.amount is number && d.amount >= 1 && d.amount <= 1000000 &&
+        d.sender is string && d.sender.matches('^01[0-9]{9,10}$') &&
+        d.hasShot is bool &&
+        d.state == 'pending' &&
+        d.createdAt == request.time;
+    }
+    function opMethodOn(m) {
+      return m in ['bkash', 'nagad', 'rocket', 'mcash'] &&
+        get(/databases/$(database)/documents/appSettings/onlinePay).data.methods[m].on == true;
+    }
+    match /onlinePayments/{id} {
+      allow get: if signedIn() && (resource == null ||
+        resource.data.uid == request.auth.uid || isAdmin() || isStaffWith('payments'));
+      allow list: if isAdmin() || isStaffWith('payments') ||
+        (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if opPayer() &&
+        request.resource.data.keys().hasOnly(['uid', 'name', 'batchName', 'method', 'trxId', 'amount', 'sender',
+          'hasShot', 'state', 'createdAt']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.trxId is string &&
+        request.resource.data.trxId.matches('^[A-Z0-9]{6,20}$') &&
+        request.resource.data.method is string &&
+        id == request.resource.data.method + '_' + request.resource.data.trxId &&
+        opMethodOn(request.resource.data.method) &&
+        safeText(request.resource.data.name) &&
+        safeText(request.resource.data.get('batchName', '')) &&
+        opSent(request.resource.data);
+      // the student sends again after "Not approved" (same TrxID)
+      allow update: if (opPayer() &&
+          resource.data.uid == request.auth.uid &&
+          resource.data.state == 'rejected' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['amount', 'sender', 'hasShot', 'state', 'createdAt', 'reason', 'resent']) &&
+          request.resource.data.get('reason', '') == '' &&
+          opMethodOn(resource.data.method) &&
+          opSent(request.resource.data)) ||
+        // the office decides
+        ((isAdmin() || isStaffWith('payments')) &&
+          resource.data.state == 'pending' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['state', 'reason', 'paymentId', 'approvedAmount', 'decidedBy', 'decidedByName', 'decidedAt']) &&
+          request.resource.data.decidedBy == request.auth.uid &&
+          request.resource.data.decidedAt == request.time &&
+          safeText(request.resource.data.decidedByName) &&
+          safeText(request.resource.data.get('reason', '')) &&
+          (request.resource.data.state == 'rejected' ||
+            (request.resource.data.state == 'approved' &&
+              request.resource.data.paymentId is string &&
+              request.resource.data.approvedAmount is number &&
+              existsAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)) &&
+              getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.onlineId == id &&
+              getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.studentId == resource.data.uid &&
+              getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.amount == request.resource.data.approvedAmount)));
+      allow delete: if isAdmin();
+    }
+    // Optional screenshot of the payment (same id), only while it waits
+    match /onlinePayShots/{id} {
+      allow get: if isAdmin() || isStaffWith('payments') ||
+        (signedIn() && resource.data.uid == request.auth.uid);
+      allow list: if false;
+      allow create, update: if opPayer() &&
+        request.resource.data.keys().hasOnly(['uid', 'data']) &&
+        request.resource.data.uid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/onlinePayments/$(id)).data.uid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/onlinePayments/$(id)).data.state == 'pending' &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() <= 300000 &&
+        request.resource.data.data.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+      allow delete: if isAdmin();
+    }
+
   }
 }

@@ -6,13 +6,15 @@
 //   - print / save a money receipt
 //   - see collected this month, total due, full history, CSV
 // Student: "My Payments" – fee, paid, due, history and receipts
+//   - Pay online: send money by bKash / Nagad / Rocket / mCash, then the TrxID;
+//     Admin or Payments staff check and approve it (see ONLINE PAYMENT below)
 // Data: studentFees/{studentUid}, payments/{autoId}
 // Institute details on the receipt: appSettings/institute
 // =====================================================
 
 import {
-  auth, db, doc, getDoc, setDoc, deleteDoc, getDocs, collection, query, where,
-  serverTimestamp, onAuthStateChanged, logActivity
+  auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where,
+  serverTimestamp, writeBatch, onAuthStateChanged, logActivity
 } from "./firebase.js";
 import { icon } from "./theme.js";
 import { head, stats, search, table, row, pill, filterRows, btn } from "./ea-admin-ui.js";
@@ -327,6 +329,7 @@ export async function showReceipt(p, student, after) {
   line("Course", cName);
   line("Batch", student ? student.batch : p.batchName);
   line("Paid by", p.method);
+  if (p.trxId) line("TrxID", p.trxId);
   if (p.note) line("For", p.note);
   if (fs) {
     line("Course fee", money(fs.total));
@@ -386,7 +389,19 @@ async function openAdmin() {
   add(body, "p", "Loading…", "ea-count");
 
   let D;
-  try { D = await loadAll(); } catch (e) {
+  try {
+    const [all, ol] = await Promise.all([
+      loadAll(),
+      getDocs(collection(db, "onlinePayments")).catch(() => null)   // null until the new rules are published
+    ]);
+    D = all;
+    D.online = null;
+    if (ol) {
+      D.online = [];
+      ol.forEach(d => D.online.push({ id: d.id, ...d.data() }));
+      D.online.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+    }
+  } catch (e) {
     body.innerHTML = "";
     emptyCard(body, { icon: "lock", title: "Payments could not load",
       text: "The new Firestore rules for payments may not be published yet. (" + e.message + ")" });
@@ -404,8 +419,10 @@ async function openAdmin() {
   h.payReload.addEventListener("click", openAdmin);
   h.payCsv.addEventListener("click", () => csv(D));
 
-  [["students", "Students"], ["history", "Payment history"]].forEach(([k, t]) => {
+  const waitN = D.online ? D.online.filter(o => o.state === "pending").length : 0;
+  [["students", "Students"], ["online", "Online payments"], ["history", "Payment history"]].forEach(([k, t]) => {
     const b = add(tabs, "button", t, tab === k ? "on" : "");
+    if (k === "online" && waitN) add(b, "span", String(waitN), "pay-badge");
     b.type = "button";
     b.addEventListener("click", () => {
       tab = k;
@@ -415,7 +432,9 @@ async function openAdmin() {
   });
   function draw() {
     body.innerHTML = "";
-    if (tab === "students") drawStudents(body, D); else drawHistory(body, D);
+    if (tab === "students") drawStudents(body, D);
+    else if (tab === "online") drawOnline(body, D);
+    else drawHistory(body, D);
   }
   draw();
 }
@@ -649,15 +668,20 @@ async function openStudent() {
   head(root, { eyebrow: "MY ACCOUNT", title: "My Payments", sub: "Your course fee, payments and receipts." });
   const body = add(root, "div");
   add(body, "p", "Loading…", "ea-count");
-  let fee = null;
-  const pays = [];
+  let fee = null, set = null;
+  const pays = [], ops = [];
   try {
-    const [f, p] = await Promise.all([
+    const [f, p, st, ol] = await Promise.all([
       getDoc(doc(db, "studentFees", me.uid)),
-      getDocs(query(collection(db, "payments"), where("studentId", "==", me.uid)))
+      getDocs(query(collection(db, "payments"), where("studentId", "==", me.uid))),
+      opSettings(),
+      getDocs(query(collection(db, "onlinePayments"), where("uid", "==", me.uid))).catch(() => null)
     ]);
     fee = f.exists() ? f.data() : null;
     p.forEach(d => pays.push({ id: d.id, ...d.data() }));
+    set = st;
+    if (ol) ol.forEach(d => { const o = { id: d.id, ...d.data() }; if (o.state !== "approved") ops.push(o); });
+    ops.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
   } catch (e) {
     body.innerHTML = "";
     emptyCard(body, { icon: "wallet", title: "Payments could not load", text: e.message });
@@ -670,8 +694,10 @@ async function openStudent() {
   const due = fee ? Math.max(0, total - paid) : 0;
   const me2 = { name: me.name || "", email: me.email || auth.currentUser.email || "", phone: me.phone || "", batch: me.batchName || "", course: me.ieltsModule || "" };
 
-  if (!fee && !pays.length) {
+  const canPay = opMethods(set).length > 0 && (set.onlyDue === false || due > 0);
+  if (!fee && !pays.length && !ops.length) {
     emptyCard(body, { icon: "wallet", title: "No fee added yet", text: "The office will add your course fee here. Ask at the office if you have paid already." });
+    if (canPay) payCard(body, set, due);
     return;
   }
   const sum = add(body, "div", null, "pay-sum");
@@ -685,11 +711,31 @@ async function openStudent() {
     add(bar, "i").style.width = Math.min(100, Math.round(paid / total * 100)) + "%";
   }
   if (fee && fee.discount) add(body, "p", "Discount: " + money(fee.discount) + (fee.note ? " · " + fee.note : ""), "pay-note");
-  if (due > 0) add(body, "p", "Please pay the due at the office or by the way the office tells you. Your receipt will show here.", "pay-note");
+  if (due > 0) add(body, "p", canPay ? "Pay the due at the office, or online below. Your receipt will show here." :
+    "Please pay the due at the office or by the way the office tells you. Your receipt will show here.", "pay-note");
+  if (canPay) payCard(body, set, due);
 
   const panel = add(body, "div", null, "ea-panel");
   add(panel, "h3", "Payment history");
-  if (!pays.length) add(panel, "p", "No payments yet.");
+  if (!pays.length && !ops.length) add(panel, "p", "No payments yet.");
+  // online payments still waiting, or not approved
+  if (ops.length) {
+    opCss();
+    const oh = add(panel, "div", null, "pay-hist");
+    ops.forEach(o => {
+      const r = add(oh, "div", null, "pay-h");
+      const sp = add(r, "div", null, "sp");
+      const t = add(sp, "b", money(o.amount) + " ");
+      t.appendChild(opPill(o.state));
+      add(sp, "small", when(ms(o.createdAt)) + " · " + opName(o.method) + " · TrxID " + o.trxId +
+        (o.state === "rejected" && o.reason ? " · " + o.reason : ""));
+      if (o.state === "rejected" && opMethods(set).length) {
+        const rb = add(r, "button", "Send again", "pay-mini");
+        rb.type = "button";
+        rb.addEventListener("click", () => openPayForm(set, due, o));
+      }
+    });
+  }
   let running = 0;
   const totals = {};
   pays.slice().reverse().forEach(p => { running += Number(p.amount) || 0; totals[p.id] = running; });
@@ -707,6 +753,579 @@ async function openStudent() {
       const pd = totals[p.id];
       showReceipt(p, me2, fee ? { total, paid: pd, due: Math.max(0, total - pd) } : null);
     });
+  });
+}
+
+
+// =====================================
+// ONLINE PAYMENT (manual TrxID)
+// The student sends money to the institute's bKash / Nagad / Rocket / mCash
+// number, then types the TrxID here. Admin or Payments staff check it in
+// their own app and Approve (= a normal payment + money receipt) or Reject.
+// Data: appSettings/onlinePay (numbers), onlinePayments/{method_TRXID},
+//       onlinePayShots/{same id} (optional screenshot)
+// The id holds the TrxID, so one TrxID can be sent only once.
+// =====================================
+const OP = [
+  { id: "bkash", name: "bKash", color: "#E2136E" },
+  { id: "nagad", name: "Nagad", color: "#F26B21" },
+  { id: "rocket", name: "Rocket", color: "#8C3494" },
+  { id: "mcash", name: "mCash", color: "#00843D" }
+];
+const OP_TYPES = [["personal", "Personal", "Send Money"], ["agent", "Agent", "Cash Out"], ["merchant", "Merchant", "Payment"]];
+const opName = id => (OP.find(m => m.id === id) || {}).name || id;
+const opColor = id => (OP.find(m => m.id === id) || {}).color || "#283593";
+function opCss() {
+  if ($("opCss")) return;
+  const s = document.createElement("style");
+  s.id = "opCss";
+  s.textContent = `
+  .op-card{border-color:#C9A227!important;background:#FFFCF2!important}
+  .op-card h3{display:flex;align-items:center;gap:8px}
+  .op-big{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;height:48px;margin:10px 0 0;border-radius:12px;border:1px solid #141C5E;
+    background:#141C5E;color:#fff;font:700 15px inherit;cursor:pointer}
+  .op-big.gold{background:#C9A227;border-color:#C9A227;color:#141C5E}
+  .op-big.green{background:#17724B;border-color:#17724B;color:#fff}
+  .op-big.red{background:#fff;border-color:#F3C3CB;color:#C8102E}
+  .op-big.plain{background:#fff;border-color:#C9CEF0;color:#283593}
+  .op-big:disabled{opacity:.55;cursor:default}
+  .op-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+  .op-chip{width:84px;height:60px;border:1.5px solid #DDE1F2;border-radius:12px;background:#fff;color:#141C5E;font:700 13px inherit;cursor:pointer;padding:8px 4px 0}
+  .op-chip i{display:block;width:12px;height:12px;border-radius:50%;margin:0 auto 6px}
+  .op-chip.on{border:2px solid #141C5E;background:#ECEEFB}
+  .op-num{background:#F5F6FB;border:1px dashed #B9C0DE;border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;margin:6px 0}
+  .op-num b{flex:1;font-size:19px;letter-spacing:.5px;overflow-wrap:anywhere}
+  .op-step{display:flex;gap:10px;margin:8px 0;font-size:14px;line-height:1.45}
+  .op-step span{flex:none;width:22px;height:22px;border-radius:50%;background:#141C5E;color:#fff;font-weight:800;font-size:12px;display:grid;place-items:center}
+  .op-f label{display:block;font-size:12px;font-weight:700;color:#5A6482;margin:12px 0 5px}
+  .op-f input,.op-f select{width:100%;height:46px;padding:0 12px;border:1px solid #D9DEEE;border-radius:12px;background:#fff;font-size:15px;margin:0;color:#141C5E;box-sizing:border-box}
+  .op-f input[type=file]{height:auto;padding:10px}
+  .op-err{color:#C8102E;font-size:13px;font-weight:600;margin:8px 0 0;min-height:0}
+  .op-ok{color:#17724B}
+  .op-hero{text-align:center;padding:18px 10px 6px}
+  .op-hero .c{width:72px;height:72px;border-radius:50%;margin:0 auto 10px;display:grid;place-items:center}
+  .op-hero h2{margin:0 0 6px;font-size:21px;color:#141C5E}
+  .op-hero p{margin:0 0 12px;color:#5A6482;font-size:14px}
+  .op-kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:8px 0 12px;font-size:14px}
+  .op-kv small{display:block;font-size:11px;color:#8A93AE;font-weight:700;letter-spacing:.3px}
+  .op-kv div{min-width:0;overflow-wrap:anywhere}
+  .op-list{display:grid;gap:10px}
+  @media(min-width:900px){.op-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .op-item{background:#fff;border:1px solid #E3E6F3;border-radius:16px;padding:13px 14px}
+  .op-top{display:flex;align-items:center;gap:8px}
+  .op-top b{flex:1;font-size:15px;min-width:0}
+  .op-top b small{font-weight:400;color:#7A84A0;font-size:12.5px}
+  .op-tag{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+  .op-flag{background:#FFF3D6;color:#8A6500;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:600;margin:0 0 10px}
+  .op-btns{display:flex;gap:8px}
+  .op-btns .op-big{margin:0;height:42px;font-size:14px}
+  .op-btns .op-big.sq{flex:0 0 50px}
+  .op-meta{font-size:12.5px;color:#5A6482;margin:0}
+  .pay-badge{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:#C8102E;color:#fff;font-size:11px;font-weight:800;text-align:center;margin-left:6px;padding:0 5px}
+  #payOp{position:fixed;inset:0;z-index:100000;background:rgba(16,23,58,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
+  #payOp .box{background:#fff;color:#141C5E;width:100%;max-width:460px;border-radius:18px;padding:18px 16px}
+  #payOp .box h2{margin:4px 0 4px;font-size:19px}
+  #payOp .ey{font-size:11px;letter-spacing:1.6px;font-weight:800;color:#C8102E}
+  #payOp .sub{margin:0 0 8px;color:#5A6482;font-size:13.5px}
+  #payOp .chk{display:flex;gap:9px;align-items:flex-start;font-size:14px;margin:8px 0;line-height:1.4;cursor:pointer}
+  #payOp .chk input{width:20px;height:20px;margin:0;flex:none}
+  #payOp .why{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
+  #payOp .why button{border:1px solid #F3C3CB;color:#C8102E;background:#fff;border-radius:999px;padding:7px 11px;font:600 12.5px inherit;cursor:pointer}
+  #payOp .why button.on{background:#C8102E;color:#fff}
+  #payOp img.shot{display:block;max-width:100%;border-radius:12px;margin:8px 0}
+  #payOp .mrow{display:flex;align-items:center;gap:10px;margin:4px 0 0}
+  #payOp .mrow b{flex:1;font-size:15px}
+  #payOp .mset{border:1px solid #E3E6F3;border-radius:14px;padding:10px 12px;margin:10px 0}
+  html.ea-dark .op-chip,html.ea-dark .op-item,html.ea-dark .op-f input,html.ea-dark .op-f select{background:#1B2150;border-color:#2E3670;color:#E4E7FF}
+  html.ea-dark .op-card{background:#1B2150!important}
+  html.ea-dark .op-num{background:#141A44;border-color:#2E3670}
+  `;
+  document.head.appendChild(s);
+}
+async function opSettings() {
+  try {
+    const s = await getDoc(doc(db, "appSettings", "onlinePay"));
+    return s.exists() ? s.data() : null;
+  } catch (e) { return null; }
+}
+function opMethods(set) {
+  if (!set || !set.methods) return [];
+  return OP.filter(m => set.methods[m.id] && set.methods[m.id].on && set.methods[m.id].number);
+}
+function when(t) {
+  if (!t) return "—";
+  return new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+function kv(box, pairs) {
+  const g = add(box, "div", null, "op-kv");
+  pairs.forEach(([k, v]) => { const d = add(g, "div"); add(d, "small", k); if (v instanceof Node) d.appendChild(v); else d.appendChild(document.createTextNode(v || "—")); });
+  return g;
+}
+function bigBtn(parent, label, cls, iconName) {
+  const b = add(parent, "button", null, "op-big " + (cls || ""));
+  b.type = "button";
+  if (iconName) b.innerHTML = icon(iconName, 18);
+  add(b, "span", label);
+  return b;
+}
+function copyText(text, b) {
+  const done = () => { const s = b.querySelector("span"); if (s) { const o = s.textContent; s.textContent = "Copied"; setTimeout(() => { s.textContent = o; }, 1500); } };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
+  else {
+    const t = add(document.body, "textarea"); t.value = text; t.select();
+    try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ }
+    t.remove();
+  }
+}
+function opPill(state) {
+  if (state === "approved") return pill("Paid", "ok");
+  if (state === "rejected") return pill("Not approved", "warn");
+  return pill("Waiting for check");
+}
+// picture → small JPEG data URL (Firestore doc, under ~290 KB)
+function shrink(file) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth, h = img.naturalHeight, max = 1100, q = 0.72, out = "";
+      for (let i = 0; i < 6; i++) {
+        const k = Math.min(1, max / Math.max(w, h));
+        const c = document.createElement("canvas");
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/jpeg", q);
+        if (out.length <= 290000) break;
+        max = Math.round(max * 0.8); q = Math.max(0.45, q - 0.08);
+      }
+      URL.revokeObjectURL(url);
+      if (out.length > 290000) bad(new Error("too big")); else ok(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("not a picture")); };
+    img.src = url;
+  });
+}
+function opModal() {
+  style(); opCss();
+  const old = $("payOp");
+  if (old) old.remove();
+  const wrap = add(document.body, "div");
+  wrap.id = "payOp";
+  const box = add(wrap, "div", null, "box");
+  const close = () => wrap.remove();
+  wrap.addEventListener("click", e => { if (e.target === wrap) close(); });
+  return { box, close };
+}
+
+// ---------- student: the "Pay online" card on My Payments
+function payCard(body, set, due) {
+  opCss();
+  const ms2 = opMethods(set);
+  const c = add(body, "div", null, "ea-panel op-card");
+  const h = add(c, "h3");
+  h.innerHTML = icon("wallet", 18);
+  add(h, "span", "Pay online");
+  add(c, "p", "Pay with " + ms2.map(m => m.name).join(", ").replace(/, ([^,]*)$/, " or $1") +
+    ". Send the money, then type the TrxID here. The office checks it and your receipt comes here.");
+  const b = bigBtn(c, "Pay online now", "gold", "wallet");
+  b.addEventListener("click", () => openPayForm(set, due, null));
+}
+
+// ---------- student: the form
+async function openPayForm(set, due, again) {
+  style(); opCss();
+  showContent();
+  const pc = $("pageContent");
+  pc.innerHTML = "";
+  const root = add(pc, "div", null, "ea-adm pay");
+  const h = head(root, { eyebrow: "PAY ONLINE", title: "Pay your fee",
+    sub: due > 0 ? "Due now: " + money(due) : "Send the money, then tell us the TrxID.",
+    actions: [{ id: "opBack", label: "Back", iconName: "back" }] });
+  h.opBack.addEventListener("click", openStudent);
+  const list = opMethods(set);
+  if (!list.length) {
+    emptyCard(root, { icon: "wallet", title: "Online payment is off", text: "Please pay at the office." });
+    return;
+  }
+  let chosen = again && list.some(m => m.id === again.method) ? again.method : list[0].id;
+
+  const p1 = add(root, "div", null, "ea-panel");
+  add(p1, "h3", "1. Choose how you pay");
+  const chips = add(p1, "div", null, "op-chips");
+  add(p1, "h3", "2. Send money to this number");
+  const numBox = add(p1, "div");
+
+  const p2 = add(root, "div", null, "ea-panel op-f");
+  add(p2, "h3", "3. Tell us what you sent");
+  const lab = t => add(p2, "label", t);
+  const inp = (type, val, ph) => { const i = add(p2, "input"); i.type = type; if (val != null) i.value = val; if (ph) i.placeholder = ph; return i; };
+  const l1 = lab("Amount you sent (৳)");
+  const amtIn = inp("number", again ? again.amount : (due > 0 ? due : ""), "e.g. 3000");
+  amtIn.inputMode = "numeric";
+  const senLab = lab("Your number");
+  const myPhone = String(me.phone || "").replace(/[^0-9]/g, "").replace(/^880/, "0");
+  const senIn = inp("tel", again ? again.sender : (/^01[0-9]{9,10}$/.test(myPhone) ? myPhone : ""), "01XXXXXXXXX");
+  const l3 = lab("TrxID (from the SMS)");
+  const trxIn = inp("text", again ? again.trxId : "", "e.g. BHK7Q2M9XA");
+  trxIn.autocapitalize = "characters";
+  trxIn.autocomplete = "off";
+  trxIn.spellcheck = false;
+  lab("Screenshot (optional)");
+  const fileIn = inp("file");
+  fileIn.accept = "image/*";
+  const msg = add(p2, "p", "", "op-err");
+  const send = bigBtn(p2, "Send for checking", "", "check");
+  add(p2, "p", "Any fee your app charges for sending is paid by you. The office checks every payment by hand before it counts.", "pay-note").style.margin = "10px 0 0";
+
+  function drawNum() {
+    chips.innerHTML = "";
+    list.forEach(m => {
+      const b = add(chips, "button", null, "op-chip" + (m.id === chosen ? " on" : ""));
+      b.type = "button";
+      add(b, "i").style.background = m.color;
+      add(b, "span", m.name);
+      b.addEventListener("click", () => { chosen = m.id; drawNum(); });
+    });
+    numBox.innerHTML = "";
+    const cfg = set.methods[chosen];
+    const nb = add(numBox, "div", null, "op-num");
+    nb.insertAdjacentHTML("beforeend", icon("phone", 20));
+    add(nb, "b", cfg.number);
+    const cp = add(nb, "button", null, "pay-mini");
+    cp.type = "button";
+    cp.innerHTML = icon("clipboard", 15);
+    add(cp, "span", "Copy");
+    cp.addEventListener("click", () => copyText(String(cfg.number).replace(/[^0-9]/g, ""), cp));
+    const type = OP_TYPES.find(t => t[0] === cfg.type) || OP_TYPES[0];
+    const step = (k, parts) => {
+      const d = add(numBox, "div", null, "op-step");
+      add(d, "span", k);
+      const t = add(d, "div");
+      parts.forEach(x => { if (Array.isArray(x)) add(t, "b", x[0]); else t.appendChild(document.createTextNode(x)); });
+    };
+    step("A", ["Open the " + opName(chosen) + " app and tap ", [type[2]], " (this is " + (type[0] === "agent" ? "an " : "a ") + type[1] + " number)."]);
+    step("B", [set.note ? String(set.note) : "Write your name in Reference, if your app asks for it."]);
+    step("C", ["Keep the SMS. It has the ", ["TrxID"], "."]);
+    senLab.textContent = "Your " + opName(chosen) + " number";
+  }
+  drawNum();
+
+  const bad = t => { msg.className = "op-err"; msg.textContent = t; };
+  send.addEventListener("click", async () => {
+    const amount = Math.round(Number(amtIn.value));
+    const sender = senIn.value.replace(/[^0-9]/g, "").replace(/^880/, "0");
+    const trx = trxIn.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!(amount >= 1) || amount > 1000000) return bad("Type the amount you sent.");
+    if (!/^01[0-9]{9,10}$/.test(sender)) return bad("Type the number you sent from (starts with 01).");
+    if (!/^[A-Z0-9]{6,20}$/.test(trx)) return bad("Type the TrxID from the SMS (letters and numbers).");
+    send.disabled = true;
+    msg.textContent = "";
+    let shot = null;
+    if (fileIn.files && fileIn.files[0]) {
+      try { shot = await shrink(fileIn.files[0]); }
+      catch (e) { send.disabled = false; return bad("This picture could not be used. Try another, or send without it."); }
+    }
+    const id = chosen + "_" + trx;
+    const ref = doc(db, "onlinePayments", id);
+    let old = null, other = false;
+    try {
+      const s = await getDoc(ref);
+      if (s.exists()) old = s.data();
+    } catch (e) {
+      if (e.code === "permission-denied") other = true;
+      else { send.disabled = false; return bad("Not sent: " + e.message); }
+    }
+    if (other || (old && old.uid !== me.uid)) { send.disabled = false; trxIn.focus(); return bad("This TrxID was already sent once. One TrxID can be used only one time."); }
+    if (old && old.state !== "rejected") {
+      send.disabled = false;
+      return bad(old.state === "approved" ? "This TrxID is already approved. See My Payments." : "You already sent this TrxID. The office will check it.");
+    }
+    const data = { amount, sender, hasShot: !!shot, state: "pending", createdAt: serverTimestamp() };
+    try {
+      const b = writeBatch(db);
+      if (old) b.update(ref, { ...data, reason: "", resent: true });
+      else b.set(ref, { uid: me.uid, name: clean(me.name || "Student", 80), batchName: clean(me.batchName || "", 80),
+        method: chosen, trxId: trx, ...data });
+      if (shot) b.set(doc(db, "onlinePayShots", id), { uid: me.uid, data: shot });
+      await b.commit();
+      openPaySent({ amount, method: chosen, sender, trxId: trx, t: Date.now() });
+    } catch (e) {
+      send.disabled = false;
+      bad(e.code === "permission-denied" ? "Not sent. This TrxID may be used already, or online payment was just turned off." : "Not sent: " + e.message);
+    }
+  });
+}
+
+function openPaySent(op) {
+  style(); opCss();
+  showContent();
+  const pc = $("pageContent");
+  pc.innerHTML = "";
+  const root = add(pc, "div", null, "ea-adm pay");
+  const hero = add(root, "div", null, "op-hero");
+  const c = add(hero, "div", null, "c");
+  c.style.background = "#FFF3D6";
+  c.innerHTML = icon("clock", 38);
+  c.style.color = "#8A6500";
+  add(hero, "h2", "Payment sent for checking");
+  add(hero, "p", "The office will check it in their " + opName(op.method) + " app. You will get a notification when it is approved.");
+  const panel = add(root, "div", null, "ea-panel");
+  kv(panel, [["AMOUNT", money(op.amount)], ["METHOD", opName(op.method)], ["FROM NUMBER", op.sender], ["TrxID", op.trxId],
+    ["SENT", when(op.t)], ["STATUS", opPill("pending")]]);
+  add(panel, "p", "Your due changes after the office approves it. The money receipt will then show in My Payments.", "pay-note").style.margin = "0";
+  bigBtn(root, "Back to My Payments").addEventListener("click", openStudent);
+}
+
+// ---------- admin: the "Online payments" tab
+function drawOnline(body, D) {
+  opCss();
+  if (D.online == null) {
+    emptyCard(body, { icon: "lock", title: "Online payments are not ready",
+      text: "Publish the new Firestore rules (with onlinePayments) in the Firebase console, then open this page again." });
+    return;
+  }
+  const tools = add(body, "div", null, "ea-tools");
+  const sel = add(tools, "select");
+  [["pending", "Waiting for check"], ["approved", "Approved"], ["rejected", "Not approved"], ["all", "All"]].forEach(([v, t]) => {
+    const o = add(sel, "option", t); o.value = v;
+  });
+  sel.value = opShow;
+  if (me.role === "admin") {
+    const sb = btn(tools, { label: "Numbers & settings", iconName: "settings" });
+    sb.addEventListener("click", opSettingsForm);
+  }
+  const statBox = add(body, "div");
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const waiting = D.online.filter(o => o.state === "pending");
+  const okMonth = D.online.filter(o => o.state === "approved" && ms(o.decidedAt) >= start);
+  stats(statBox, [
+    ["clock", "Waiting for check", waiting.length, waiting.length ? "red" : ""],
+    ["check", "Approved this month", money(okMonth.reduce((s, o) => s + (Number(o.approvedAmount) || Number(o.amount) || 0), 0)), "green"]
+  ]);
+  const listBox = add(body, "div", null, "op-list");
+  const byId = {};
+  D.students.forEach(s => { byId[s.uid] = s; });
+  function draw() {
+    listBox.innerHTML = "";
+    const rows = D.online.filter(o => opShow === "all" || o.state === opShow);
+    if (!rows.length) {
+      add(listBox, "div", opShow === "pending" ? "Nothing is waiting. New online payments show here." : "None here.", "ea-empty");
+      return;
+    }
+    rows.forEach(o => opItem(listBox, o, byId[o.uid], D));
+  }
+  sel.addEventListener("change", () => { opShow = sel.value; draw(); });
+  draw();
+}
+let opShow = "pending";
+
+function opItem(box, o, s, D) {
+  const it = add(box, "div", null, "op-item");
+  const top = add(it, "div", null, "op-top");
+  const nm = add(top, "b", o.name || (s && s.name) || "Student");
+  const sub = o.batchName || (s && s.batch) || "";
+  if (sub) { nm.appendChild(document.createTextNode(" ")); add(nm, "small", sub); }
+  const tag = add(top, "span", opName(o.method), "op-tag");
+  tag.style.background = opColor(o.method) + "22";
+  tag.style.color = opColor(o.method);
+  kv(it, [["AMOUNT", money(o.amount)], ["TrxID", o.trxId], ["FROM", o.sender], ["SENT", when(ms(o.createdAt))]]);
+  if (o.state === "pending") {
+    if (s && s.fee && Number(o.amount) > s.due) add(it, "div", "Amount is more than the due (" + money(s.due) + ").", "op-flag");
+    if (s && !s.fee) add(it, "div", "No course fee is set for this student yet.", "op-flag");
+    if (o.resent) add(it, "div", "Sent again after it was not approved.", "op-flag");
+    const bs = add(it, "div", null, "op-btns");
+    bigBtn(bs, "Approve", "green", "check").addEventListener("click", () => opApprove(o, s));
+    bigBtn(bs, "Reject", "red", "stop").addEventListener("click", () => opReject(o));
+    if (o.hasShot) {
+      const sb = bigBtn(bs, "", "plain sq", "file");
+      sb.title = "Screenshot";
+      sb.setAttribute("aria-label", "Screenshot");
+      sb.addEventListener("click", () => opShot(o));
+    }
+  } else {
+    const line = add(it, "p", null, "op-meta");
+    line.appendChild(opPill(o.state));
+    line.appendChild(document.createTextNode(" " + (o.decidedByName || "") + " · " + when(ms(o.decidedAt)) +
+      (o.state === "rejected" && o.reason ? " · " + o.reason : "")));
+    if (o.state === "approved" && o.paymentId) {
+      const p = D.payments.find(x => x.id === o.paymentId);
+      if (p) {
+        const rb = add(it, "button", null, "pay-mini");
+        rb.type = "button";
+        rb.style.marginTop = "10px";
+        rb.innerHTML = icon("receipt", 16);
+        add(rb, "span", "Receipt");
+        rb.addEventListener("click", () => showReceipt(p, s || null, null));
+      }
+    }
+  }
+}
+
+function opApprove(o, s) {
+  const { box, close } = opModal();
+  add(box, "div", "CHECK BEFORE YOU APPROVE", "ey");
+  add(box, "h2", "Approve " + money(o.amount) + " from " + String(o.name || "the student").split(" ")[0] + "?");
+  add(box, "p", "Open the institute's " + opName(o.method) + " app, go to the statement and find this TrxID.", "sub");
+  const nb = add(box, "div", null, "op-num");
+  add(nb, "b", o.trxId);
+  const cp = add(nb, "button", null, "pay-mini");
+  cp.type = "button";
+  cp.innerHTML = icon("clipboard", 15);
+  add(cp, "span", "Copy");
+  cp.addEventListener("click", () => copyText(o.trxId, cp));
+  const chk = t => { const l = add(box, "label", null, "chk"); const i = add(l, "input"); i.type = "checkbox"; add(l, "span", t); return i; };
+  const c1 = chk("I found this TrxID in the " + opName(o.method) + " statement");
+  const c2 = chk("The amount and the sender number (" + o.sender + ") match");
+  const f = add(box, "div", null, "op-f");
+  add(f, "label", "Amount received (৳)");
+  const amtIn = add(f, "input"); amtIn.type = "number"; amtIn.value = o.amount;
+  add(f, "label", "Paid on");
+  const dIn = add(f, "input"); dIn.type = "date"; dIn.value = isoDay(ms(o.createdAt) || Date.now());
+  add(f, "label", "Note (optional)");
+  const nIn = add(f, "input"); nIn.type = "text"; nIn.placeholder = "e.g. December instalment";
+  const msg = add(box, "p", "", "op-err");
+  const go = bigBtn(box, "Approve and make receipt", "green", "receipt");
+  go.disabled = true;
+  const sync = () => { go.disabled = !(c1.checked && c2.checked); };
+  c1.addEventListener("change", sync); c2.addEventListener("change", sync);
+  bigBtn(box, "Cancel", "plain").addEventListener("click", close);
+  go.addEventListener("click", async () => {
+    const amount = Math.round(Number(amtIn.value));
+    if (!(amount > 0) || amount > 10000000) { msg.textContent = "Type the amount."; return; }
+    if (!dIn.value) { msg.textContent = "Pick the date."; return; }
+    go.disabled = true;
+    const ref = doc(collection(db, "payments"));
+    const cName = s ? await courseName(s.course) : "";
+    const p = {
+      studentId: o.uid, studentName: clean(o.name || (s && s.name) || "Student", 80), studentEmail: clean(s ? s.email : "", 120),
+      batchName: clean(o.batchName || (s && s.batch) || "", 80), course: clean(cName, 80),
+      amount, method: opName(o.method) + " (online)", paidOn: dIn.value, note: clean(nIn.value, 120), receiptNo: receiptNo(),
+      by: auth.currentUser.uid, byName: clean(me.name || "Office", 60), createdAt: serverTimestamp(),
+      onlineId: o.id, trxId: o.trxId, sender: o.sender
+    };
+    try {
+      const b = writeBatch(db);
+      b.set(ref, p);
+      b.update(doc(db, "onlinePayments", o.id), { state: "approved", paymentId: ref.id, approvedAmount: amount,
+        decidedBy: auth.currentUser.uid, decidedByName: clean(me.name || "Office", 60), decidedAt: serverTimestamp() });
+      await b.commit();
+      logActivity("payments", "Approved online payment " + money(amount) + " (" + opName(o.method) + " " + o.trxId + ") from " + p.studentName,
+        { collection: "payments", docId: ref.id });
+      close();
+      const paid = s ? s.paid + amount : 0;
+      showReceipt({ ...p, id: ref.id }, s || null, s && s.fee ? { total: s.total, paid, due: Math.max(0, s.total - paid) } : null);
+      openAdmin();
+    } catch (e) { msg.textContent = "Not saved: " + e.message; go.disabled = false; }
+  });
+}
+
+function opReject(o) {
+  const { box, close } = opModal();
+  add(box, "div", "NOT APPROVED", "ey");
+  add(box, "h2", "Reject " + money(o.amount) + " from " + String(o.name || "the student").split(" ")[0] + "?");
+  add(box, "p", "Pick a reason. The student sees it and can send again.", "sub");
+  const why = add(box, "div", null, "why");
+  const f = add(box, "div", null, "op-f");
+  add(f, "label", "Reason");
+  const rIn = add(f, "input"); rIn.type = "text"; rIn.maxLength = 120;
+  ["TrxID not found", "Wrong amount", "Wrong number", "Paid twice"].forEach(t => {
+    const b = add(why, "button", t);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      why.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      rIn.value = t + ". Please check and send again.";
+    });
+  });
+  const msg = add(box, "p", "", "op-err");
+  const go = bigBtn(box, "Reject", "red", "stop");
+  bigBtn(box, "Cancel", "plain").addEventListener("click", close);
+  go.addEventListener("click", async () => {
+    const reason = clean(rIn.value, 120);
+    if (!reason) { msg.textContent = "Write a reason."; return; }
+    go.disabled = true;
+    try {
+      await updateDoc(doc(db, "onlinePayments", o.id), { state: "rejected", reason,
+        decidedBy: auth.currentUser.uid, decidedByName: clean(me.name || "Office", 60), decidedAt: serverTimestamp() });
+      logActivity("payments", "Rejected online payment " + money(o.amount) + " (" + opName(o.method) + " " + o.trxId + ") from " + (o.name || ""),
+        { collection: "onlinePayments", docId: o.id });
+      close();
+      openAdmin();
+    } catch (e) { msg.textContent = "Not saved: " + e.message; go.disabled = false; }
+  });
+}
+
+async function opShot(o) {
+  const { box, close } = opModal();
+  add(box, "div", "SCREENSHOT", "ey");
+  add(box, "h2", (o.name || "Student") + " · " + opName(o.method));
+  const msg = add(box, "p", "Loading…", "sub");
+  bigBtn(box, "Close", "plain").addEventListener("click", close);
+  try {
+    const s = await getDoc(doc(db, "onlinePayShots", o.id));
+    const d = s.exists() ? String(s.data().data || "") : "";
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(d)) { msg.textContent = "No screenshot."; return; }
+    msg.textContent = "";
+    const img = document.createElement("img");
+    img.className = "shot";
+    img.alt = "Payment screenshot";
+    img.src = d;
+    msg.after(img);
+  } catch (e) { msg.textContent = "Could not load: " + e.message; }
+}
+
+async function opSettingsForm() {
+  const set = (await opSettings()) || {};
+  const methods = set.methods || {};
+  const { box, close } = opModal();
+  add(box, "div", "SETTINGS", "ey");
+  add(box, "h2", "Online payment numbers");
+  add(box, "p", "Students see only the methods that are on.", "sub");
+  const rows = {};
+  OP.forEach(m => {
+    const cfg = methods[m.id] || {};
+    const card = add(box, "div", null, "mset op-f");
+    const r = add(card, "label", null, "chk");
+    r.style.margin = "0";
+    const on = add(r, "input"); on.type = "checkbox"; on.checked = !!cfg.on;
+    const nm = add(r, "b", m.name);
+    nm.style.color = m.color;
+    add(card, "label", "Number students send to");
+    const num = add(card, "input"); num.type = "tel"; num.value = cfg.number || ""; num.placeholder = "01XXXXXXXXX";
+    add(card, "label", "Account type (sets the steps students see)");
+    const ty = add(card, "select");
+    OP_TYPES.forEach(([v, t, w]) => { const o = add(ty, "option", t + " (" + w + ")"); o.value = v; });
+    ty.value = cfg.type || "personal";
+    rows[m.id] = { on, num, ty };
+  });
+  const r1 = add(box, "label", null, "chk");
+  const onlyDue = add(r1, "input"); onlyDue.type = "checkbox"; onlyDue.checked = set.onlyDue !== false;
+  add(r1, "span", "Show Pay online only to students with due");
+  const f = add(box, "div", null, "op-f");
+  add(f, "label", "Message under the number (optional)");
+  const note = add(f, "input"); note.type = "text"; note.maxLength = 120; note.value = set.note || "";
+  note.placeholder = "e.g. Write your name in Reference";
+  const msg = add(box, "p", "", "op-err");
+  const save = bigBtn(box, "Save", "", "check");
+  bigBtn(box, "Cancel", "plain").addEventListener("click", close);
+  save.addEventListener("click", async () => {
+    const out = {};
+    for (const m of OP) {
+      const x = rows[m.id];
+      const number = x.num.value.replace(/[^0-9]/g, "");
+      if (x.on.checked && !/^01[0-9]{9,10}$/.test(number)) { msg.textContent = "Type a correct " + m.name + " number (starts with 01)."; return; }
+      out[m.id] = { on: x.on.checked, number, type: x.ty.value };
+    }
+    save.disabled = true;
+    try {
+      await setDoc(doc(db, "appSettings", "onlinePay"), { methods: out, onlyDue: onlyDue.checked, note: clean(note.value, 120),
+        updatedAt: serverTimestamp(), updatedBy: auth.currentUser.uid });
+      logActivity("payments", "Changed online payment numbers", { collection: "appSettings", docId: "onlinePay" });
+      close();
+      openAdmin();
+    } catch (e) { msg.textContent = "Not saved: " + e.message; save.disabled = false; }
   });
 }
 

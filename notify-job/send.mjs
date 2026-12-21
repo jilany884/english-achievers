@@ -217,6 +217,34 @@ await step("promo", async () => {
   }
 });
 
+// 5c. Online payment (ea-payments.js): a new TrxID → Admins + Payments staff;
+//     approved / not approved → the student
+const OP_NAMES = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", mcash: "mCash" };
+await step("online pay", async () => {
+  const fresh = await newer("onlinePayments", "createdAt");
+  if (fresh.length) {
+    const staff = list(await db.collection("users").where("role", "==", "staff").get())
+      .filter(u => u.status === "active" && Array.isArray(u.permissions) && u.permissions.includes("payments"));
+    const to = [...(await admins()), ...staff];
+    for (const o of fresh) {
+      if (o.state !== "pending") continue;
+      for (const a of to) {
+        await note("opn_" + o.id + "_" + ms(o.createdAt) + "_" + a.id, a.id, "payment", "💳 Online payment to check",
+          short((o.name || "A student") + " · ৳" + (o.amount || 0) + " · " + (OP_NAMES[o.method] || o.method || "") + " · TrxID " + (o.trxId || ""), 100), "adminPayments");
+      }
+    }
+  }
+  for (const o of await newer("onlinePayments", "decidedAt")) {
+    if (o.state === "approved") {
+      await note("opd_" + o.id + "_" + ms(o.decidedAt), o.uid, "payment", "✅ Payment approved",
+        short("৳" + (o.approvedAmount || o.amount || 0) + " is added. Your money receipt is in Payments.", 100), "myPayments");
+    } else if (o.state === "rejected") {
+      await note("opd_" + o.id + "_" + ms(o.decidedAt), o.uid, "payment", "❌ Payment not approved",
+        short(o.reason || "Please check the TrxID and send again.", 100), "myPayments");
+    }
+  }
+});
+
 // 6. New homework answer → the teacher who gave it
 await step("new answer", async () => {
   for (const s of await newer("submissions", "submittedAt")) {
