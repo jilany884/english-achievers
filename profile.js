@@ -1511,10 +1511,12 @@ async function loadTeacherData() {
   const attempts = [];
   const batchName = {};
 
+  const moduleOf = {};      // student → "general" / "academic" (for the Reading band table)
   await Promise.all(ids.map(async id => {
+    let batchModule = "";
     try {
       const b = await getDoc(doc(db, "batches", id));
-      if (b.exists()) batchName[id] = b.data().name || "";
+      if (b.exists()) { batchName[id] = b.data().name || ""; batchModule = b.data().ieltsModule || ""; }
     } catch (e) { /* ignore */ }
     try {
       const s = await getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", id)));
@@ -1522,6 +1524,7 @@ async function loadTeacherData() {
         const u = d.data();
         if (u.status !== "active") return;
         out.students++;
+        moduleOf[d.id] = u.ieltsModule === "general" || u.ieltsModule === "academic" ? u.ieltsModule : batchModule;
         if (toMillis(u.createdAt) >= weekAgo) out.newStudents++;
         if (u.photo) out.photos[d.id] = u.photo;
       });
@@ -1538,7 +1541,8 @@ async function loadTeacherData() {
         if (a.skill === "listening" || a.skill === "reading") {
           try {
             const j = JSON.parse(a.answerText || "{}");
-            band = j.correct === null ? null : bandFrom(Number(j.correct) || 0, Number(j.total) || 0, a.skill === "listening" ? "listening" : "academic");
+            band = j.correct === null ? null : bandFrom(Number(j.correct) || 0, Number(j.total) || 0,
+              a.skill === "listening" ? "listening" : (moduleOf[a.studentId] === "general" ? "general" : "academic"));
           } catch (e) { band = null; }
         }
         attempts.push({ t, band, skill: a.skill, status: a.status, score: a.score, studentId: a.studentId,

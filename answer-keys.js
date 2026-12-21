@@ -103,11 +103,31 @@ export function mergeKeys(item, keyDoc) {
 function normalise(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
+// are optional: "(the) station" accepts "station" and "the station"
+function gapVariants(answer) {
+  const out = [];
+  String(answer).split("/").forEach(a => {
+    out.push(a, a.replace(/\([^)]*\)/g, " "));
+  });
+  return out.map(normalise).filter(Boolean);
+}
+function gapMatch(answer, given) {
+  const g = normalise(given);
+  if (!g) return false;
+  const tight = x => x.replace(/ /g, "");
+  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
+}
 
 export function isRight(type, answer, given) {
   if (given === undefined || given === null || given === "") return false;
   if (answer === undefined || answer === null || answer === "") return false;
-  if (type === "GAP") return String(answer).split("/").map(normalise).includes(normalise(given));
+  if (type === "GAP") return gapMatch(answer, given);
+  // One question, several letters ticked (TICK): the answer is "A,C" – right only when exactly those letters
+  if (type === "MCQ" && String(answer).includes(",") && String(given).includes(",")) {
+    const set = v => String(v).toUpperCase().split(",").map(x => x.trim()).filter(Boolean).sort().join(",");
+    return set(given) === set(answer);
+  }
   // Choose 2–5 letters: key "A,C,E", each right letter counts
   if (type === "MCQ" && String(answer).includes(",")) {
     return String(answer).toLowerCase().split(",").includes(String(given).toLowerCase());

@@ -440,13 +440,28 @@ function parseQuestions(text) {
 function normalise(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
+// are optional: "(the) station" accepts "station" and "the station"
+function gapVariants(answer) {
+  const out = [];
+  String(answer).split("/").forEach(a => {
+    out.push(a, a.replace(/\([^)]*\)/g, " "));
+  });
+  return out.map(normalise).filter(Boolean);
+}
+function gapMatch(answer, given) {
+  const g = normalise(given);
+  if (!g) return false;
+  const tight = x => x.replace(/ /g, "");
+  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
+}
 
 function isCorrect(q, given) {
   if (given === undefined || given === null || given === "") return false;
   if (q.answer === undefined || q.answer === null || q.answer === "") return false;
 
   if (q.type === "GAP") {
-    return q.answer.split("/").map(normalise).includes(normalise(given));
+    return gapMatch(q.answer, given);
   }
 
   // Choose 2–5 letters: every question of the set shares the key "A,C,E",

@@ -61,7 +61,8 @@ function since(t) {
 }
 const BANDS = {
   listening: [[39, 9], [37, 8.5], [35, 8], [32, 7.5], [30, 7], [26, 6.5], [23, 6], [18, 5.5], [16, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5]],
-  reading: [[39, 9], [37, 8.5], [35, 8], [33, 7.5], [30, 7], [27, 6.5], [23, 6], [19, 5.5], [15, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5]]
+  reading: [[39, 9], [37, 8.5], [35, 8], [33, 7.5], [30, 7], [27, 6.5], [23, 6], [19, 5.5], [15, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5]],
+  general: [[40, 9], [39, 8.5], [37, 8], [36, 7.5], [34, 7], [32, 6.5], [30, 6], [27, 5.5], [23, 5], [19, 4.5], [15, 4], [12, 3.5], [9, 3], [6, 2.5]]
 };
 function band(correct, total, table) {
   if (!total) return null;
@@ -383,9 +384,31 @@ async function load() {
   };
 }
 
+// Reading: General Training tests use the GT table (same choice as the Reading page:
+// the test's own type first, then the student's course, then the batch's)
+let bandData = null;
+function readingTable(a) {
+  const D = bandData;
+  if (!D) return "reading";
+  const item = D.items.find(x => x.id === a.practiceId);
+  let m = item && item.module;
+  if (m !== "general" && m !== "academic") {
+    const u = D.users.find(x => x.id === a.studentId);
+    m = u && u.ieltsModule;
+    if (m !== "general" && m !== "academic") {
+      const b = D.batches.find(x => x.id === a.batchId);
+      m = b && b.ieltsModule;
+    }
+  }
+  return m === "general" ? "general" : "reading";
+}
 function attemptBand(a) {
   if (a.skill === "listening" || a.skill === "reading") {
-    try { const j = JSON.parse(a.answerText || "{}"); if (j.correct === null) return null; return band(Number(j.correct) || 0, Number(j.total) || 0, a.skill); } catch (e) { return null; }
+    try {
+      const j = JSON.parse(a.answerText || "{}");
+      if (j.correct === null) return null;
+      return band(Number(j.correct) || 0, Number(j.total) || 0, a.skill === "reading" ? readingTable(a) : "listening");
+    } catch (e) { return null; }
   }
   return a.status === "reviewed" && typeof a.score === "number" ? a.score : null;
 }
@@ -568,6 +591,7 @@ function draw() {
   }
   root.innerHTML = "";
   const D = data;
+  bandData = D;
   const now = Date.now();
   const t = today();
   const students = D ? D.users.filter(u => u.role === "student") : [];
