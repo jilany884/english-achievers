@@ -395,8 +395,17 @@ function attemptBand(a) {
 // =====================================
 
 function open(page) {
-  const b = document.querySelector('#adminDashboard .ea-tiles [data-page="' + page + '"]');
-  if (b) b.click();
+  let b = document.querySelector('#adminDashboard .ea-tiles [data-page="' + page + '"]');
+  if (b) { b.click(); return; }
+  // No tile for this page (e.g. "View all" -> adminActivities): a hidden
+  // button for one moment, so the module that owns the page opens it
+  b = document.createElement("button");
+  b.type = "button";
+  b.hidden = true;
+  b.dataset.page = page;
+  ($("adminDashboard") || document.body).appendChild(b);
+  b.click();
+  b.remove();
 }
 
 function card(parent, title, linkText, page) {
