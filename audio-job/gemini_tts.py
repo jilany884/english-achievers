@@ -166,6 +166,32 @@ def _request(model, piece, voices, style, separate=False):
 
 _last = [0.0]
 _spent = set()
+def _clean_pcm(data):
+    """Only the sound itself. Newer models can send a WAV file, or put other data (not sound) after
+    the speech; played as sound that is a short, loud crackle at the end of the piece."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        k = 12
+        while k + 8 <= len(data):
+            size = int.from_bytes(data[k + 4:k + 8], "little")
+            if data[k:k + 4] == b"data":
+                data = data[k + 8:k + 8 + size]
+                break
+            k += 8 + size + (size & 1)
+    data = data[:len(data) // 2 * 2]
+    a = _to_audio(data)
+    hop = SR // 100                                       # 10 ms
+    n = len(a) // hop
+    first = max(0, n - 60)                                # look at the last 0.6 s
+    for i in range(first, n - 3):
+        w = a[i * hop:(i + 4) * hop]
+        loud = float(np.sqrt(np.mean(w ** 2)))
+        cross = float(np.mean(np.signbit(w[1:]) != np.signbit(w[:-1])))
+        if loud > 0.42 and cross > 0.35:                  # far louder and rougher than any "s" sound
+            print(f"   cut {(len(a) - i * hop) / SR:.2f} s of noise at the end")
+            return data[:max(0, i * hop - hop) * 2]
+    return data
+
+
 class ShortError(Exception):
     """Gemini stopped in the middle: part of the text was never spoken."""
 
@@ -316,7 +342,7 @@ def _call(piece, voices, style, cache_get, separate=False):
                         continue
                     bad.append(f"{model}: no audio in the answer")
                     break
-                pcm = base64.b64decode(data)
+                pcm = _clean_pcm(base64.b64decode(data))
                 if complete(pcm, piece):
                     return pcm, model, False
                 short += 1
