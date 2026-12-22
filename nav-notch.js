@@ -39,6 +39,14 @@ function style() {
 html.ea-dark #bottomNav.ea-notch::before{background:#1A2040}
 html.ea-dark #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#0E1226}
 html.ea-dark #bottomNav.ea-notch > .ea-up small{color:#FF7A8E!important}
+}
+/* "v2" look (test site): dark floating bar on phones */
+@media (max-width:599px){
+html body.ea-v2 #bottomNav.ea-notch{background:transparent!important;box-shadow:none!important;filter:drop-shadow(0 10px 22px rgba(12,18,56,.35));overflow:visible!important}
+html body.ea-v2 #bottomNav.ea-notch::before{background:#0F1A3D;border-radius:22px}
+html body.ea-v2 #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#F4F6FC}
+html.ea-dark body.ea-v2 #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#0E1226}
+html body.ea-v2 #bottomNav.ea-notch > .ea-up small{color:#F2C45A!important}
 }`;
   document.head.appendChild(s);
 }
@@ -52,7 +60,7 @@ function arrange() {
   const real = all.filter(b => !b.classList.contains("ea-nb-x"));
   const vis = real.filter(shown);
   const pages = vis.map(b => b.dataset.page);
-  const role = pages.includes("adMenu") ? "admin" : pages.includes("teacherBatches") ? "teacher"
+  let role = pages.includes("adMenu") ? "admin" : pages.includes("teacherBatches") ? "teacher"
     : pages.includes("mock") ? "student" : "";
   const home = vis.find(b => b.dataset.page === "dashboard");
 
@@ -65,7 +73,17 @@ function arrange() {
     nav.classList.remove("ea-notch");
     all.forEach(b => { b.classList.remove("ea-up"); b.style.removeProperty("--ea-o"); });
   };
+  // "v2" look (test site) on tablets and laptops: the menu is a side rail, no notch
+  if (document.body.classList.contains("ea-v2-rail") && matchMedia("(min-width:600px)").matches) role = "";
   if (!role || !home) { if (extra) extra.remove(); off(); return; }
+  const others0 = vis.filter(b => b !== home);
+  if (others0.length === 4) {                // already 2 + 2 around Home: no extra button
+    if (extra) extra.remove();
+    [others0[0], others0[1], home, others0[2], others0[3]].forEach((b, i) => b.style.setProperty("--ea-o", String(i)));
+    nav.classList.add("ea-notch");
+    place();
+    return;
+  }
   if (!extra) {
     const [page, label, ic] = EXTRA[role];
     extra = document.createElement("button");
@@ -101,7 +119,8 @@ function place() {
   if (!up) return;
   lastUp = up;
   btns.forEach(b => { if (b.classList.contains("ea-up") !== (b === up)) b.classList.toggle("ea-up", b === up); });
-  const x = Math.round(up.offsetLeft + up.offsetWidth / 2) + "px";
+  const r = up.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+  const x = Math.round(r.left - nr.left + r.width / 2) + "px";
   if (nav.style.getPropertyValue("--ea-nx") !== x) nav.style.setProperty("--ea-nx", x);
 }
 
