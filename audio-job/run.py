@@ -60,11 +60,32 @@ def cache_get(name):
 
 def cache_put(name, data):
     try:
-        requests.post(f"{SUPA_URL}/storage/v1/object/{BUCKET}/{name}",
-                      headers=headers({"Content-Type": "application/octet-stream", "x-upsert": "true"}),
-                      data=data, timeout=120)
+        # the bucket takes only audio types, so the raw sound is sent as audio/wav
+        r = requests.post(f"{SUPA_URL}/storage/v1/object/{BUCKET}/{name}",
+                          headers=headers({"Content-Type": "audio/wav", "x-upsert": "true"}),
+                          data=data, timeout=120)
+        if r.status_code >= 300:
+            print("cache upload failed:", r.status_code, r.text[:160])
     except Exception as e:  # noqa: BLE001
         print("cache upload failed:", e)
+
+
+def cache_clean(days=3):
+    """Kept pieces are only for making the same test again soon: remove those older than `days`."""
+    import datetime as dt
+    try:
+        r = requests.post(f"{SUPA_URL}/storage/v1/object/list/{BUCKET}", headers=headers({"Content-Type": "application/json"}),
+                          json={"prefix": "kokoro/cache/", "limit": 1000}, timeout=60)
+        limit = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
+        old = [f"kokoro/cache/{f['name']}" for f in r.json()
+               if re.fullmatch(r"[0-9a-f]{40}\.pcm", f["name"]) and
+               dt.datetime.fromisoformat(f["created_at"].replace("Z", "+00:00")) < limit]
+        if old:
+            requests.delete(f"{SUPA_URL}/storage/v1/object/{BUCKET}", headers=headers({"Content-Type": "application/json"}),
+                            json={"prefixes": old}, timeout=60)
+            print(f"Removed {len(old)} old kept pieces")
+    except Exception as e:  # noqa: BLE001
+        print("cache clean-up skipped:", e)
 
 
 def render_gemini(part, items, shift, progress):
@@ -213,6 +234,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             ref.update({"status": "failed", "error": str(e)[:300], "progress": "", "finishedAt": firestore.SERVER_TIMESTAMP})
+    cache_clean()
 
 
 if __name__ == "__main__":
