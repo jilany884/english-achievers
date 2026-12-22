@@ -82,7 +82,12 @@ function style() {
   s.textContent = `
   .pay{color:#141C5E}
   .pay *{box-sizing:border-box}
-  .pay-tabs{display:flex;gap:6px;margin:0 0 14px;overflow-x:auto}
+  .pay-tabs{display:flex;gap:6px;margin:0 0 14px;overflow-x:auto;scrollbar-width:none}
+  .pay-tabs::-webkit-scrollbar{display:none}
+  .pay-found{background:#fff;border:1px solid #E3E6F3;border-radius:16px;padding:4px 14px;margin:0 0 16px}
+  .pay-found .pay-h small{overflow-wrap:anywhere}
+  .pay-found .pay-mini{height:40px;flex:none}
+  .pay-found .pay-more{display:block;width:100%;border:0;border-top:1px solid #EEF0F8;background:none;color:#283593;font:700 13.5px inherit;padding:12px 0;cursor:pointer}
   .pay-tabs button{flex:none;border:1px solid #DDE1F2;background:#fff;border-radius:999px;padding:9px 16px;font:600 13.5px inherit;color:#141C5E;cursor:pointer}
   .pay-tabs button.on{background:#141C5E;border-color:#141C5E;color:#fff}
   .pay-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 4px}
@@ -446,11 +451,21 @@ function statusPill(s) {
   return pill("Due " + money(s.due), "warn");
 }
 
+// Receipt numbers are found however they are typed: "EA-261222-1383", "ea 261222 1383" or just "1383"
+const bare = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function receiptHit(p, text) {
+  const t = bare(text);
+  return t.length >= 3 && (bare(p.receiptNo || p.id).includes(t) || (!!p.trxId && bare(p.trxId).includes(t)));
+}
+
 function drawStudents(body, D) {
   const tools = add(body, "div", null, "ea-tools");
-  let text = "", show = "all";
+  let text = "", show = "all", all = false;
+  const found = add(body, "div");      // receipts that match the search
+  const byId = {};
+  D.students.forEach(s => { byId[s.uid] = s; });
   const tb = table(body, "minmax(0,2.2fr) 1fr 1fr 1fr 1.1fr 30px", ["STUDENT", "FEE", "PAID", "DUE", "STATUS", ""]);
-  search(tools, "Search name, email or batch", v => { text = v; apply(); });
+  search(tools, "Name, email, batch or receipt no.", v => { text = v; all = false; apply(); });
   const sel = add(tools, "select");
   [["all", "All students"], ["due", "With due"], ["overdue", "Overdue"], ["paid", "Fully paid"], ["nofee", "No fee set"]].forEach(([v, t]) => {
     const o = add(sel, "option", t); o.value = v;
@@ -468,6 +483,7 @@ function drawStudents(body, D) {
       { label: "DUE", text: s.fee ? money(s.due) : "—" },
       { label: "", node: statusPill(s) }
     ], [s.name, s.email, s.batch, s.phone].join(" "));
+    r.row.dataset.uid = s.uid;
     r.row.dataset.kind = !s.fee ? "nofee" : s.due <= 0 ? "paid" : "due";
     if (s.fee && s.due > 0 && s.fee.dueDate && new Date(s.fee.dueDate + "T23:59:59").getTime() < Date.now()) r.row.dataset.over = "1";
     let built = false;
@@ -477,16 +493,49 @@ function drawStudents(body, D) {
       studentDetail(r.more, s, D);
     });
   });
+  function drawFound(list) {
+    found.innerHTML = "";
+    if (!list.length) return;
+    add(found, "p", list.length + (list.length === 1 ? " receipt" : " receipts"), "ea-count");
+    const box = add(found, "div", null, "pay-found");
+    (all ? list : list.slice(0, 5)).forEach(p => {
+      const s = byId[p.studentId];
+      const r = add(box, "div", null, "pay-h");
+      const sp = add(r, "div", null, "sp");
+      add(sp, "b", (s && s.name) || p.studentName || "Student");
+      add(sp, "small", money(p.amount) + " · " + day(paidAt(p)) + (p.method ? " · " + p.method : ""));
+      add(sp, "small", p.receiptNo || p.id);
+      const b = add(r, "button", null, "pay-mini");
+      b.type = "button";
+      b.innerHTML = icon("receipt", 16);
+      add(b, "span", "Receipt");
+      b.addEventListener("click", () => showReceipt(p, s || null, null));
+    });
+    if (!all && list.length > 5) {
+      const m = add(box, "button", "Show all " + list.length + " receipts", "pay-more");
+      m.type = "button";
+      m.addEventListener("click", () => { all = true; drawFound(list); });
+    }
+  }
   function apply() {
     let n = 0;
+    // by receipt no. (or TrxID), or every receipt of the students the search finds
+    const hits = text ? D.payments.filter(p => receiptHit(p, text)) : [];
+    const hitStudents = new Set(hits.map(p => p.studentId));
+    const words = text.length >= 2 ? D.payments.filter(p => {
+      const s = byId[p.studentId];
+      return [p.studentName, p.studentEmail, s && s.name, s && s.email, s && s.phone, s && s.batch].join(" ").toLowerCase().includes(text);
+    }) : [];
+    drawFound(hits.concat(words.filter(p => !hits.includes(p))));
     tb.querySelectorAll(".ea-row").forEach(rw => {
       const k = rw.dataset.kind;
       const okShow = show === "all" || (show === "due" && k === "due") || (show === "paid" && k === "paid") ||
         (show === "nofee" && k === "nofee") || (show === "overdue" && rw.dataset.over === "1");
-      const ok = okShow && (!text || rw.dataset.find.includes(text));
+      const ok = okShow && (!text || rw.dataset.find.includes(text) || hitStudents.has(rw.dataset.uid));
       rw.hidden = !ok;
       if (ok) n++;
     });
+    if (text && !n && !found.firstChild) { count.textContent = "Nothing found. Check the name or the receipt number."; return; }
     count.textContent = n + (n === 1 ? " student" : " students");
   }
   apply();
@@ -611,7 +660,7 @@ function studentDetail(box, s, D) {
 function drawHistory(body, D) {
   const tools = add(body, "div", null, "ea-tools");
   const tb = table(body, "1.1fr minmax(0,2fr) 1fr 1fr 1fr 30px", ["DATE", "STUDENT", "AMOUNT", "PAID BY", "RECEIPT", ""]);
-  search(tools, "Search name or receipt no.", v => filterRows(tb, v));
+  search(tools, "Search name or receipt no.", v => filterRows(tb, bare(v).length >= 3 && /\d/.test(v) && D.payments.some(p => receiptHit(p, v)) ? bare(v) : v));
   if (!D.payments.length) { add(tb, "div", "No payments yet. Open a student in the Students tab to add one.", "ea-empty"); return; }
   const byId = {};
   D.students.forEach(s => { byId[s.uid] = s; });
@@ -623,7 +672,7 @@ function drawHistory(body, D) {
       { label: "AMOUNT", text: money(p.amount) },
       { label: "PAID BY", text: p.method || "" },
       { label: "RECEIPT", text: p.receiptNo || "" }
-    ], [p.studentName, p.receiptNo, p.method, p.batchName].join(" "));
+    ], [p.studentName, p.receiptNo, bare(p.receiptNo || p.id), bare(p.trxId), p.method, p.batchName].join(" "));
     const b = add(r.more, "button", null, "pay-mini");
     b.type = "button";
     b.style.marginTop = "10px";
