@@ -166,9 +166,35 @@ def _request(model, piece, voices, style, separate=False):
 
 _last = [0.0]
 _spent = set()
+class ShortError(Exception):
+    """Gemini stopped in the middle: part of the text was never spoken."""
+
+
+# Normal speech is 13-19 letters a second (measured on Tests C and E). Faster than this = text is missing.
+MAX_RATE = 22.0
+
+
+def complete(pcm, piece):
+    """Is the recording long enough for its text?"""
+    n = sum(len(t) for _, t in piece)
+    if n < 60:
+        return True
+    sec = len(_trim(_to_audio(pcm[:len(pcm) // 2 * 2]))) / SR
+    return sec > 0 and n / sec <= MAX_RATE
+
+
 def synth(piece, voices, style, cache_get, cache_put):
     """One piece (<= 2 speakers, Gemini multi-speaker) -> float32 audio at 24 kHz."""
-    pcm, model, cached = _call(piece, voices, style, cache_get)
+    try:
+        pcm, model, cached = _call(piece, voices, style, cache_get)
+    except ShortError:
+        if len(piece) < 2:
+            raise RuntimeError("Gemini keeps leaving out part of the text: " + piece[0][1][:80])
+        half = len(piece) // 2
+        print(f"   still incomplete: {len(piece)} lines made in two halves")
+        return np.concatenate([synth(piece[:half], voices, style, cache_get, cache_put),
+                               np.zeros(int(SR * 0.35), dtype="float32"),
+                               synth(piece[half:], voices, style, cache_get, cache_put)])
     print(f"   {model}: {len(piece)} lines ({', '.join(sorted({_alias(w) for w, _ in piece}))}){' (kept copy)' if cached else ''}")
     if not cached:
         cache_put(_cache_name(model, piece, voices, style), pcm)
@@ -266,9 +292,11 @@ def _call(piece, voices, style, cache_get, separate=False):
     ms = models()
     for m in ms:
         hit = cache_get(_cache_name(m, piece, voices, style, separate))
-        if hit:
+        if hit and complete(hit, piece):
             return hit, m, True
-    bad = []
+        if hit:
+            print(f"   {m}: the kept copy is incomplete, making it again")
+    bad, short = [], 0
     for model in ms:
         if model in _spent:                                  # today's quota of this model is used up
             continue
@@ -288,7 +316,14 @@ def _call(piece, voices, style, cache_get, separate=False):
                         continue
                     bad.append(f"{model}: no audio in the answer")
                     break
-                return base64.b64decode(data), model, False
+                pcm = base64.b64decode(data)
+                if complete(pcm, piece):
+                    return pcm, model, False
+                short += 1
+                print(f"   {model}: part of the text is missing (try {short})")
+                if short < 2:
+                    continue
+                raise ShortError()
             txt = r.text[:600]
             if r.status_code == 429:
                 if "limit: 0" in txt or re.search(r"limit\"?:\s*0\b", txt):
