@@ -1,8 +1,9 @@
 // =====================================================
 // BOTTOM BAR – "curved notch" look (phones and tablets)
-//   Home sits in the middle as a big round button above a curved cut
-//   in the bar, with two buttons on each side. Each role gets one more
-//   button so both sides have two:
+//   The button of the page you are on rises into a round red circle
+//   above a curved cut in the bar; tap another button and the cut and
+//   the circle slide over to it. Home sits in the middle, with two
+//   buttons on each side. Each role gets one more button for that:
 //     Student: Mock Tests · Homework · [Home] · Results · Profile
 //     Teacher: Batches · Score · [Home] · Homework · Profile
 //     Admin:   Students · Classes · [Home] · Tests · Menu
@@ -21,20 +22,23 @@ function style() {
   const s = document.createElement("style");
   s.id = "eaNotchCss";
   s.textContent = `
+@property --ea-nx{syntax:"<length>";inherits:true;initial-value:0px}
 @media (max-width:1179px){
 #bottomNav.ea-notch{background:transparent!important;border-top:0!important;box-shadow:none!important;overflow:visible!important;
-  filter:drop-shadow(0 -4px 12px rgba(26,34,112,.12))}
+  filter:drop-shadow(0 -4px 12px rgba(26,34,112,.12));transition:--ea-nx .35s cubic-bezier(.4,0,.2,1)}
 #bottomNav.ea-notch::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:#fff;z-index:-1;pointer-events:none;
-  -webkit-mask:radial-gradient(circle 40px at 50% 0,transparent 39px,#000 40px);mask:radial-gradient(circle 40px at 50% 0,transparent 39px,#000 40px)}
-#bottomNav.ea-notch > *{order:var(--ea-o,9);flex:1 1 0!important;min-width:0}
-#bottomNav.ea-notch > .ea-center{flex:0 0 76px!important;position:relative;top:-30px;background:none!important}
-#bottomNav.ea-notch > .ea-center .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;margin:0 auto 4px!important;
-  background:linear-gradient(135deg,#C8102E,#E0314B);color:#fff;box-shadow:0 8px 18px rgba(200,16,46,.35);border:4px solid #fff;box-sizing:border-box}
-#bottomNav.ea-notch > .ea-center small{color:inherit!important}
-#bottomNav.ea-notch > .ea-center.ea-active small{color:#C8102E!important;font-weight:800}
+  -webkit-mask:radial-gradient(circle 40px at var(--ea-nx) 0,transparent 39px,#000 40px);mask:radial-gradient(circle 40px at var(--ea-nx) 0,transparent 39px,#000 40px)}
+#bottomNav.ea-notch > *{order:var(--ea-o,9);flex:1 1 0!important;min-width:0;position:relative;background:none!important;
+  transition:transform .35s cubic-bezier(.4,0,.2,1)}
+#bottomNav.ea-notch > * .ea-nav-ic{transition:all .35s cubic-bezier(.4,0,.2,1);box-sizing:border-box}
+#bottomNav.ea-notch > .ea-up{transform:translateY(-30px)}
+#bottomNav.ea-notch > .ea-up .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;margin:0 auto 4px!important;
+  background:linear-gradient(135deg,#C8102E,#E0314B);color:#fff!important;box-shadow:0 8px 18px rgba(200,16,46,.35);border:4px solid #fff}
+#bottomNav.ea-notch > .ea-up .ea-nav-ic svg{stroke:#fff}
+#bottomNav.ea-notch > .ea-up small{color:#C8102E!important;font-weight:800}
 html.ea-dark #bottomNav.ea-notch::before{background:#1A2040}
-html.ea-dark #bottomNav.ea-notch > .ea-center .ea-nav-ic{border-color:#0E1226}
-html.ea-dark #bottomNav.ea-notch > .ea-center.ea-active small{color:#FF7A8E!important}
+html.ea-dark #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#0E1226}
+html.ea-dark #bottomNav.ea-notch > .ea-up small{color:#FF7A8E!important}
 }`;
   document.head.appendChild(s);
 }
@@ -59,7 +63,7 @@ function arrange() {
   });
   const off = () => {
     nav.classList.remove("ea-notch");
-    real.forEach(b => { b.classList.remove("ea-center"); b.style.removeProperty("--ea-o"); });
+    all.forEach(b => { b.classList.remove("ea-up"); b.style.removeProperty("--ea-o"); });
   };
   if (!role || !home) { if (extra) extra.remove(); off(); return; }
   if (!extra) {
@@ -82,8 +86,23 @@ function arrange() {
   if (others.length !== 3) { extra.remove(); off(); return; }
   const list = [others[0], others[1], extra, others[2]];
   [list[0], list[1], home, list[2], list[3]].forEach((b, i) => b.style.setProperty("--ea-o", String(i)));
-  real.forEach(b => b.classList.toggle("ea-center", b === home));
   nav.classList.add("ea-notch");
+  place();
+}
+
+// The lit button rises into the notch, and the notch slides to it.
+let lastUp = null;
+function place() {
+  const nav = document.getElementById("bottomNav");
+  if (!nav || !nav.classList.contains("ea-notch")) return;
+  const btns = [...nav.querySelectorAll(":scope > button[data-page]")].filter(shown);
+  let up = btns.find(b => b.classList.contains("ea-active"));
+  if (!up) up = lastUp && btns.includes(lastUp) ? lastUp : btns.find(b => b.dataset.page === "dashboard");
+  if (!up) return;
+  lastUp = up;
+  btns.forEach(b => { if (b.classList.contains("ea-up") !== (b === up)) b.classList.toggle("ea-up", b === up); });
+  const x = Math.round(up.offsetLeft + up.offsetWidth / 2) + "px";
+  if (nav.style.getPropertyValue("--ea-nx") !== x) nav.style.setProperty("--ea-nx", x);
 }
 
 // Which bar button is lit. Done on "pointerdown" (before the click), because some
@@ -91,6 +110,7 @@ function arrange() {
 function light(page) {
   document.querySelectorAll("#bottomNav > button[data-page]").forEach(b =>
     b.classList.toggle("ea-active", b.dataset.page === page));
+  place();
 }
 document.addEventListener("pointerdown", e => {
   if (e.target.closest("#backBtn")) { light("dashboard"); return; }
@@ -109,7 +129,7 @@ let busy = false;
 function soon() {
   if (busy) return;
   busy = true;
-  requestAnimationFrame(() => { busy = false; arrange(); });
+  requestAnimationFrame(() => { busy = false; arrange(); place(); });
 }
 function watch() {
   const nav = document.getElementById("bottomNav");
@@ -117,6 +137,8 @@ function watch() {
   new MutationObserver(soon).observe(nav, { childList: true, subtree: false });
   new MutationObserver(soon).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(soon).observe(nav, { attributes: true, attributeFilter: ["class", "hidden"] });
+  // theme.js lights a button on click: follow it
+  new MutationObserver(() => requestAnimationFrame(place)).observe(nav, { attributes: true, subtree: true, attributeFilter: ["class"] });
   window.addEventListener("resize", soon);
   soon();
 }
