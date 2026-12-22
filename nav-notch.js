@@ -27,13 +27,14 @@ function style() {
 #bottomNav.ea-notch::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:#fff;z-index:-1;pointer-events:none;
   -webkit-mask:radial-gradient(circle 40px at 50% 0,transparent 39px,#000 40px);mask:radial-gradient(circle 40px at 50% 0,transparent 39px,#000 40px)}
 #bottomNav.ea-notch > *{order:var(--ea-o,9);flex:1 1 0!important;min-width:0}
-#bottomNav.ea-notch > .ea-center{flex:0 0 76px!important;position:relative;top:-30px;background:none!important;color:#1A2270!important}
+#bottomNav.ea-notch > .ea-center{flex:0 0 76px!important;position:relative;top:-30px;background:none!important}
 #bottomNav.ea-notch > .ea-center .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;margin:0 auto 4px!important;
   background:linear-gradient(135deg,#C8102E,#E0314B);color:#fff;box-shadow:0 8px 18px rgba(200,16,46,.35);border:4px solid #fff;box-sizing:border-box}
-#bottomNav.ea-notch > .ea-center small{color:#1A2270!important;font-weight:800}
+#bottomNav.ea-notch > .ea-center small{color:inherit!important}
+#bottomNav.ea-notch > .ea-center.ea-active small{color:#C8102E!important;font-weight:800}
 html.ea-dark #bottomNav.ea-notch::before{background:#1A2040}
 html.ea-dark #bottomNav.ea-notch > .ea-center .ea-nav-ic{border-color:#0E1226}
-html.ea-dark #bottomNav.ea-notch > .ea-center small{color:#EEF0FA!important}
+html.ea-dark #bottomNav.ea-notch > .ea-center.ea-active small{color:#FF7A8E!important}
 }`;
   document.head.appendChild(s);
 }
@@ -84,6 +85,24 @@ function arrange() {
   real.forEach(b => b.classList.toggle("ea-center", b === home));
   nav.classList.add("ea-notch");
 }
+
+// Which bar button is lit. Done on "pointerdown" (before the click), because some
+// pages (Admin: Students, Classes, Tests) stop the click before theme.js sees it.
+function light(page) {
+  document.querySelectorAll("#bottomNav > button[data-page]").forEach(b =>
+    b.classList.toggle("ea-active", b.dataset.page === page));
+}
+document.addEventListener("pointerdown", e => {
+  if (e.target.closest("#backBtn")) { light("dashboard"); return; }
+  const b = e.target.closest("[data-page]");
+  if (!b || b.dataset.page === "adMenu") return;
+  light(b.dataset.page);
+}, true);
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const b = e.target.closest && e.target.closest("[data-page]");
+  if (b && b.dataset.page !== "adMenu") light(b.dataset.page);
+}, true);
 
 style();
 let busy = false;
