@@ -84,7 +84,7 @@ export function classState(classes, now) {
 const about = c => [c.teacher, "class " + c.n + " of " + c.total].filter(Boolean).join(", ");
 const title = c => c.name + (c.topic ? ", " + c.topic : "");
 
-function classCard(box, classes, now, openRoutine) {
+function classCard(box, classes, now, openRoutine, noClass) {
   box.innerHTML = "";
   const s = classState(classes, now);
   if (s.kind === "wait") return;
@@ -94,7 +94,7 @@ function classCard(box, classes, now, openRoutine) {
     const t = add(b, "span", null, "aw-ct");
     const none = s.kind === "none";
     add(t, "b", none ? "No class in the routine" : "No more classes today");
-    add(t, "small", none ? "Set the days and time in Class Routine" :
+    add(t, "small", none ? noClass || "Set the days and time in Class Routine" :
       dayWord(s.list[0].startMs, now) + " " + time(s.list[0].startMs) + ", " +
       (s.list.length > 1 ? s.list.length + " classes" : s.list[0].name));
     b.insertAdjacentHTML("beforeend", icon("chev", 18));
@@ -128,6 +128,8 @@ function classCard(box, classes, now, openRoutine) {
 }
 
 // ---------- the box
+// Teacher home gives also: word ("to mark"), foot (its own buttons), line (text under
+// the ring), routine (page for the class card), noClass (text when no class is set)
 // info: { name, jobs: [{ n, label, page }], doneToday, classes (null while loading), open(page) }
 export function welcomeBox(parent, info) {
   css();
@@ -156,14 +158,14 @@ export function welcomeBox(parent, info) {
       (len * share).toFixed(1) + " " + len.toFixed(1) + '"/>' : "") + "</svg>";
   const rt = add(ring, "div");
   add(rt, "b", info.jobs ? String(leftN) : "…");
-  add(rt, "small", !info.jobs ? "" : leftN === 1 ? "job left" : leftN ? "jobs left" : "all done");
+  add(rt, "small", !info.jobs ? "" : info.word && leftN ? info.word : leftN === 1 ? "job left" : leftN ? "jobs left" : "all done");
 
   const on = add(box, "div", null, "aw-on");
-  on.id = "awOnline";
+  if (info.line) add(on, "span", info.line, "aw-ont"); else on.id = "awOnline";
   const cls = add(box, "div", null, "aw-class");
   if (info.jobs) {
     const foot = add(box, "div", null, "aw-foot");
-    jobs.forEach(j => {
+    (info.foot || jobs).forEach(j => {
       const b = btn(foot, "", () => info.open(j.page));
       add(b, "b", String(j.n));
       add(b, "span", " " + j.label);
@@ -187,7 +189,7 @@ export function welcomeBox(parent, info) {
       back.innerHTML = sky(p);
       hello.textContent = HELLO[p] + ", " + info.name;
     }
-    classCard(cls, info.classes, d.getTime(), () => info.open("adminClasses"));
+    classCard(cls, info.classes, d.getTime(), () => info.open(info.routine || "adminClasses"), info.noClass);
   }
   tick();
   const timer = setInterval(tick, 1000);

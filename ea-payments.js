@@ -111,6 +111,15 @@ function style() {
   .pay-sum .ok b{color:#17724B}
   .pay-bar{height:10px;border-radius:6px;background:#EEF0F8;overflow:hidden;margin:4px 0 14px}
   .pay-bar i{display:block;height:100%;background:linear-gradient(90deg,#17724B,#2FA36B);border-radius:6px}
+  .pay-one > small,.pay-two small{display:block;font-size:14px;color:#56608A}
+  .pay-one > b{display:block;font-size:38px;line-height:1.15;font-weight:700}
+  .pay-one .due{color:#C41E30}.pay-one .ok{color:#17724B}
+  .pay-one .pay-bar{height:12px;margin:12px 0 9px}
+  .pay-two{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:700}
+  .pay-line{order:3;flex-basis:100%}.pay-line .pay-bar{height:8px;margin:0 0 6px}.pay-line small{font-size:13px;color:#56608A}
+  @media(max-width:899px){.pay-short .ea-rc[data-l=FEE],.pay-short .ea-rc[data-l=PAID],.pay-short .ea-rc[data-l=DUE]{display:none}}
+  html.ea-dark .pay-one > small,html.ea-dark .pay-two small,html.ea-dark .pay-line small{color:#A8B1D8}
+  html.ea-dark .pay-one .due{color:#FF8FA0}html.ea-dark .pay-one .ok{color:#6CD6A2}
   .pay-note{font-size:13px;color:#5A6482;margin:0 0 14px}
   .pay-mini{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:10px;border:1px solid #C9CEF0;background:#fff;color:#283593;font:700 13px inherit;cursor:pointer}
   .pay-mini.del{color:#C8102E;border-color:#F3C3CB}
@@ -426,12 +435,14 @@ async function openAdmin() {
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   const month = D.payments.filter(p => paidAt(p) >= start);
-  stats(statBox, [
-    ["wallet", "Collected this month", money(month.reduce((s, p) => s + (Number(p.amount) || 0), 0)), "green"],
-    ["receipt", "Payments this month", month.length],
-    ["clock", "Total due", money(D.students.reduce((s, x) => s + x.due, 0)), "red"],
-    ["users", "Students with due", D.students.filter(x => x.due > 0).length]
-  ]);
+  const got = month.reduce((n, p) => n + (Number(p.amount) || 0), 0), owe = D.students.reduce((n, x) => n + x.due, 0), owing = D.students.filter(x => x.due > 0).length;
+  statBox.className = "ea-panel pay-one";
+  add(statBox, "small", "Collected in " + now.toLocaleDateString("en-GB", { month: "long" }));
+  add(statBox, "b", money(got));
+  add(add(statBox, "div", null, "pay-bar"), "i").style.width = (got + owe ? Math.round(got / (got + owe) * 100) : 0) + "%";
+  const two = add(statBox, "div", null, "pay-two");
+  add(two, "span", owe ? money(owe) + " still due" : "Nothing is due", owe ? "due" : "ok");
+  add(two, "small", month.length + (month.length === 1 ? " payment, " : " payments, ") + owing + (owing === 1 ? " student" : " students") + " with due");
   h.payReload.addEventListener("click", openAdmin);
   h.payCsv.addEventListener("click", () => csv(D));
 
@@ -495,6 +506,16 @@ function drawStudents(body, D) {
       { label: "", node: statusPill(s) }
     ], [s.name, s.email, s.batch, s.phone].join(" "));
     r.row.dataset.uid = s.uid;
+    // phone: how much is paid, as a line
+    if (s.fee && s.total > 0) {
+      const pc = Math.min(100, Math.round(s.paid / s.total * 100));
+      const ln = add(r.row.querySelector(".ea-rmain"), "div", null, "pay-line ea-only-phone");
+      const i = add(add(ln, "div", null, "pay-bar"), "i");
+      i.style.width = pc + "%";
+      i.style.background = pc >= 100 ? "#17724B" : pc < 30 ? "#D8374B" : "#C98A12";
+      add(ln, "small", money(s.paid) + " paid of " + money(s.total));
+      r.row.classList.add("pay-short");
+    }
     r.row.dataset.kind = !s.fee ? "nofee" : s.due <= 0 ? "paid" : "due";
     if (s.fee && s.due > 0 && s.fee.dueDate && new Date(s.fee.dueDate + "T23:59:59").getTime() < Date.now()) r.row.dataset.over = "1";
     let built = false;
@@ -761,15 +782,16 @@ async function openStudent() {
     if (canPay) payCard(body, set, due);
     return;
   }
-  const sum = add(body, "div", null, "pay-sum");
-  const box = (label, val, cls) => { const d = add(sum, "div", null, cls || ""); add(d, "small", label); add(d, "b", val); };
-  box("Course fee", fee ? money(total) : "—");
-  box("Paid", money(paid), "ok");
-  box("Due", fee ? money(due) : "—", due > 0 ? "due" : "ok");
-  box("Pay by", fee && fee.dueDate ? day(new Date(fee.dueDate + "T12:00:00").getTime()) : "—");
+  // one card: what is left to pay, how much is paid
+  const sum = add(body, "div", null, "ea-panel pay-one");
+  add(sum, "small", !fee ? "Paid so far" : due > 0 ? "Still to pay" : "Your course fee");
+  add(sum, "b", !fee ? money(paid) : due > 0 ? money(due) : "All paid", due > 0 ? "due" : "ok");
+  if (due > 0 && fee.dueDate) add(sum, "small", "Pay by " + day(new Date(fee.dueDate + "T12:00:00").getTime()));
   if (fee && total > 0) {
-    const bar = add(body, "div", null, "pay-bar");
-    add(bar, "i").style.width = Math.min(100, Math.round(paid / total * 100)) + "%";
+    add(add(sum, "div", null, "pay-bar"), "i").style.width = Math.min(100, Math.round(paid / total * 100)) + "%";
+    const r = add(sum, "div", null, "pay-two");
+    add(r, "span", money(paid) + " paid");
+    add(r, "span", money(total) + " course fee");
   }
   if (fee && fee.discount) add(body, "p", "Discount: " + money(fee.discount) + (fee.note ? " · " + fee.note : ""), "pay-note");
   if (due > 0) add(body, "p", canPay ? "Pay the due at the office, or online below. Your receipt will show here." :

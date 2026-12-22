@@ -436,42 +436,45 @@ function drawGoal(dash, hero, spoken) {
   let streak = 0;
   for (let n = doneToday ? 0 : 1; n < 400 && days.has(key(n)); n++) streak++;
 
+  // opens the skill practised least so far
+  const skills = spoken ? ["speaking"] : ["listening", "reading", "writing", "speaking"];
+  const pick = skills.slice().sort((a, b) => (progress.counts[a] || 0) - (progress.counts[b] || 0))[0];
+  const Name = pick[0].toUpperCase() + pick.slice(1);
+  const [name, tone] = { listening: ["headphones", "blue"], reading: ["book", "green"], writing: ["pen", "red"], speaking: ["mic", "violet"] }[pick];
   box.innerHTML = "";
   const top = add(box, "div", "", "");
   top.className = "ea-goal-top";
+  const ic = add(top, "span", "", "");
+  ic.className = "ah-i " + (doneToday ? "green" : tone);
+  ic.innerHTML = icon(doneToday ? "check" : name, 23);
   const left = add(top, "div", "", "");
-  add(left, "small", "TODAY'S GOAL");
-  add(left, "b", doneToday ? "1 practice · done ✓" : "1 practice · 0 of 1 done");
-  const right = add(top, "div", "", "");
-  right.className = "ea-goal-streak";
-  add(right, "b", "🔥 " + streak);
-  add(right, "small", streak === 1 ? "day in a row" : "days in a row");
-
+  add(left, "b", doneToday ? "Done for today" : "One " + Name + " practice");
+  add(left, "small", doneToday ? "Come back tomorrow for the next one" : spoken ? "One a day is enough" : "You have practised this skill the least");
+  if (!doneToday) {
+    const go = add(box, "button", "Start " + Name + " practice", "");
+    go.type = "button";
+    go.className = "ah-btn red";
+    go.addEventListener("click", () => {
+      const card = dash.querySelector('.skill-card[data-page="' + pick + '"]');
+      if (card) card.click();
+    });
+  }
   const week = add(box, "div", "", "");
   week.className = "ea-goal-week";
   for (let n = 6; n >= 0; n--) {
     const t = today.getTime() - n * 864e5;
     const did = days.has(dayKey(t));
     const d = add(week, "div", "", "");
-    const dot = add(d, "span", did ? "✓" : "", "");
-    dot.className = did ? "on" : (n === 0 ? "today" : "");
-    add(d, "small", new Date(t).toLocaleDateString("en-GB", { weekday: "short" }));
+    const dot = add(d, "span", "", "");
+    dot.className = did ? "on" : "";
+    dot.innerHTML = did ? TICK : '<svg width="8" height="8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>';
+    const sm = add(d, "small", new Date(t).toLocaleDateString("en-GB", { weekday: "short" }));
+    if (!n) sm.className = "now";
   }
-
-  if (doneToday) {
-    add(box, "p", "Well done! Come back tomorrow to keep your streak.", "");
-  } else {
-    // opens the skill practised least so far
-    const skills = spoken ? ["speaking"] : ["listening", "reading", "writing", "speaking"];
-    const pick = skills.slice().sort((a, b) => (progress.counts[a] || 0) - (progress.counts[b] || 0))[0];
-    const go = add(box, "button", "Start today's practice →", "");
-    go.type = "button";
-    go.addEventListener("click", () => {
-      const card = dash.querySelector('.skill-card[data-page="' + pick + '"]');
-      if (card) card.click();
-    });
-  }
+  const wk = progress.week || 0;
+  add(box, "p", (streak > 1 ? streak + " days in a row. " : "") + (wk ? wk + (wk === 1 ? " test" : " tests") + " done this week." : "No test done this week yet."), "");
 }
+const TICK = '<svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><path fill="currentColor" d="M1 12.5C4 13 6.5 14.5 8.5 16.5 12.5 10 18 5 25 2 19 7 13.5 14 9.5 22.5 7 18.5 4 15 1 12.5Z"/></svg>';
 
 // Welcome tour: 3 short pages for a new student (no practice yet).
 // Shown once on this phone; "App tour" in Profile shows it again.
@@ -634,25 +637,22 @@ function drawProfile(wrap) {
   const spoken = course === "spoken";
 
   // ---------- header
-  const head = add(wrap, "div", "",
-    "padding:20px 16px;border-radius:18px;background:linear-gradient(125deg,#111A30,#30466E);color:#fff;" +
-    "display:flex;gap:14px;align-items:center");
-  const pic = add(head, "div", "",
-    "width:78px;height:78px;border-radius:50%;flex:none;background:#EDE7D9;color:#97743A;display:grid;" +
-    "place-items:center;font-size:30px;font-weight:bold;background-size:cover;background-position:center;" +
-    "border:3px solid #C9A45C;cursor:pointer");
+  const head = add(wrap, "div", "", "");
+  head.className = "sh-prof";
+  head.setAttribute("data-ea-nodark", "");
+  homeCss();
+  const pic = add(head, "div", "", "cursor:pointer");
+  pic.className = "sh-pic";
   const paint = () => {
     if (me.photo) { pic.style.backgroundImage = "url(" + me.photo + ")"; pic.textContent = ""; }
-    else { pic.style.backgroundImage = ""; pic.textContent = (me.name || "S").charAt(0).toUpperCase(); }
+    else { pic.style.backgroundImage = ""; pic.textContent = String(me.name || "S").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase(); }
   };
   paint();
   const info = add(head, "div", "", "min-width:0");
-  add(info, "h2", me.name || "Student", "margin:0 0 4px;font-size:20px;color:#fff");
-  add(info, "p", me.email || "", "margin:0 0 8px;font-size:12px;color:#C8D0E4;word-break:break-all");
-  if (me.phone) add(info, "p", "📞 " + me.phone, "margin:0 0 4px;font-size:12px;color:#E4E9F5");
-  if (me.address) add(info, "p", "📍 " + me.address, "margin:0 0 8px;font-size:12px;color:#E4E9F5;word-break:break-word");
-  add(info, "span", me.status === "active" ? "✅ Active student" : "⌛ " + (me.status || "pending"),
-    "display:inline-block;padding:4px 10px;border-radius:12px;background:#FFFFFF1F;font-size:12px;font-weight:bold");
+  add(info, "strong", me.name || "Student", "");
+  add(info, "p", [spoken ? "Spoken English" : course === "general" ? "IELTS General Training" : "IELTS Academic", me.batchName].filter(Boolean).join(", "), "");
+  add(info, "p", me.email || "", "");
+  if (me.status !== "active") add(info, "p", me.status || "pending", "");
 
   const file = document.createElement("input");
   file.type = "file";
@@ -2190,6 +2190,71 @@ document.addEventListener("click", event => {
 // The daily goal and "My tests" are still drawn by their own code and
 // moved into this layout (data-hx-slot), so they keep working.
 // =====================================
+function dial(band, target) {
+  const at = (v, r) => { const a = Math.PI * (1 - Math.min(9, v) / 9); return [(175 + r * Math.cos(a)).toFixed(1), (158 - r * Math.sin(a)).toFixed(1)]; };
+  let g = '<svg viewBox="0 0 350 164" aria-hidden="true"><path d="M45 158A130 130 0 0 1 305 158" fill="none" stroke="#3B469F" stroke-width="18" stroke-linecap="round"/>';
+  if (band) { const [x, y] = at(band, 130); g += '<path d="M45 158A130 130 0 0 1 ' + x + " " + y + '" fill="none" stroke="#F7CD6B" stroke-width="18" stroke-linecap="round"/>'; }
+  if (target) {
+    const [a, b] = at(target, 114), [c, d] = at(target, 148), [e, f] = at(target, 163);
+    g += '<path d="M' + a + " " + b + "L" + c + " " + d + '" stroke="#fff" stroke-width="4" stroke-linecap="round"/>' +
+      '<text x="' + e + '" y="' + (Number(f) + 4) + '" text-anchor="' + (target >= 5 ? "start" : "end") + '" fill="#fff" font-size="15" font-weight="700">' + fmt(target) + "</text>";
+  }
+  return g + '<text x="175" y="126" text-anchor="middle" fill="#fff" font-size="66" font-weight="700">' + (band != null ? fmt(band) : "–") +
+    '</text><text x="175" y="152" text-anchor="middle" fill="#D3D9FB" font-size="15">estimated band</text></svg>';
+}
+function ringSvg(v, low) {
+  const len = 2 * Math.PI * 28.5;
+  return '<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28.5" fill="none" style="stroke:var(--trk)" stroke-width="7"/>' +
+    (v ? '<circle cx="32" cy="32" r="28.5" fill="none" style="stroke:' + (low ? "#D8374B" : "var(--blue)") + '" stroke-width="7" stroke-linecap="round" transform="rotate(-90 32 32)" stroke-dasharray="' +
+      (len * v / 9).toFixed(1) + " " + len.toFixed(1) + '"/>' : "") +
+    '<text x="32" y="38" text-anchor="middle" font-size="18.5" font-weight="700" fill="currentColor">' + (v != null ? fmt(v) : "–") + "</text></svg>";
+}
+function homeCss() {
+  if (document.getElementById("shCss")) return;
+  const s = document.createElement("style");
+  s.id = "shCss";
+  s.textContent = `
+.sh-hero{background:radial-gradient(300px 230px at 100% 0,#4051D2,transparent 75%),#1B2478;color:#fff;border-radius:28px;padding:20px 16px 92px;text-align:center}
+.sh-hero.sp{padding-bottom:22px}.sh-hero.sp .ah-btn{margin:14px auto 0;max-width:260px;width:100%}
+.sh-hi{display:block;font-size:21px;font-weight:700;line-height:1.25}
+.sh-hero p{margin:8px 0 0;font-size:14.5px;color:#D3D9FB}
+.sh-hero p:empty{display:none}
+.hx-root .sh-dial{display:block;width:100%;max-width:370px;margin:8px auto 0;padding:0;border:0;background:none;color:#fff;font-family:inherit}
+.sh-dial svg{display:block;width:100%;height:auto;overflow:visible}
+.sh-rings{display:flex;justify-content:space-between;gap:2px;margin:-90px 10px 0;padding:16px 8px;border-radius:24px;background:var(--bg);box-shadow:0 12px 28px rgba(20,28,94,.14);position:relative}
+.hx-root .sh-rings button{flex:1;min-width:0;border:0;background:none;color:var(--ink);padding:0;text-align:center;font-family:inherit}
+.sh-rings svg{display:block;margin:0 auto 5px;max-width:100%}
+.sh-rings b{display:block;font-size:14px;font-weight:700}
+.sh-rings small{display:block;font-size:13px;color:var(--mut)}
+.hx-pb:has(> .sh-class){padding:12px}
+.sh-class{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.sh-time{flex:none;width:70px;min-height:58px;border-radius:14px;background:#141C5E;color:#fff;display:grid;place-content:center;text-align:center;line-height:1.1}
+.sh-class.live .sh-time{background:#17724B}
+html.ea-dark .sh-time{background:#2B3AA0}
+.sh-time b{font-size:20px}.sh-time span{font-size:13px;font-weight:700;color:#F7CD6B}
+.sh-class .hx-rt{flex:1 1 0}
+.sh-class .ah-btn{flex:none;padding:0 20px;font-family:inherit}
+.sh-off{flex-basis:100%;margin:0;font-size:14px;font-weight:700;color:var(--red)}
+.hx-root .ea-goal,html:not(.ea-dark) body.ea-v2 .hx-root .ea-goal{background:none!important;color:var(--ink);box-shadow:none!important;border:0!important}
+.hx-root .ea-goal .ea-goal-top{display:flex;justify-content:flex-start;gap:13px;align-items:center;margin:0 0 14px}
+.hx-root .ea-goal-top b{display:block;font-size:17px;color:var(--ink)}
+.hx-root .ea-goal .ea-goal-top small{display:block;font-weight:400;font-size:13px;color:var(--mut)!important;letter-spacing:0;text-transform:none}
+.hx-root .ea-goal button.ah-btn{width:100%;margin:0;border-radius:14px;min-height:50px;font-size:16px;font-family:inherit;background:#C41E30!important;color:#fff!important;box-shadow:none!important}
+.hx-root .ea-goal .ea-goal-week{display:flex;gap:0;margin:14px 0 0}
+.hx-root .ea-goal-week > div{flex:1;text-align:center}
+html body .hx-root .ea-goal .ea-goal-week span,html body .hx-root .ea-goal .ea-goal-week span.on{display:grid;place-items:center;width:auto;height:34px;margin:0;background:none!important;border:0!important;color:var(--line)!important}
+html body .hx-root .ea-goal .ea-goal-week span.on{color:var(--blue)!important}
+.hx-root .ea-goal-week small{font-size:13px;color:var(--mut)!important}
+.hx-root .ea-goal-week small.now{color:var(--ink)!important;font-weight:700}
+.hx-root .ea-goal > p{margin:10px 0 0;font-size:14px;color:var(--mut)!important}
+.sh-prof{background:radial-gradient(300px 230px at 100% 0,#4051D2,transparent 75%),#1B2478;color:#fff;border-radius:28px;padding:22px 16px;text-align:center}
+.sh-pic{width:92px;height:92px;margin:0 auto 10px;border-radius:50%;border:4px solid #fff;background:#17724B center/cover;color:#fff;display:grid;place-items:center;font-size:32px;font-weight:700}
+.sh-prof strong{display:block;font-size:23px;line-height:1.2;color:#fff}
+.sh-prof p{margin:3px 0 0;font-size:14.5px;color:#D3D9FB;overflow-wrap:anywhere}
+@media (min-width:900px){.sh-hero{padding-bottom:96px}.sh-rings{margin-left:auto;margin-right:auto;width:min(520px,94%)}}
+`;
+  document.head.appendChild(s);
+}
 (window.eaShellHomes = window.eaShellHomes || {}).student = async ({ L, R }) => {
   const S = await import("./ea-shell.js");
   await loadMe();
@@ -2205,45 +2270,77 @@ document.addEventListener("click", event => {
   const est = estimate(p);
   const exists = page => !!document.querySelector('[data-page="' + page + '"]');
 
-  // banner
+  homeCss();
   const next = (p.mocks || []).find(m => m.stage !== "done" && m.date && m.date >= localToday());
-  const chips = spoken ? [
-    { value: String(Object.values(p.counts || {}).reduce((x, n) => x + n, 0)), label: "Practice done" },
-    { value: String(p.week || 0), label: "This week" },
-    { value: String((p.counts || {}).speaking || 0), label: "Speaking" },
-    { value: p.speaking.length ? fmt(latest(p.speaking)) : "–", label: "Last score" }
-  ] : [
-    { value: est.band != null ? fmt(est.band) + (est.complete ? "" : "*") : "–", label: "Estimated band" },
-    { value: me.targetBand ? fmt(me.targetBand) : "–", label: "Target" },
-    { value: String(p.week || 0), label: "Tests this week" },
-    { value: next ? new Date(next.date + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "–", label: "Next mock", page: "mock" }
-  ];
-  S.banner(L, me.name, chips, b => {
-    const go = S.add(b, "button", "My progress ›", "hx-gold");
-    go.type = "button";
-    go.addEventListener("click", openProfile);
-  });
+  const [left, cls] = await Promise.all([
+    import("./test-history.js").then(m => m.testsLeft()).catch(() => ({})),
+    import("./classes.js").then(m => m.myNextClass()).catch(() => null)
+  ]);
+  const leftOf = k => left[k] && left[k].left != null ? left[k].left + " left" : ((p.counts || {})[k] || 0) + " done";
+
+  // the band dial and one ring for each skill
+  const hero = S.add(L, "section", null, "sh-hero");
+  hero.setAttribute("data-ea-nodark", "");
+  const first = S.firstName(me.name);
+  const target = Number(me.targetBand) || 0;
+  if (!spoken) {
+    const gap = est.band != null && target ? target - est.band : null;
+    S.add(hero, "b", "Hi " + first + (gap == null ? "" : gap <= 0 ? ", you are at your target" : gap === 0.5 ? ", half a band to go" : gap === 1 ? ", one more band to go" : ", " + fmt(gap) + " bands to go"), "sh-hi");
+    const d = S.add(hero, "button", null, "sh-dial");
+    d.type = "button";
+    d.setAttribute("aria-label", "Estimated band " + (est.band != null ? fmt(est.band) : "not known yet") + ". Open my progress");
+    d.innerHTML = dial(est.band, target);
+    d.addEventListener("click", openProfile);
+    S.add(hero, "p", (est.band == null ? "Take a test to see your band. " : est.complete ? "" : "From the skills you have done so far. ") +
+      (target ? "" : "Set your target in Profile. ") +
+      (next ? "Next mock test on " + new Date(next.date + "T00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", "") : ""));
+    const rings = S.add(L, "div", null, "sh-rings");
+    const low = Math.min(...SKILLS.map(([k]) => latest(p[k])).filter(v => v != null));
+    const all = SKILLS.filter(([k]) => exists(k));
+    all.forEach(([k]) => {
+      const v = latest(p[k]);
+      const b = S.add(rings, "button");
+      b.type = "button";
+      b.innerHTML = ringSvg(v, v != null && v === low && all.some(([j]) => latest(p[j]) > v));
+      S.add(b, "b", k[0].toUpperCase() + k.slice(1));
+      S.add(b, "small", leftOf(k));
+      b.addEventListener("click", () => S.go(k));
+    });
+  } else {
+    hero.classList.add("sp");
+    S.add(hero, "b", "Hi " + first, "sh-hi");
+    S.add(hero, "p", ((p.counts || {}).speaking || 0) + " speaking practices done" + (p.speaking.length ? ", last score " + fmt(latest(p.speaking)) : "") + ".");
+    const g = S.add(hero, "button", "Start speaking", "ah-btn red");
+    g.type = "button";
+    g.addEventListener("click", () => S.go("speaking"));
+  }
+
+  // next online class
+  if (cls && (cls.next || cls.off)) {
+    const c = S.add(S.panel(L, "calendar", cls.live ? "Class is on now" : "Next class"), "div", null, "sh-class" + (cls.live ? " live" : ""));
+    if (cls.next) {
+      const at = new Date(cls.next.startMs), h = at.getHours();
+      const t = S.add(c, "span", null, "sh-time");
+      S.add(t, "b", ((h % 12) || 12) + ":" + String(at.getMinutes()).padStart(2, "0"));
+      S.add(t, "span", h < 12 ? "am" : "pm");
+      const x = S.add(c, "div", null, "hx-rt");
+      const n = Math.round((new Date(cls.next.date + "T00:00") - new Date(localToday() + "T00:00")) / 864e5);
+      S.add(x, "b", cls.next.topic || cls.batch.name || "Class " + cls.next.n);
+      S.add(x, "small", (n === 0 ? "Today" : n === 1 ? "Tomorrow" : at.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", "")) + ", class " + cls.next.n + " of " + cls.total);
+      if (cls.live) {
+        const j = S.add(c, "button", "Join", "ah-btn red");
+        j.type = "button";
+        j.addEventListener("click", cls.join);
+      }
+    }
+    if (cls.off) S.add(c, "p", "Today's class is cancelled" + (cls.off.reason ? ": " + cls.off.reason : "") + ".", "sh-off");
+  }
 
   // crash / intensive course the student is in (ea-crash.js)
   if (window.eaShortCourseHome) await window.eaShortCourseHome(L);
 
-  // practice
-  const pr = S.panel(L, "target", spoken ? "Practice" : "IELTS practice");
-  const col = { listening: S.C.blue, reading: S.C.red, writing: S.C.green, speaking: S.C.gold };
-  const ICN = { listening: "headphones", reading: "book", writing: "pen", speaking: "mic" };
-  const list = (spoken ? ["speaking"] : ["listening", "reading", "writing", "speaking"]).filter(exists).map(k => {
-    const last = latest(p[k]);
-    const n = (p.counts || {})[k] || 0;
-    return { icon: ICN[k], title: k[0].toUpperCase() + k.slice(1), num: last != null ? fmt(last) : "",
-      sub: (last != null ? "Last band " + fmt(last) + " · " : "") + n + " done", color: col[k], page: k };
-  });
-  if (exists("mock") && !spoken) list.push({ icon: "award", title: "Mock tests", sub: next ? "Next: " + next.title : "Full IELTS test", color: S.C.purple, page: "mock" });
-  if (exists("cambridge")) list.push({ icon: "sparkles", title: "Cambridge IELTS", sub: "Real past papers", color: S.C.teal, page: "cambridge" });
-  if (list.length) S.tiles(pr, list); else S.add(pr, "p", "Your practice tests will show here.", "hx-empty");
-
-  // today's goal (moved in from the old home)
-  const gp = S.panel(L, "flame", "Today's goal");
-  const gs = S.add(gp, "div");
+  // today's goal (drawn by drawGoal above, moved in here)
+  const gs = S.add(S.panel(L, "flame", "Today"), "div");
   gs.dataset.hxSlot = ".ea-goal";
 
   // homework
@@ -2260,22 +2357,27 @@ document.addEventListener("click", event => {
   S.rows(hp, hw.slice(0, 4).map(x => {
     const days = Math.round((new Date(x.dueDate + "T00:00") - new Date(localToday() + "T00:00")) / 864e5);
     return { title: x.title || "Homework", sub: days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : "Due in " + days + " days",
-      badge: days <= 1 ? "!" : String(days), color: days <= 1 ? "#C8102E" : "#283593", onClick: () => S.go("assignments") };
-  }), "No homework due. 🎉");
+      icon: "clipboard", tone: days <= 1 ? "red" : "gold", onClick: () => S.go("assignments") };
+  }), "No homework due.");
 
-  // right side
-  const mt = S.panel(R, "clipboard", "My tests", { count: "Used and left" });
-  const ms = S.add(mt, "div");
-  ms.dataset.hxSlot = "#eaMyTests";
+  const big = [];
+  if (exists("mock") && !spoken) big.push({ icon: "award", title: "Full mock test", sub: left.mock && left.mock.limit != null ? left.mock.left + " of " + left.mock.limit + " left" : "Full IELTS test", color: S.C.purple, page: "mock" });
+  if (exists("cambridge")) big.push({ icon: "library", title: "Cambridge IELTS", sub: "Real past papers", color: S.C.gold, page: "cambridge" });
+  if (big.length) S.tiles(S.panel(L, "award", big.length > 1 ? "Mock tests and past papers" : "Practice"), big);
+
+  // right side (below on a phone)
   const qa = [
-    ["award", "Mock test", S.C.red, "mock"], ["video", "Videos", S.C.blue, "videoLessons"], ["sparkles", "Cambridge", S.C.purple, "cambridge"],
-    ["library", "Vocab", S.C.green, "vocabulary"], ["repeat", "My mistakes", S.C.gold, "myMistakes"], ["wallet", "Payments", S.C.teal, "myPayments"],
-    ["bars", "Results", S.C.blue, "results"], ["users", "Partner", S.C.green, "speakingPartner"], ["trophy", "Leaderboard", S.C.gold, "leaderboard"]
+    ["video", "Videos", S.C.blue, "videoLessons"], ["library", "Vocab", S.C.green, "vocabulary"], ["repeat", "My mistakes", S.C.gold, "myMistakes"],
+    ["bars", "Results", S.C.purple, "results"], ["medal", "My badges", S.C.teal, "myBadges"], ["wallet", "Payments", S.C.red, "myPayments"],
+    ["trophy", "Leaderboard", S.C.gold, "leaderboard"], ["users", "Partner", S.C.green, "speakingPartner"], ["award", "Mock test", S.C.red, "mock"]
   ].filter(x => exists(x[3])).slice(0, 6).map(([icon, title, color, page]) => ({ icon, title, color, page }));
   if (qa.length) S.actions(S.panel(R, "sparkles", "Quick actions"), qa);
   const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
   S.rows(S.panel(R, "megaphone", "Notices"), notices.map(n => ({
-    title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", badge: "EA", color: "#9A5B00",
+    title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", icon: "megaphone", tone: "red",
     onClick: () => window.eaOpenNotice && window.eaOpenNotice(n)
   })), "No notices right now.");
+
+  const ms = S.add(S.panel(R, "clipboard", "Tests used and left"), "div");
+  ms.dataset.hxSlot = "#eaMyTests";
 };

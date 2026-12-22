@@ -233,6 +233,24 @@ export async function comingClasses(batches, changes, days = 8) {
   return out.sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
 }
 
+// For the Teacher home: the same list, only for the teacher's own batches
+export async function comingFor(ids, days) {
+  const bs = (await Promise.all((ids || []).map(loadBatch))).filter(Boolean);
+  const ch = (await Promise.all(bs.map(b => loadChanges(b.id)))).flat();
+  return comingClasses(bs, ch, days);
+}
+// For the Student home (profile.js): the next class of the student's own batch
+export async function myNextClass() {
+  for (let i = 0; i < 20 && !me; i++) await new Promise(r => setTimeout(r, 150));
+  if (!me || me.role !== "student") return null;
+  if (!sData) sData = await loadStudent();
+  if (!sData) return null;
+  const { batch, sched } = sData, now = Date.now();
+  const next = sched.classes.find(c => !c.cancelled && c.endMs >= now);
+  const off = sched.classes.find(c => c.cancelled && c.date === todayStr());
+  return { batch, next, total: sched.total, off, live: !!next && stateOf(next) === "live", join: () => joinClass(batch, next) };
+}
+
 // =====================================
 // STYLE
 // =====================================

@@ -609,7 +609,7 @@ window.addEventListener("click", event => {
   }
   const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
   if (notices.length) S.rows(S.panel(R, "megaphone", "Notices"), notices.map(n => ({
-    title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", badge: "EA", color: "#9A5B00",
+    title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", icon: "megaphone", tone: "red",
     onClick: () => window.eaOpenNotice && window.eaOpenNotice(n)
   })));
 };
