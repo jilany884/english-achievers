@@ -1,6 +1,6 @@
 // =====================================================
 // ENGLISH ACHIEVERS – ADMIN DASHBOARD (LMS)
-// Search, bell and profile on top; banner, Management, Monitoring and
+// Search, bell and profile on top; welcome box (ea-welcome.js), Management, Monitoring and
 // Live online users on the left; Quick actions, Recent activity and
 // Notices on the right (one column on a phone).
 // Side menu: always open on the left on a wide screen (1180px+), slides in from
@@ -13,7 +13,8 @@ import {
   presenceLive, serverNow
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
-import { feeTotals, money } from "./ea-payments.js";
+import { comingClasses } from "./classes.js";
+import { welcomeBox, welcomeOnline } from "./ea-welcome.js";
 
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
@@ -59,13 +60,7 @@ function since(t) {
   const m = Math.max(1, Math.round((Date.now() - t) / 60000));
   return m < 60 ? m + " min" : Math.round(m / 60) + " h";
 }
-const AV = ["#283593", "#C8102E", "#3949AB", "#17724B", "#9A6200", "#141C5E"];
-function avatar(parent, name, photo) {
-  const a = add(parent, "div", photo ? "" : (name || "?").charAt(0).toUpperCase(), "ad-av");
-  if (photo) a.style.backgroundImage = "url(" + photo + ")";
-  else a.style.background = AV[(name || "?").charCodeAt(0) % AV.length];
-  return a;
-}
+const AV = ["#2B3190", "#C41E30", "#6236A8", "#17724B", "#8A5A00", "#0C6B6B", "#A3376B"];
 const batchIds = t => (Array.isArray(t.assignedBatches) ? t.assignedBatches : []).map(b => typeof b === "string" ? b : b && b.id).filter(Boolean);
 
 // =====================================
@@ -80,101 +75,7 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad{color:#10173A}
 .ad *{box-sizing:border-box}
 .ad button{-webkit-tap-highlight-color:transparent;font-family:inherit;cursor:pointer}
-.ad-top{display:flex;align-items:center;gap:12px;margin:2px 0 16px;flex-wrap:wrap}
 .ad-burger{border:0;background:#fff;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#141C5E;box-shadow:0 4px 12px rgba(26,34,112,.08);flex:none}
-.ad-top h1{margin:0;font-size:24px;line-height:1.2}
-.ad-top p{margin:3px 0 0;font-size:13px;color:#5A6482}
-.ad-me{margin-left:auto;display:flex;align-items:center;gap:10px}
-.ad-bell{position:relative;border:1px solid #E5E8F2;background:#fff;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#141C5E;flex:none}
-.ad-bell em{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#C8102E;color:#fff;font:800 11px/20px Arial,sans-serif;font-style:normal;text-align:center;padding:0 5px}
-.ad-me-av{width:44px;height:44px;border-radius:50%;background:#283593;color:#fff;display:grid;place-items:center;font-weight:800;background-size:cover;background-position:center}
-.ad-upd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-6px 0 14px;font-size:12.5px;color:#5A6482}
-.ad-upd button{border:0;border-radius:999px;padding:7px 14px;background:#ECEEFB;color:#1A2270;font:700 12.5px inherit;cursor:pointer}
-.ad-banner{border-radius:24px;padding:24px;color:#fff;background:#1A2270;display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-bottom:26px}
-.ad-banner .ad-eye{font-size:11px;letter-spacing:2px;font-weight:800;color:#FF9AA5}
-.ad-banner h2{margin:8px 0 6px;font-size:28px;color:#fff}
-.ad-banner p{margin:0;color:#C9CEF0;font-size:14px}
-.ad-pillars{flex:2 1 460px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.ad-pillars button{text-align:left;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;border-radius:16px;padding:14px}
-.ad-pillars small{display:block;font-size:12px;font-weight:800;color:#FF9AA5}
-.ad-pillars b{display:block;font-size:16px;margin:4px 0}
-.ad-pillars span{display:block;font-size:12px;color:#C9CEF0;line-height:1.4}
-.ad-sec{margin-bottom:30px;scroll-margin-top:16px}
-.ad-sh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.ad-sh i{font-style:normal;font-weight:800;color:#C8102E;font-size:14px}
-.ad-sh h2{margin:0;font-size:21px}
-.ad-sh span{color:#5A6482;font-size:13px}
-.ad-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
-.ad-kpi{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:16px;display:flex;gap:12px;align-items:center;min-width:0;text-align:left;color:#10173A}
-.ad-kpi .ad-ki{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
-.ad-kpi .ad-kl{font-size:12px;color:#5A6482;font-weight:600}
-.ad-kpi .ad-kn{font-size:26px;font-weight:800;line-height:1.15}
-.ad-kpi .ad-ks{font-size:12.5px;font-weight:700;line-height:1.4}
-.ad-kpi > div:last-child{min-width:0;flex:1}
-.ad-board-eye{display:none}
-.ad-two{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
-.ad-card{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:18px;min-width:0}
-.ad-ch{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.ad-ch h3{margin:0;font-size:16px}
-.ad-link{border:0;background:none;color:#283593;font-weight:700;font-size:13px;padding:4px 0;text-decoration:underline}
-.ad-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #EEF0F6}
-.ad-row:first-of-type{border-top:0}
-.ad-av{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;background-size:cover;background-position:center}
-.ad-rt{flex:1;min-width:0}
-.ad-rt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ad-rt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ad-btn{border:0;font-weight:700;font-size:13px;padding:8px 12px;border-radius:10px}
-.ad-pill{font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
-.ad-empty{color:#5A6482;font-size:13px;padding:8px 0}
-.ad-qm{display:grid;gap:9px}
-.ad-qm > button{display:flex;align-items:center;gap:10px;border:0;border-radius:12px;padding:12px 14px;color:#fff;font-weight:700;font-size:14px;text-align:left}
-.ad-sub{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ad-sub button{border:1px solid #E5E8F2;background:#F7F8FC;border-radius:10px;padding:10px;font-weight:700;font-size:13px;color:#283593;display:flex;gap:6px;align-items:center}
-.ad-tw{overflow-x:auto}
-.ad-tw table{width:100%;border-collapse:collapse;min-width:560px}
-.ad-tw th{font-size:12px;font-weight:700;color:#5A6482;text-align:left;padding:9px 8px;border-bottom:1px solid #E5E8F2}
-.ad-tw td{font-size:13.5px;padding:11px 8px;border-bottom:1px solid #F0F2F7}
-.ad-dot{width:10px;height:10px;border-radius:50%;flex:none}
-.ad-live{display:grid;grid-template-columns:1fr;column-gap:28px}
-.ad-on{position:relative;flex:none}
-.ad-on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:#1E9E57;border:2px solid #fff}
-.ad-seg{display:flex;gap:6px}
-.ad-seg button{border:1px solid #E5E8F2;background:#fff;border-radius:10px;padding:7px 12px;font-size:13px;color:#10173A}
-.ad-seg button.on{background:#141C5E;color:#fff;border-color:#141C5E;font-weight:700}
-.ad-bar{height:10px;background:#ECEEFB;border-radius:6px;margin-top:4px}
-.ad-bar i{display:block;height:10px;background:#283593;border-radius:6px}
-@media (min-width:641px){
-  /* as many cards per row as fit (4 on a wide screen, 2 on a narrow window) */
-  .ad-kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
-}
-@media (min-width:760px){
-  .ad-live{grid-template-columns:1fr 1fr}
-}
-@media (min-width:1000px){
-  .ad-two{grid-template-columns:2fr 1fr}
-}
-@media (max-width:640px){
-  .ad-pillars{grid-template-columns:1fr}
-  .ad-kpi{flex-direction:column;align-items:flex-start;gap:8px}
-  .ad-kpi .ad-kn{font-size:22px}
-  /* phone: main numbers on a navy board, the rest as small white cards */
-  .ad-kpis{gap:8px}
-  html:not(.ea-x) body .ad-kpis .ad-kpi{padding:10px 12px;border-radius:14px!important;gap:2px;box-shadow:0 4px 12px rgba(15,26,61,.05)!important}
-  .ad-kpis .ad-kpi .ad-ki{display:none}
-  .ad-kpis .ad-kpi .ad-kl{font-size:11.5px}
-  .ad-kpis .ad-kpi .ad-kn{font-size:20px;margin:1px 0}
-  .ad-kpis .ad-kpi .ad-ks{font-size:11px;line-height:1.35}
-  .ad-kpis.ad-board{position:relative;background:linear-gradient(135deg,#1B2667,#0E1540);border-radius:18px;padding:32px 12px 12px;gap:8px}
-  .ad-kpis.ad-board .ad-board-eye{display:block;position:absolute;top:12px;left:15px;color:#F2C45A;font-size:10.5px;font-weight:800;letter-spacing:1.2px}
-  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi{background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.13)!important;
-    border-bottom:1px solid rgba(255,255,255,.13)!important;box-shadow:none!important;border-radius:12px!important;flex-direction:row;align-items:center;gap:9px;padding:9px 10px}
-  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-ki{display:grid;width:24px;height:24px;background:transparent!important;color:#F2C45A!important}
-  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-kl{color:#C9D0F2!important}
-  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-kn{color:#fff!important;font-size:19px}
-  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi .ad-ks{color:#9FD8B5!important}
-  html:not(.ea-x) body .ad-kpis.ad-board .ad-kpi[data-warn] .ad-ks{color:#FFB3BC!important}
-}
-
 /* Side menu */
 .ad-side{position:fixed;top:0;bottom:0;left:0;width:250px;z-index:9500;background:#141C5E;color:#fff;display:flex;flex-direction:column;
   transform:translateX(-105%);transition:transform .25s ease;box-shadow:8px 0 30px rgba(0,0,0,.25)}
@@ -243,100 +144,109 @@ body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not
 .adx-face.more{background:#5A6482!important}
 .adx-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .adx-l,.adx-r{display:grid;gap:16px;min-width:0}
-.adx-ban{position:relative;overflow:hidden;display:block!important;margin:0!important;border-radius:22px!important;padding:22px 24px!important;
-  background:radial-gradient(circle at 100% 0,rgba(255,255,255,.09) 0 34%,transparent 35%),linear-gradient(135deg,#141C5E,#1F2B85 60%,#2A3AA8)!important}
-.adx-eye{font-size:11.5px;letter-spacing:1.6px;font-weight:800;color:#F2C45A}
-.adx-ban h2{margin:6px 0 16px!important;font-size:27px!important;color:#fff;line-height:1.2}
-.adx-ban h2 span{color:#F2C45A}
-.adx-chips{display:flex;flex-wrap:wrap;gap:10px}
-.adx-chip{min-width:96px;text-align:left;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;border-radius:12px;padding:8px 12px}
-.adx-chip b{display:block;font-size:19px;line-height:1.2;color:#fff}
-.adx-chip small{display:block;font-size:11.5px;color:#C9CEF0}
-.adx-chip.warn b{color:#FFB3BC}
-.adx-p{background:#fff;border:1px solid #E2E6F0;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(16,23,58,.05);min-width:0}
-.adx-ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;background:linear-gradient(120deg,#141C5E,#24318F);color:#fff}
-.adx-ph h3{margin:0;display:flex;align-items:center;gap:9px;font-size:16px;color:#fff}
-.adx-ph h3 svg{color:#F2C45A}
-.adx-all{margin-left:auto;border:0;background:none;color:#F2C45A;font:700 13px inherit;display:flex;align-items:center;gap:4px;padding:4px 0}
-.adx-cnt{margin-left:auto;color:#F2C45A;font-weight:800;font-size:13px}
-.adx-upd{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#C9CEF0;margin-left:6px}
-.adx-upd button{border:0;background:rgba(255,255,255,.1);color:#fff;width:28px;height:28px;border-radius:8px;display:grid;place-items:center}
-.adx-pb{padding:14px 16px}
-.adx-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.adx-tile{display:flex;align-items:center;gap:12px;border:0;border-radius:14px;padding:14px;text-align:left;color:#10173A;min-width:0}
-.adx-ti{width:40px;height:40px;border-radius:12px;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 2px 6px rgba(16,23,58,.06)}
-.adx-tt{min-width:0;flex:1}
-.adx-tt b{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:14px}
-.adx-tt em{font-style:normal;font-size:20px;font-weight:800}
-.adx-tt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.adx-tt small.warn{color:#C8102E;font-weight:700}
-.adx-mons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.adx-mons > :last-child:nth-child(odd){grid-column:1 / -1}
-.adx-mon{position:relative;border:1px solid #E7EAF2;border-radius:14px;padding:16px 14px 14px;background:#fff;min-width:0;display:flex;flex-direction:column;gap:6px}
-.adx-mon::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;border-radius:14px 14px 0 0;background:var(--c)}
-.adx-mon.go{cursor:pointer}
-.adx-mh{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;color:#3A4560;line-height:1.25}
-.adx-mi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none}
-.adx-num{font-size:30px;font-weight:800;line-height:1.1;color:var(--c)}
-.adx-num small{font-size:15px;font-weight:700}
-.adx-det{font-size:12px;color:#5A6482;line-height:1.4}
-.adx-det.warn{color:#C8102E;font-weight:700}
-.adx-act{align-self:flex-start;margin-top:auto;border:0;border-radius:999px;padding:6px 11px;font:700 12.5px inherit;display:flex;align-items:center;gap:4px}
-.adx-rw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.adx-ring{position:relative;width:64px;height:64px;flex:none}
-.adx-ring svg{display:block}
-.adx-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#17724B}
-.adx-stack{display:flex;align-items:center;min-height:28px}
-.adx-bars svg{display:block;width:100%;max-width:140px;height:30px}
-.adx-live{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.adx-lu{display:flex;align-items:center;gap:10px;border:1px solid #E7EAF2;border-radius:14px;padding:10px 12px;min-width:0}
-.adx-lu > div{flex:1;min-width:0}
-.adx-lu b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.adx-lu small{display:block;font-size:12px;color:#6B7590;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.adx-lu .adx-since{flex:none;font-size:11.5px}
-.adx-dot{width:9px;height:9px;border-radius:50%;background:#1E9E57;flex:none}
-.adx-qa{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.adx-q{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;border-radius:14px;padding:14px 6px;font:700 12.5px inherit;text-align:center}
-.adx-qsub{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.adx-qsub[hidden]{display:none}
-.adx-qsub button{border:1px solid #E5E8F2;background:#F7F8FC;border-radius:10px;padding:10px;font-weight:700;font-size:13px;color:#283593;display:flex;gap:6px;align-items:center}
-.adx-log{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #EEF0F6}
-.adx-log:first-child{border-top:0;padding-top:0}
-.adx-li{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}
-.adx-log b{display:block;font-size:13.5px;font-weight:500;line-height:1.4}
-.adx-log strong{font-weight:800}
-.adx-log small{display:block;font-size:12px;color:#6B7590;margin-top:2px}
-.adx-note{width:100%;display:flex;gap:12px;align-items:flex-start;border:0;background:#F6F7FB;border-radius:14px;padding:12px;text-align:left;color:#10173A;margin-top:8px}
-.adx-note:first-of-type{margin-top:0}
-.adx-ni{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
-.adx-note > span:last-child{min-width:0;flex:1}
-.adx-note b{display:block;font-size:14px}
-.adx-note small{display:block;font-size:12.5px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0 6px}
-.adx-note em{display:inline-block;font-style:normal;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px}
+/* ===== home (23 Dec 2026): welcome box + white cards ===== */
+@font-face{font-family:"National Park";src:url(fonts/NationalPark-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"National Park";src:url(fonts/NationalPark-Bold.woff2) format("woff2");font-weight:600 800;font-display:swap}
+#adRoot,.ah-page{--bg:#fff;--ink:#141C5E;--mut:#56608A;--line:#E1E6F6;--soft:#E7EAFD;--blue:#2B3190;--red:#C41E30;--ok:#17724B;--bar:#B9C3F2;--trk:#E3E8F7;
+  font-family:"National Park","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);letter-spacing:0}
+html.ea-dark #adRoot,html.ea-dark .ah-page{--bg:#1A2142;--ink:#F1F3FF;--mut:#A8B1D8;--line:#2F3966;--soft:#2C366B;--blue:#A3ACFF;--red:#FF8FA0;--ok:#6CD6A2;--bar:#4A569C;--trk:#2F3966}
+.ah-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;min-height:44px;margin:6px 4px -6px}
+.ah-h h2{margin:0!important;font-size:20px!important;font-weight:700;line-height:1.2;color:var(--ink)!important;letter-spacing:0}
+.ah-h > button{border:0;background:none;color:var(--blue);font-weight:700;font-size:14px;min-height:44px;padding:0;display:flex;align-items:center;gap:3px}
+.ah-c{background:var(--bg);border:0;border-radius:24px;color:var(--ink);text-align:left;min-width:0;font-size:14.5px;line-height:1.35}
+.ah-c b{font-weight:700}
+.ah-c small{display:block;font-size:13px;color:var(--mut)}
+#adRoot small.warn,.ah-page small.warn{color:var(--red);font-weight:700}
+#adRoot small.good{color:var(--ok);font-weight:700}
+#adRoot button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.ah-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ah-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ah-i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ah-i.sm{width:38px;height:38px}
+.ah-i.blue{background:#E8EBFB;color:#2B3190}.ah-i.green{background:#E1F4EA;color:#17724B}.ah-i.gold{background:#FFF1D2;color:#8A5A00}
+.ah-i.red{background:#FCE4E7;color:#C41E30}.ah-i.violet{background:#EFE7FB;color:#6236A8}.ah-i.teal{background:#DFF2F6;color:#0C6478}
+html.ea-dark .ah-i.blue{background:#2A3366;color:#AEB6FF}html.ea-dark .ah-i.green{background:#173F33;color:#7BE0AF}html.ea-dark .ah-i.gold{background:#453716;color:#F5CD6D}
+html.ea-dark .ah-i.red{background:#4A2030;color:#FF9AA8}html.ea-dark .ah-i.violet{background:#392A5E;color:#C9A9FF}html.ea-dark .ah-i.teal{background:#173C48;color:#7FD9EC}
+.ah-tile{padding:16px;display:flex;flex-direction:column;justify-content:flex-start}
+.ah-tt{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px}
+.ah-n{font-size:32px;font-weight:700;line-height:1;color:var(--ink)}
+.ah-tile > b{display:block;font-size:16px}
+.ah-list{padding:4px 16px}
+.ah-row{width:100%;display:flex;align-items:center;gap:13px;padding:12px 0;border:0;background:none;color:inherit;text-align:left;font-size:14.5px;line-height:1.35}
+.ah-list > .ah-row + .ah-row,.ah-ap + .ah-ap{border-top:1px solid var(--line)}
+.ah-t{flex:1;min-width:0}
+.ah-t b{display:block;font-size:15px;overflow-wrap:anywhere}
+.ah-t b span{font-weight:400}
+.ah-t:not(.wrap) small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ah-tag{flex:none;font-size:12.5px;font-weight:700;color:var(--red)}
+.ah-ap{padding:4px 0 14px}
+.ah-ap .ah-t b{font-size:17px}
+.ah-bts{display:flex;gap:10px}
+.ah-btn{flex:1;min-height:46px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px}
+.ah-btn.red{background:#C41E30;color:#fff}
+.ah-btn:disabled{opacity:.6}
+.ah-face{border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;position:relative;width:40px;height:40px;font-size:14px}
+.ah-face.big{width:52px;height:52px;font-size:17px}
+.ah-face.live::after{content:"";position:absolute;right:0;bottom:0;width:14px;height:14px;border-radius:50%;background:#1FA868;border:2.5px solid var(--bg)}
+.ah-empty{color:var(--mut);font-size:14px;padding:12px 0}
+.ah-upd{display:flex;align-items:center;gap:4px;font-size:13.5px;color:var(--mut)}
+.ah-upd button{border:0;background:none;color:var(--ink);width:44px;height:44px;display:grid;place-items:center;margin-right:-10px}
+.ah-hw{width:100%;display:grid;grid-template-columns:118px minmax(0,1fr);gap:18px;align-items:center;padding:18px 16px}
+.ah-hw1{text-align:center}.ah-hw1 b{display:block;margin-top:6px}
+.ah-hw2 > b{display:block;margin-top:10px}
+.ah-ring{position:relative;display:block;width:104px;height:104px;margin:0 auto}
+.ah-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;margin:0}
+.ah-bars{display:flex;gap:7px;align-items:flex-end;height:66px}
+.ah-bars > span{flex:1;text-align:center;font-size:12px;line-height:1.2;color:var(--mut)}
+.ah-bars i{display:block;border-radius:5px;background:var(--bar);margin-bottom:4px}
+.ah-bars .on{color:var(--ink);font-weight:700}.ah-bars .on i{background:#C41E30}
+.ah-cell{padding:15px 16px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start}
+.ah-cell .ah-n{display:block;font-size:26px;line-height:1.15}.ah-n.warn{color:var(--red)}
+.ah-cell b{display:block}
+.ah-cnt{color:var(--ok);font-weight:700;font-size:14px}
+.ah-lb{padding:16px}
+.ah-seg{display:flex;gap:7px;flex-wrap:wrap}
+.ah-seg button{border:0;min-height:42px;padding:0 16px;border-radius:21px;font-weight:700;font-size:14px;background:var(--soft);color:var(--mut)}
+.ah-seg button.on{background:#1B2478;color:#fff}
+html.ea-dark .ah-seg button.on{background:#fff;color:#141C5E}
+.ah-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:12px 4px;margin-top:16px}
+.ah-people button{border:0;background:none;color:inherit;padding:4px 0;min-width:0;font-size:13px;line-height:1.3;border-radius:14px}
+.ah-people button.on{background:var(--soft)}
+.ah-people .ah-face{margin:0 auto 5px}
+.ah-people b,.ah-people small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:0 2px}
+.ah-people small{font-size:12px}
+.ah-pick{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.ah-q{text-align:center;font-weight:700;font-size:14px;padding:16px 4px 13px;display:block}
+.ah-q .ah-i{width:50px;height:50px;margin:0 auto 8px}
+.ah-sub{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;margin-top:0}
+.ah-sub[hidden]{display:none}
+.ah-page{display:grid;gap:12px;max-width:760px;margin:0 auto}
+.ah-page button{font-family:inherit;cursor:pointer}
+.ah-days{flex:none;text-align:right;font-weight:700;font-size:15px}.ah-days.warn{color:var(--red)}
+.ah-live{min-width:0}.ah-live .ah-h{margin-bottom:6px}
+html.ea-dark #adRoot .adx-bell,html.ea-dark #adRoot .adx-prof,html.ea-dark #adRoot .ad-burger,html.ea-dark #adRoot .adx-res{background:var(--bg);border-color:var(--line);color:var(--ink)}
+html.ea-dark #adRoot .adx-prof small,html.ea-dark #adRoot .adx-res small,html.ea-dark #adRoot .adx-none{color:var(--mut)}
+html.ea-dark #adRoot .adx-res b{color:var(--ink)}html.ea-dark #adRoot .adx-res button{color:var(--blue)}
+html.ea-dark #adRoot .adx-res button:hover{background:var(--soft)}
+#adRoot .adx-l,#adRoot .adx-r{gap:12px}
+#adRoot .adx-search{background:var(--bg);border:0;border-radius:16px;height:48px;color:var(--mut)}
+#adRoot .adx-search input{color:var(--ink)!important;background:transparent!important;border:0!important;font-size:15px}
+#adRoot .adx-search:focus-within{box-shadow:0 0 0 2px var(--blue)}
+@media (min-width:900px) and (max-width:1199px),(min-width:1400px){.ah-wide4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:1200px){.adx-r > .ah-h:first-child{margin-top:0}}
+@media (max-width:640px){#adRoot .adx-top{margin-bottom:14px}}
+@media (max-width:350px){.ah-hw{grid-template-columns:1fr}.ah-q{font-size:13px}}
 body.ea-admin-on footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;font-size:12px;color:#7A84A0;
   border-top:1px solid #E2E6F0;background:transparent;padding:14px 20px}
 body.ea-admin-on footer strong{font-size:12px;font-weight:600;letter-spacing:0;color:#7A84A0}
-@media (min-width:700px){
-  .adx-mons{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .adx-mons > :last-child:nth-child(odd){grid-column:auto}
-}
 @media (min-width:1200px){
   .adx-grid{grid-template-columns:minmax(0,1fr) 330px}
-}
-@media (min-width:1300px){
-  .adx-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .adx-mons{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .adx-mons:has(> :nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:640px){
   .adx-top{gap:8px}
   .adx-search{order:3;flex:1 1 100%;max-width:none}
   .adx-prof span{display:none}
   .adx-prof{padding:5px}
-  .adx-ban h2{font-size:23px!important}
-  .adx-chip{min-width:0;flex:1 1 40%}
-  .adx-tile{flex-direction:column;align-items:flex-start;gap:8px;padding:12px}
-  .adx-num{font-size:26px}
 }
 `;
 
@@ -497,7 +407,8 @@ function buildSide() {
 
 async function load() {
   const safe = p => p.catch(() => null);
-  const [users, batches, assigns, subs, attempts, items, mocks, logs, fees, notices, complaints] = await Promise.all([
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const [users, batches, assigns, subs, attempts, items, mocks, logs, payWait, payDone, changes, notices, complaints] = await Promise.all([
     safe(getDocs(collection(db, "users"))),
     safe(getDocs(collection(db, "batches"))),
     safe(getDocs(collection(db, "assignments"))),
@@ -506,14 +417,18 @@ async function load() {
     safe(getDocs(collection(db, "practiceItems"))),
     safe(getDocs(collection(db, "mockResults"))),
     safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5)))),
-    safe(feeTotals()),                             // Payments & Fees (null until the rules are published)
+    safe(getDocs(query(collection(db, "onlinePayments"), where("state", "==", "pending")))),
+    safe(getDocs(query(collection(db, "onlinePayments"), where("decidedAt", ">=", midnight)))),
+    safe(getDocs(collection(db, "classChanges"))),
     safe(getDocs(query(collection(db, "announcements"), where("active", "==", true)))),
     safe(getDocs(collection(db, "complaints")))      // Complain & Feedback (null until the rules are published)
   ]);
   const list = s => { const a = []; if (s) s.forEach(d => a.push({ id: d.id, ...d.data() })); return a; };
+  const bs = list(batches);
+  const classes = await comingClasses(bs.filter(b => b.status !== "inactive" && b.status !== "archived"), list(changes)).catch(() => []);
   return {
-    users: list(users), batches: list(batches), assigns: list(assigns), subs: list(subs), attempts: list(attempts),
-    items: list(items), mocks: list(mocks), logs: list(logs), fees, notices: list(notices),
+    users: list(users), batches: bs, assigns: list(assigns), subs: list(subs), attempts: list(attempts),
+    items: list(items), mocks: list(mocks), logs: list(logs), classes, paid: list(payWait).concat(list(payDone)), notices: list(notices),
     complaints: complaints ? list(complaints) : null
   };
 }
@@ -535,45 +450,6 @@ function open(page) {
   ($("adminDashboard") || document.body).appendChild(b);
   b.click();
   b.remove();
-}
-
-function card(parent, title, linkText, page) {
-  const c = add(parent, "div", null, "ad-card");
-  const h = add(c, "div", null, "ad-ch");
-  add(h, "h3", title);
-  if (linkText) {
-    const l = add(h, "button", linkText + " →", "ad-link");
-    l.type = "button";
-    l.addEventListener("click", () => open(page));
-  }
-  return c;
-}
-
-function kpi(parent, ic, bg, ink, label, num, sub, subInk, page) {
-  const k = add(parent, page ? "button" : "div", null, "ad-kpi");
-  if (page) k.type = "button";
-  const i = add(k, "div", null, "ad-ki");
-  i.style.background = bg; i.style.color = ink;
-  i.innerHTML = icon(ic, 22);
-  const t = add(k, "div");
-  t.style.minWidth = "0";
-  add(t, "div", label, "ad-kl");
-  add(t, "div", num, "ad-kn");
-  const s = add(t, "div", sub, "ad-ks");
-  s.style.color = subInk || ink;
-  if ((subInk || ink) === "#C8102E" && page !== "adminTests") k.dataset.warn = "1";   // a problem: light red on the phone's navy board
-  if (page) k.addEventListener("click", () => open(page));
-  return k;
-}
-
-function sectionHead(parent, id, n, title, sub) {
-  const s = add(parent, "section", null, "ad-sec");
-  s.id = id;
-  const h = add(s, "div", null, "ad-sh");
-  add(h, "i", n);
-  add(h, "h2", title);
-  add(h, "span", sub);
-  return s;
 }
 
 // =====================================
@@ -702,22 +578,18 @@ function ic(name, size = 20) {
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + XI[name] + "</svg>";
 }
 
-// a white panel with a navy heading bar
-function panel(parent, ico, title, linkText, page) {
-  const p = add(parent, "section", null, "adx-p");
-  const h = add(p, "div", null, "adx-ph");
-  const t = add(h, "h3");
-  t.innerHTML = ic(ico, 20);
-  add(t, "span", title);
+// heading of one part of the home, with an optional link on the right
+function section(parent, title, linkText, page) {
+  const h = add(parent, "div", null, "ah-h");
+  add(h, "h2", title);
   if (linkText) {
-    const l = add(h, "button", null, "adx-all");
+    const l = add(h, "button");
     l.type = "button";
     add(l, "span", linkText);
-    l.insertAdjacentHTML("beforeend", ic("go", 15));
+    l.insertAdjacentHTML("beforeend", icon("chev", 16));
     l.addEventListener("click", () => open(page));
   }
-  const b = add(p, "div", null, "adx-pb");
-  return { p, h, b };
+  return h;
 }
 
 const initials = s => String(s || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase() || "?";
@@ -729,6 +601,69 @@ function face(parent, u, cls) {
   if (u.photo) { a.style.backgroundImage = "url(" + u.photo + ")"; a.style.backgroundSize = "cover"; a.style.backgroundPosition = "center"; }
   return a;
 }
+
+// ---------- "To check": every answer that waits for a mark, the oldest first.
+// Marking is the teachers' work; here the Admin sees whose turn it is.
+function waitingList() {
+  const D = data, by = {};
+  D.users.forEach(u => { by[u.id] = u; });
+  const bName = {}, title = {}, hw = {};
+  D.batches.forEach(b => { bName[b.id] = b.name || "Batch"; });
+  D.items.forEach(i => { title[i.id] = i.title || ""; });
+  D.assigns.forEach(a => { hw[a.id] = a.title || ""; });
+  const row = (x, kind, name) => {
+    const u = by[x.studentId] || {}, bid = x.batchId || u.batchId;
+    const t = D.users.filter(v => v.role === "teacher" && v.status === "active" && batchIds(v).includes(bid)).map(v => v.name).filter(Boolean);
+    return { kind, name, who: u.name || x.studentName || "Student", user: u, batch: bName[bid] || "", teacher: t.join(", "), at: ms(x.submittedAt) || ms(x.finishedAt) || ms(x.updatedAt) || ms(x.createdAt) };
+  };
+  const skill = k => D.attempts.filter(a => a.status === "submitted" && a.skill === k);
+  return [...skill("writing").map(a => row(a, "Writing", a.practiceTitle || title[a.practiceId])), ...skill("speaking").map(a => row(a, "Speaking", a.practiceTitle || title[a.practiceId])),
+    ...D.subs.filter(s => s.status === "submitted").map(s => row(s, "Homework", hw[s.assignmentId])),
+    ...D.mocks.filter(m => m.stage === "done" && ((m.writing && m.writingBand == null) || m.speakingBand == null)).map(m => row(m, "Mock test", m.title || m.mockTitle))
+  ].sort((a, b) => a.at - b.at);
+}
+let waitKind = "All";
+function openWaiting() {
+  const pc = $("pageContent");
+  if (!pc || !data) return;
+  ["authSection", "pendingSection", "restrictedSection", "dashboardSection"].forEach(id => { const el = $(id); if (el) el.classList.add("hidden"); });
+  $("contentSection").classList.remove("hidden");
+  window.scrollTo(0, 0);
+  pc.innerHTML = "";
+  const w = add(pc, "div", null, "ah-page");
+  w.setAttribute("data-ea-nodark", "");
+  const all = waitingList();
+  section(w, "Waiting for a mark");
+  const seg = add(w, "div", null, "ah-seg");
+  const kinds = ["All", ...new Set(all.map(x => x.kind))];
+  if (!kinds.includes(waitKind)) waitKind = "All";
+  kinds.forEach(k => {
+    const b = add(seg, "button", k + " " + (k === "All" ? all : all.filter(x => x.kind === k)).length, k === waitKind ? "on" : "");
+    b.type = "button";
+    b.addEventListener("click", () => { waitKind = k; openWaiting(); });
+  });
+  const box = add(w, "div", null, "ah-c ah-list");
+  const list = all.filter(x => waitKind === "All" || x.kind === waitKind);
+  if (!list.length) { add(box, "div", "Nothing is waiting. Every answer has a mark.", "ah-empty"); return; }
+  list.slice(0, 200).forEach(x => {
+    const r = add(box, "div", null, "ah-row");
+    face(r, { ...x.user, name: x.who }, "ah-face");
+    const t = add(r, "div", null, "ah-t wrap");
+    add(t, "b", x.who);
+    add(t, "small", x.kind + (x.name ? ": " + x.name : ""));
+    add(t, "small", (x.batch || "No batch") + ", " + (x.teacher || "no teacher"), x.teacher ? "" : "warn");
+    const d = x.at ? Math.floor((Date.now() - x.at) / DAY) : null;
+    if (d != null) add(r, "span", d < 1 ? "Today" : d + (d === 1 ? " day" : " days"), "ah-days" + (d > 2 ? " warn" : ""));
+  });
+}
+window.addEventListener("click", e => {
+  const b = admin && e.target.closest('[data-page="adminTestResults"]');
+  if (!b || !data) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeSide();
+  openWaiting();
+}, true);
 
 // ---------- search at the top: students, teachers, batches, tests
 const TEST_PAGE = { listening: "adminListening", reading: "adminReading", writing: "adminWriting", speaking: "adminSpeaking" };
@@ -797,13 +732,13 @@ function copyBellNow(b) {
   mine.textContent = em.textContent;
 }
 
-function ring(parent, pct, color) {
-  const r = 26, c = 2 * Math.PI * r;
-  const w = add(parent, "div", null, "adx-ring");
-  w.innerHTML = '<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="' + r + '" fill="none" stroke="#E6F2EC" stroke-width="7"/>' +
-    '<circle cx="32" cy="32" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' +
-    (c * pct / 100).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 32 32)"/></svg>';
-  add(w, "b", pct == null ? "—" : pct + "%");
+function ring(parent, pct) {
+  const c = 2 * Math.PI * 46;
+  const w = add(parent, "span", null, "ah-ring");
+  w.innerHTML = '<svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="46" fill="none" style="stroke:var(--trk)" stroke-width="12"/>' +
+    (pct ? '<circle cx="52" cy="52" r="46" fill="none" style="stroke:var(--blue)" stroke-width="12" stroke-linecap="round" stroke-dasharray="' +
+    (c * pct / 100).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 52 52)"/>' : "") + "</svg>";
+  add(w, "b", pct == null ? "–" : pct + "%");
   return w;
 }
 
@@ -815,17 +750,12 @@ function onlineList(byId) {
 }
 function drawOnlineBits(byId) {
   const on = onlineList(byId);
-  const chip = $("adOnlineChip");
-  if (chip) chip.querySelector("b").textContent = String(on.length);
+  welcomeOnline(on.map(([id]) => byId[id]), face);
   const card = $("adOnlineCard");
   if (card) {
-    card.querySelector(".adx-num").textContent = String(on.length);
-    const st = card.querySelector(".adx-stack");
-    st.innerHTML = "";
-    on.slice(0, 4).forEach(([id]) => face(st, byId[id], "adx-face sm"));
-    if (on.length > 4) add(st, "span", "+" + (on.length - 4), "adx-face sm more");
-    card.querySelector(".adx-det").textContent = "Students " + on.filter(([id]) => byId[id].role === "student").length +
-      " · Teachers " + on.filter(([id]) => byId[id].role === "teacher").length;
+    card.querySelector(".ah-n").textContent = String(on.length);
+    card.querySelector("small").textContent = "Students " + on.filter(([id]) => byId[id].role === "student").length +
+      ", Teachers " + on.filter(([id]) => byId[id].role === "teacher").length;
   }
 }
 
@@ -842,6 +772,7 @@ function draw() {
     root = document.createElement("div");
     root.id = "adRoot";
     root.className = "ad";
+    root.setAttribute("data-ea-nodark", "");       // has its own dark colours
     dash.prepend(root);
   }
   root.innerHTML = "";
@@ -896,79 +827,75 @@ function draw() {
   const L = add(grid, "div", null, "adx-l");
   const R = add(grid, "div", null, "adx-r");
 
-  // ---------- welcome banner
-  const ban = add(L, "div", null, "ad-banner adx-ban");
-  add(ban, "div", new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase(), "adx-eye");
-  const h2 = add(ban, "h2", "Welcome back, ");
-  add(h2, "span", (admin.name || "Admin").split(" ")[0]);
-  const chips = add(ban, "div", null, "adx-chips");
-  const chip = (num, label, page, cls) => {
-    const c = add(chips, page ? "button" : "div", null, "adx-chip" + (cls ? " " + cls : ""));
-    if (page) { c.type = "button"; c.addEventListener("click", () => open(page)); }
-    add(c, "b", num);
-    add(c, "small", label);
-    return c;
-  };
-
-  if (!D) { add(L, "p", "Loading the dashboard…", "ad-empty"); return; }
-
-  const online = onlineList(userById);
-  chip(String(online.length), "Online now").id = "adOnlineChip";
-  chip(String(pending.length), "Waiting approval", "adminStudents", pending.length ? "warn" : "");
-  if (D.fees) {
-    chip(money(D.fees.collectedMonth), "Fees this month", "adminPayments");
-    if (D.fees.due > 0) chip(money(D.fees.due), "Fees due", "adminPayments", "warn");
+  // ---------- welcome box (ea-welcome.js): clock, jobs left, next class
+  const first = (admin.name || "Admin").split(" ")[0];
+  if (!D) {
+    welcomeBox(L, { name: first, jobs: null, classes: null, open });
+    add(L, "p", "Loading the dashboard…", "ah-empty");
+    return;
   }
+  const waitW = D.attempts.filter(a => a.status === "submitted" && a.skill === "writing");
+  const waitS = D.attempts.filter(a => a.status === "submitted" && a.skill === "speaking");
+  const waitH = D.subs.filter(s => s.status === "submitted");
+  const waitM = D.mocks.filter(r => r.stage === "done" && ((r.writing && r.writingBand == null) || r.speakingBand == null));
+  const waitN = waitW.length + waitS.length + waitH.length + waitM.length;
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const doneToday = D.attempts.concat(D.subs).filter(a => a.status !== "submitted" && ms(a.reviewedAt) >= day0.getTime()).length +
+    D.paid.filter(o => o.state !== "pending" && ms(o.decidedAt) >= day0.getTime()).length + approvedToday();
+  const payWait = D.paid.filter(o => o.state === "pending").length;
+  welcomeBox(L, {
+    name: first, open, doneToday,
+    jobs: [{ n: pending.length, label: "to approve", page: "adminStudents" },
+      { n: waitN, label: "to check", page: "adminTestResults" }]
+      .concat(payWait ? [{ n: payWait, label: "to verify", page: "adminPayments" }] : []),
+    classes: D.classes.map(c => ({ ...c, teacher: activeTeachers.filter(x => batchIds(x).includes(c.batchId)).map(x => (x.name || "").split(" ")[0]).filter(Boolean).join(" and ") }))
+  });
 
   // ---------- MANAGEMENT
-  const mg = panel(L, "settings", "Management");
-  const tl = add(mg.b, "div", null, "adx-tiles");
+  section(L, "Management");
+  const tl = add(L, "div", null, "ah-g2 ah-wide4");
   const activeBatches = D.batches.filter(b => b.status !== "inactive" && b.status !== "archived");
   const mix = {};
-  const COURSE_SHORT = { academic: "Academic", general: "GT", spoken: "Spoken", mixed: "Mixed" };
+  const COURSE_SHORT = { academic: "Academic", general: "General", spoken: "Spoken", mixed: "Mixed" };
   activeBatches.forEach(b => { const c = COURSE_SHORT[b.ieltsModule] || "Other"; mix[c] = (mix[c] || 0) + 1; });
   const tests = D.items.filter(i => ["listening", "reading", "writing", "speaking"].includes(i.skill));
   const noBatch = activeTeachers.filter(x => !batchIds(x).length).length;
-  const tile = (icn, bg, ink, title, num, sub, warn, page) => {
-    const b = add(tl, "button", null, "adx-tile");
+  const tile = (icn, tone, title, num, sub, warn, page) => {
+    const b = add(tl, "button", null, "ah-c ah-tile");
     b.type = "button";
-    b.style.background = bg;
-    const i = add(b, "span", null, "adx-ti");
-    i.style.color = ink;
-    i.innerHTML = ic(icn, 22);
-    const tx = add(b, "span", null, "adx-tt");
-    const top2 = add(tx, "b");
-    add(top2, "span", title);
-    const n = add(top2, "em", num);
-    n.style.color = ink;
-    const s = add(tx, "small", sub);
-    if (warn) s.classList.add("warn");
+    const t = add(b, "span", null, "ah-tt");
+    add(t, "span", null, "ah-i " + tone).innerHTML = ic(icn, 23);
+    add(t, "span", num, "ah-n");
+    add(b, "b", title);
+    add(b, "small", sub, warn ? "warn" : "");
     b.addEventListener("click", () => open(page));
   };
-  tile("users", "#EEF0FB", "#283593", "Students", String(students.filter(u => u.status !== "rejected").length),
+  tile("users", "blue", "Students", String(students.filter(u => u.status !== "rejected").length),
     pending.length ? pending.length + " waiting" : "All approved", pending.length > 0, "adminStudents");
-  tile("teacher", "#E9F5EF", "#17724B", "Teachers", String(activeTeachers.length),
+  tile("teacher", "green", "Teachers", String(activeTeachers.length),
     noBatch ? noBatch + " without a batch" : "All have batches", noBatch > 0, "adminTeachers");
-  tile("school", "#FFF6E5", "#9A6200", "Batches", String(activeBatches.length),
-    Object.entries(mix).map(([c, n]) => c + " " + n).join(" · ") || "No batches yet", false, "adminBatches");
-  tile("book", "#F3EEFB", "#6B3FA0", "IELTS & Mock", String(tests.length),
-    tests.filter(i => !i.forMock).length + " practice · " + tests.filter(i => i.forMock).length + " mock", false, "adminTests");
+  tile("school", "gold", "Batches", String(activeBatches.length),
+    Object.entries(mix).map(([c, n]) => c + " " + n).join(", ") || "No batches yet", false, "adminBatches");
+  tile("library", "violet", "IELTS and Mock", String(tests.length),
+    tests.filter(i => !i.forMock).length + " practice, " + tests.filter(i => i.forMock).length + " mock", false, "adminTests");
 
   // students waiting for approval (only when someone waits)
   if (pending.length) {
-    const ap = panel(L, "userPlus", "Waiting for approval", "Open Students", "adminStudents");
+    section(L, "Waiting for approval", "Open Students", "adminStudents");
+    const box = add(L, "div", null, "ah-c ah-list");
     pending.slice(0, 4).forEach(u => {
-      const r = add(ap.b, "div", null, "ad-row");
-      avatar(r, u.name, u.photo);
-      const tx = add(r, "div", null, "ad-rt");
+      const r = add(box, "div", null, "ah-ap");
+      const p = add(r, "div", null, "ah-row");
+      face(p, u, "ah-face big");
+      const tx = add(p, "div", null, "ah-t");
       add(tx, "b", u.name || u.email || "Student");
-      add(tx, "small", ({ academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" }[u.ieltsModule] || "Course not chosen") + " · " + ago(ms(u.createdAt)));
-      const ev = add(tx, "small", u.emailVerified ? "Email verified" : "Email not verified yet");
-      ev.style.cssText = "font-weight:700;color:" + (u.emailVerified ? "#17724B" : "#C8102E");
-      const ok = add(r, "button", "Approve", "ad-btn");
-      ok.type = "button"; ok.style.background = "#E5F4EC"; ok.style.color = "#17724B";
-      const no = add(r, "button", "Reject", "ad-btn");
-      no.type = "button"; no.style.background = "#FDE8EB"; no.style.color = "#C8102E";
+      add(tx, "small", ({ academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" }[u.ieltsModule] || "Course not chosen") + ", " + ago(ms(u.createdAt)));
+      add(tx, "small", u.emailVerified ? "Email verified" : "Email not verified yet", u.emailVerified ? "good" : "warn");
+      const bts = add(r, "div", null, "ah-bts");
+      const ok = add(bts, "button", "Approve", "ah-btn red");
+      ok.type = "button";
+      const no = add(bts, "button", "Reject", "ah-btn");
+      no.type = "button";
       const set = async (status, btn) => {
         if (status === "rejected" && !(await eaConfirm("Reject " + (u.name || "this student") + "?"))) return;
         if (status === "active" && !u.emailVerified &&
@@ -978,31 +905,28 @@ function draw() {
         try {
           await updateDoc(doc(db, "users", u.id), { status });
           u.status = status;
+          approvedToday(1);
           draw();
         } catch (e) { alert("Could not save: " + e.message); btn.disabled = false; btn.textContent = status === "active" ? "Approve" : "Reject"; }
       };
       ok.addEventListener("click", () => set("active", ok));
       no.addEventListener("click", () => set("rejected", no));
     });
-    if (pending.length > 4) add(ap.b, "div", "+ " + (pending.length - 4) + " more in Students", "ad-empty");
+    if (pending.length > 4) add(box, "div", (pending.length - 4) + " more in Students", "ah-empty");
   }
 
   // ---------- MONITORING
-  const mo = panel(L, "activity", "Monitoring");
-  const upd = add(mo.h, "div", null, "adx-upd");
+  const mh = section(L, "Monitoring");
+  const upd = add(mh, "div", null, "ah-upd");
   const updT = add(upd, "span", updatedText());
   const rb = add(upd, "button");
   rb.type = "button";
   rb.setAttribute("aria-label", "Refresh");
-  rb.innerHTML = ic("refresh", 15);
+  rb.innerHTML = ic("refresh", 18);
   rb.addEventListener("click", async () => { rb.disabled = true; updT.textContent = "Refreshing…"; await refresh(true); });
   clearInterval(window.__adUpdTimer);
   window.__adUpdTimer = setInterval(() => { if (updT.isConnected) updT.textContent = updatedText(); }, 30000);
 
-  const waitW = D.attempts.filter(a => a.status === "submitted" && a.skill === "writing");
-  const waitS = D.attempts.filter(a => a.status === "submitted" && a.skill === "speaking");
-  const waitH = D.subs.filter(s => s.status === "submitted");
-  const waitM = D.mocks.filter(r => r.stage === "done" && ((r.writing && r.writingBand == null) || r.speakingBand == null));
   const waitAll = [...waitW.map(a => [a, "Writing", "adminTestResults"]), ...waitS.map(a => [a, "Speaking", "adminTestResults"]),
     ...waitH.map(a => [a, "Homework", "adminHomework"])].filter(([a]) => ms(a.submittedAt));
   waitAll.sort((a, b) => ms(a[0].submittedAt) - ms(b[0].submittedAt));
@@ -1014,198 +938,171 @@ function draw() {
   let expected = 0, handed = 0;
   D.assigns.filter(a => typeof a.dueDate === "string" && a.dueDate >= weekStart && a.dueDate <= t)
     .forEach(a => { expected += studentsIn(a.batchId); handed += handedFor(a.id); });
-
-  const mc = add(mo.b, "div", null, "adx-mons");
-  const mcard = (color, soft, icn, label, page) => {
-    const c = add(mc, "div", null, "adx-mon");
-    c.style.setProperty("--c", color);
-    const h = add(c, "div", null, "adx-mh");
-    const i = add(h, "span", null, "adx-mi");
-    i.style.background = soft;
-    i.style.color = color;
-    i.innerHTML = ic(icn, 18);
-    add(h, "span", label);
-    if (page) { c.classList.add("go"); c.addEventListener("click", e => { if (!e.target.closest("button")) open(page); }); }
-    return c;
-  };
-  const act = (c, text, page, bg, ink) => {
-    const b = add(c, "button", null, "adx-act");
-    b.type = "button";
-    b.style.background = bg; b.style.color = ink;
-    add(b, "span", text);
-    b.insertAdjacentHTML("beforeend", ic("go", 14));
-    b.addEventListener("click", () => open(page));
-  };
-
-  // 1 waiting for feedback
-  const waitN = waitW.length + waitS.length + waitH.length + waitM.length;
-  const c1 = mcard("#C8102E", "#FDE8EB", "edit", "Waiting for feedback", "adminTestResults");
-  add(c1, "div", String(waitN), "adx-num");
-  add(c1, "div", ["Writing " + waitW.length, "Speaking " + waitS.length, "Homework " + waitH.length, "Mock " + waitM.length].join(" · "), "adx-det");
-  if (waitN) act(c1, "Give feedback", "adminTestResults", "#FDE8EB", "#C8102E");
-
-  // 2 oldest answer without feedback
-  const c2 = mcard("#B7791F", "#FFF3DD", "clock", "Oldest unanswered", oldestItem ? oldestItem[2] : null);
-  const n2 = add(c2, "div", oldestItem ? String(oldest) : "—", "adx-num");
-  if (oldestItem) add(n2, "small", oldest === 1 ? " day" : " days");
-  if (oldestItem) {
-    const who = userById[oldestItem[0].studentId] || {};
-    add(c2, "div", (who.name || oldestItem[0].studentName || "A student") + " · " + oldestItem[1] +
-      (oldest > 2 ? " · over the 2-day target" : ""), "adx-det" + (oldest > 2 ? " warn" : ""));
-    act(c2, "Open it", oldestItem[2], "#FFF3DD", "#8A5A00");
-  } else add(c2, "div", "Nothing waiting", "adx-det");
-
-  // 3 homework completion
-  const c3 = mcard("#17724B", "#E5F4EC", "check", "Homework completion", "adminHomework");
   const pct = expected ? Math.min(100, Math.round(handed / expected * 100)) : null;
-  const rw = add(c3, "div", null, "adx-rw");
-  ring(rw, pct, "#17724B");
-  add(rw, "div", expected ? handed + " of " + expected + " handed in" : "No homework due in the last 7 days", "adx-det");
 
-  // 4 online now
-  const c4 = mcard("#283593", "#ECEEFB", "wifi", "Online now");
-  c4.id = "adOnlineCard";
-  add(c4, "div", "0", "adx-num");
-  add(c4, "div", null, "adx-stack");
-  add(c4, "div", "", "adx-det");
-
-  // 5 homework this week (Monday to Sunday)
-  const c5 = mcard("#6B3FA0", "#F3EEFB", "calendar", "Homework this week", "adminHomework");
-  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-  const mon = new Date(d0); mon.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+  // homework: how much came in (ring) and how much is due each day of this week (bars)
+  const hw = add(L, "button", null, "ah-c ah-hw");
+  hw.type = "button";
+  hw.addEventListener("click", () => open("adminHomework"));
+  const h1 = add(hw, "span", null, "ah-hw1");
+  ring(h1, pct);
+  add(h1, "b", "Homework completion");
+  add(h1, "small", expected ? handed + " of " + expected + " handed in" : "None due in the last 7 days");
+  const mon = new Date(day0); mon.setDate(day0.getDate() - ((day0.getDay() + 6) % 7));
   const days = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return ymd(d); });
   const perDay = days.map(d => D.assigns.filter(a => a.dueDate === d).length);
-  add(c5, "div", String(perDay.reduce((s, x) => s + x, 0)), "adx-num");
+  const h2 = add(hw, "span", null, "ah-hw2");
+  const bars = add(h2, "span", null, "ah-bars");
   const max = Math.max(1, ...perDay);
-  let bars = '<svg width="112" height="30" viewBox="0 0 112 30" preserveAspectRatio="none" aria-hidden="true">';
   perDay.forEach((n, i) => {
-    const hgt = Math.max(3, Math.round(n / max * 28));
-    bars += '<rect x="' + (i * 16 + 1) + '" y="' + (30 - hgt) + '" width="12" height="' + hgt + '" rx="2" fill="' + (days[i] === t ? "#6B3FA0" : "#D9CCEF") + '"/>';
+    const c = add(bars, "span", null, days[i] === t ? "on" : "");
+    add(c, "i").style.height = Math.max(5, Math.round(n / max * 46)) + "px";
+    add(c, "span", "MTWTFSS"[i]);
   });
-  add(c5, "div", null, "adx-bars").innerHTML = bars + "</svg>";
-  add(c5, "div", "Due today: " + perDay[days.indexOf(t)], "adx-det");
+  add(h2, "b", "Homework this week: " + perDay.reduce((s, x) => s + x, 0));
+  add(h2, "small", "Due today: " + perDay[days.indexOf(t)]);
 
-  // 6 complain & feedback (complaints.js)
-  if (D.complaints) {
+  const mc = add(L, "div", null, "ah-g2 ah-wide4");
+  const cell = (label, num, sub, page, warn) => {
+    const c = add(mc, page ? "button" : "div", null, "ah-c ah-cell");
+    if (page) { c.type = "button"; c.addEventListener("click", () => open(page)); }
+    add(c, "span", num, "ah-n" + (warn ? " warn" : ""));
+    add(c, "b", label);
+    add(c, "small", sub);
+    return c;
+  };
+  cell("Waiting for feedback", String(waitN), "Writing " + waitW.length + ", Speaking " + waitS.length + ", Homework " + waitH.length + ", Mock " + waitM.length,
+    "adminTestResults", waitN > 0);
+  const who = oldestItem ? (userById[oldestItem[0].studentId] || {}).name || oldestItem[0].studentName || "A student" : "";
+  cell("Oldest unanswered", oldestItem ? (oldest ? oldest + (oldest === 1 ? " day" : " days") : "Today") : "None",
+    oldestItem ? oldestItem[1] + ", " + who + (oldest > 2 ? ". Over the 2-day target" : "") : "Nothing waiting", oldestItem ? oldestItem[2] : null, oldest > 2);
+  cell("Online now", "0", "").id = "adOnlineCard";
+  if (D.complaints) {                                 // complain & feedback (complaints.js)
     const cNew = D.complaints.filter(c => (c.status || "new") === "new");
     const rated = D.complaints.filter(c => c.kind === "feedback" && c.stars);
-    const c6 = mcard("#C8102E", "#FDE8EB", "megaphone", "Complaints", "adminComplaints");
-    add(c6, "div", cNew.length ? cNew.length + " new" : "0", "adx-num");
-    add(c6, "div", (rated.length ? "★ " + (rated.reduce((s, c) => s + c.stars, 0) / rated.length).toFixed(1) + " feedback · " : "") +
-      (cNew.length ? cNew.filter(c => c.kind === "complain").length + " complain, " + cNew.filter(c => c.kind === "feedback").length + " feedback" : "Nothing new"), "adx-det");
-    if (cNew.length) act(c6, "Read them", "adminComplaints", "#FDE8EB", "#C8102E");
+    cell("Complaints", String(cNew.length),
+      (cNew.length ? cNew.filter(c => c.kind === "complain").length + " complain, " + cNew.filter(c => c.kind === "feedback").length + " feedback" : "Nothing new") +
+      (rated.length ? ". Rating " + (rated.reduce((s, c) => s + c.stars, 0) / rated.length).toFixed(1) + " ★" : ""), "adminComplaints", cNew.length > 0);
     window.eaComplaintsNew = cNew.length;
     buildSide();
   }
 
-  drawOnlineBits(userById);
-
   // ---------- LIVE ONLINE USERS
-  const lu = add(L, "section", null, "adx-p");
+  const lu = add(L, "section", null, "ah-live");
   lu.id = "adLiveUsers";
   drawLive(lu, userById);
+  drawOnlineBits(userById);
 
-  // ---------- QUICK ACTIONS (right)
-  const qa = panel(R, "zap", "Quick actions");
-  const qg = add(qa.b, "div", null, "adx-qa");
+  // ---------- QUICK ACTIONS
+  section(R, "Quick actions");
+  const qg = add(R, "div", null, "ah-g3");
   const have = tiles();
   const sub = document.createElement("div");
-  sub.className = "adx-qsub";
+  sub.className = "ah-c ah-sub";
   sub.hidden = true;
-  [["school", "Create batch", "#EEF0FB", "#283593", () => open("adminBatches"), "adminBatches"],
-   ["userPlus", "Add teacher", "#E9F5EF", "#17724B", () => open("adminTeachers"), "adminTeachers"],
-   ["file", "New test", "#FFF6E5", "#8A5A00", () => { sub.hidden = !sub.hidden; }, "adminTests"],
-   ["calendar", "Mock day", "#F3EEFB", "#6B3FA0", () => open("adminMock"), "adminMock"],
-   ["megaphone", "Post notice", "#E8F3F6", "#1F6E86", () => open("adminNotices"), "adminNotices"],
-   ["card", "Take payment", "#FDEEF0", "#C8102E", () => open("adminPayments"), "adminPayments"]
-  ].forEach(([icn, text, bg, ink, fn, page]) => {
+  [["school", "Create batch", "blue", () => open("adminBatches"), "adminBatches"],
+   ["userPlus", "Add teacher", "green", () => open("adminTeachers"), "adminTeachers"],
+   ["file", "New test", "gold", () => { sub.hidden = !sub.hidden; }, "adminTests"],
+   ["calendar", "Mock day", "violet", () => open("adminMock"), "adminMock"],
+   ["megaphone", "Post notice", "teal", () => open("adminNotices"), "adminNotices"],
+   ["wallet", "Take payment", "red", () => open("adminPayments"), "adminPayments"]
+  ].forEach(([icn, text, tone, fn, page]) => {
     if (!have[page] && page !== "adminTests") return;
-    const b = add(qg, "button", null, "adx-q");
+    const b = add(qg, "button", null, "ah-c ah-q");
     b.type = "button";
-    b.style.background = bg; b.style.color = ink;
-    b.innerHTML = ic(icn, 22);
+    add(b, "span", null, "ah-i " + tone).innerHTML = ic(icn, 24);
     add(b, "span", text);
     b.addEventListener("click", fn);
   });
-  qa.b.appendChild(sub);
+  R.appendChild(sub);
   [["adminListening", "Listening"], ["adminReading", "Reading"], ["adminWriting", "Writing"], ["adminSpeaking", "Speaking"]]
     .forEach(([page, text]) => {
-      const b = add(sub, "button");
+      const b = add(sub, "button", null, "ah-btn");
       b.type = "button";
-      b.innerHTML = iconFor(page, 16);
+      b.innerHTML = iconFor(page, 17);
       add(b, "span", text);
       b.addEventListener("click", () => open(page));
     });
 
-  // ---------- RECENT ACTIVITY (right)
-  const ra = panel(R, "clock", "Recent activity", "View all", "adminActivities");
-  if (!D.logs.length) add(ra.b, "div", "No activity yet.", "ad-empty");
-  const CAT = { session: ["login", "#ECEEFB", "#283593"], create: ["plus", "#E5F4EC", "#17724B"], update: ["edit", "#FFF3DD", "#9A6200"], delete: ["trash", "#FDE8EB", "#C8102E"] };
+  // ---------- RECENT ACTIVITY
+  section(R, "Recent activity", "View all", "adminActivities");
+  const ra = add(R, "div", null, "ah-c ah-list");
+  if (!D.logs.length) add(ra, "div", "No activity yet.", "ah-empty");
+  const CAT = { session: ["login", "blue"], create: ["plus", "green"], update: ["edit", "gold"], delete: ["trash", "red"] };
   D.logs.forEach(l => {
-    const r = add(ra.b, "div", null, "adx-log");
-    const [icn, bg, ink] = CAT[l.category] || ["activity", "#ECEEFB", "#283593"];
-    const i = add(r, "span", null, "adx-li");
-    i.style.background = bg; i.style.color = ink;
-    i.innerHTML = ic(icn, 16);
-    const tx = add(r, "div");
-    const b = add(tx, "b");
-    add(b, "strong", (l.actorName || l.actorEmail || "Someone") + " ");
-    b.appendChild(document.createTextNode(String(l.action || "did something").replace(/^./, c => c.toLowerCase())));
+    const r = add(ra, "div", null, "ah-row");
+    const [icn, tone] = CAT[l.category] || ["activity", "blue"];
+    add(r, "span", null, "ah-i sm " + tone).innerHTML = ic(icn, 18);
+    const tx = add(r, "div", null, "ah-t wrap");
+    add(tx, "b", (l.actorName || l.actorEmail || "Someone") + " ").append(add(document.createElement("i"), "span",
+      String(l.action || "did something").replace(/^./, c => c.toLowerCase())));
     add(tx, "small", ago(ms(l.createdAt)));
   });
 
-  // ---------- NOTICES (right)
-  const nt = panel(R, "megaphone", "Notices", "View all", "adminNotices");
-  const LOOK = { urgent: ["Important", "#FDE8EB", "#C8102E"], good: ["Good news", "#E5F4EC", "#17724B"], info: ["Notice", "#ECEEFB", "#283593"] };
+  // ---------- NOTICES
+  section(R, "Notices", "View all", "adminNotices");
+  const nt = add(R, "div", null, "ah-c ah-list");
+  const LOOK = { urgent: ["Important", "red"], good: ["Good news", "green"], info: ["Notice", "blue"] };
   const notes = (D.notices || []).slice().sort((a, b) => (b.priority === "urgent") - (a.priority === "urgent") || ms(b.createdAt) - ms(a.createdAt));
-  if (!notes.length) add(nt.b, "div", "No notices right now.", "ad-empty");
+  if (!notes.length) add(nt, "div", "No notices right now.", "ah-empty");
   notes.slice(0, 3).forEach(n => {
-    const r = add(nt.b, "button", null, "adx-note");
+    const r = add(nt, "button", null, "ah-row");
     r.type = "button";
-    const [label, bg, ink] = LOOK[n.priority] || LOOK.info;
-    const i = add(r, "span", null, "adx-ni");
-    i.style.background = ink;
-    i.innerHTML = ic("megaphone", 18);
-    const tx = add(r, "span");
+    const [label, tone] = LOOK[n.priority] || LOOK.info;
+    add(r, "span", null, "ah-i sm " + tone).innerHTML = ic("megaphone", 18);
+    const tx = add(r, "span", null, "ah-t");
     add(tx, "b", n.title || "Notice");
-    if (n.message) add(tx, "small", String(n.message).split("\n")[0]);
-    const pl = add(tx, "em", label);
-    pl.style.background = bg; pl.style.color = ink;
+    add(tx, "small", n.message ? String(n.message).split("\n")[0] : label);
+    if (n.priority === "urgent") add(r, "span", label, "ah-tag");
     r.addEventListener("click", () => open("adminNotices"));
   });
 }
 
+// how many students the Admin approved or rejected today on this device (for the ring)
+function approvedToday(more) {
+  const key = "ea-admin-approved";
+  let x = null;
+  try { x = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { /* ignore */ }
+  let n = x && x.day === today() ? Number(x.n) || 0 : 0;
+  if (more) { n += more; try { localStorage.setItem(key, JSON.stringify({ day: today(), n })); } catch (e) { /* ignore */ } }
+  return n;
+}
+
+let livePick = "";             // the person tapped in "Live online users"
 function drawLive(lu, userById) {
   lu.innerHTML = "";
-  const h = add(lu, "div", null, "adx-ph");
-  const tt = add(h, "h3");
-  tt.innerHTML = ic("wifi", 20);
-  add(tt, "span", "Live online users");
+  const h = section(lu, "Live online users");
   const onl = onlineList(userById);
-  add(h, "span", onl.length + " online", "adx-cnt");
-  const body = add(lu, "div", null, "adx-pb");
-  const seg = add(body, "div", null, "ad-seg");
-  seg.style.marginBottom = "12px";
+  add(h, "span", onl.length + " online", "ah-cnt");
+  const body = add(lu, "div", null, "ah-c ah-lb");
+  const seg = add(body, "div", null, "ah-seg");
   [["all", "All"], ["student", "Students"], ["teacher", "Teachers"]].forEach(([k, text]) => {
     const b = add(seg, "button", text, liveFilter === k ? "on" : "");
     b.type = "button";
+    b.setAttribute("aria-pressed", String(liveFilter === k));
     b.addEventListener("click", () => { liveFilter = k; drawLive(lu, userById); });
   });
   const shown = onl.filter(([id]) => liveFilter === "all" || userById[id].role === liveFilter);
-  if (!shown.length) { add(body, "div", "Nobody is online right now.", "ad-empty"); return; }
-  const grid = add(body, "div", null, "adx-live");
-  const ROLE = { teacher: " (Teacher)", admin: " (Admin)" };
+  if (!shown.length) { add(body, "div", "Nobody is online right now.", "ah-empty"); return; }
+  const doing = p => { const d = p.doing && p.doing.text; return d ? (d === "Dashboard" ? "Home page" : d) : "Online"; };
+  const grid = add(body, "div", null, "ah-people");
   shown.forEach(([id, p]) => {
     const u = userById[id];
-    const r = add(grid, "div", null, "adx-lu");
-    add(r, "i", null, "adx-dot");
-    face(r, u);
-    const tx = add(r, "div");
-    add(tx, "b", (u.name || u.email || "User") + (ROLE[u.role] || ""));
-    const doing = p.doing && p.doing.text;
-    add(tx, "small", doing ? (doing === "Dashboard" ? "Home page" : doing) : "Online");
-    add(r, "small", since(ms(p.last_changed) - (serverNow() - Date.now())), "adx-since");
+    const b = add(grid, "button", null, livePick === id ? "on" : "");
+    b.type = "button";
+    b.setAttribute("aria-label", (u.name || u.email || "User") + ", " + doing(p));
+    face(b, u, "ah-face big live");
+    add(b, "b", String(u.name || u.email || "User").split(/[\s@]/)[0]);
+    add(b, "small", doing(p));
+    b.addEventListener("click", () => { livePick = livePick === id ? "" : id; drawLive(lu, userById); });
   });
+  const pick = shown.find(([id]) => id === livePick);
+  if (pick) {
+    const u = userById[pick[0]], ROLE = { teacher: "Teacher", admin: "Admin", staff: "Office staff", student: "Student" };
+    const d = add(body, "div", null, "ah-pick");
+    add(d, "b", u.name || u.email || "User");
+    add(d, "small", (ROLE[u.role] || "User") + ". " + doing(pick[1]) + ", " + since(ms(pick[1].last_changed) - (serverNow() - Date.now())));
+  }
 }
 
 // The dashboard keeps its numbers for 15 minutes, so going back and forth
@@ -1214,7 +1111,7 @@ function drawLive(lu, userById) {
 const KEEP_MS = 15 * 60000;   // 15 minutes
 let loadedAt = 0;
 let stale = false;
-const SHOWN = ["users", "batches", "assignments", "submissions", "practiceAttempts", "practiceItems", "mockResults"];
+const SHOWN = ["users", "batches", "assignments", "submissions", "practiceAttempts", "practiceItems", "mockResults", "classChanges", "onlinePayments", "complaints", "announcements"];
 window.addEventListener("ea-wrote", e => { if (SHOWN.includes(e.detail && e.detail.col)) stale = true; });
 async function refresh(force) {
   if (!admin) return;

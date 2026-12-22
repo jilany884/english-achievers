@@ -218,6 +218,21 @@ export async function todaysClasses(batchIdList) {
   return out;
 }
 
+// For the Admin home (ea-welcome.js): every class of today and the next days,
+// with its number, total and topic. "changes" = all classChanges, read once.
+export async function comingClasses(batches, changes, days = 8) {
+  const from = at(todayStr(), "00:00"), to = from + days * 864e5;
+  const out = [];
+  await Promise.all((batches || []).filter(b => b.routine).map(async b => {
+    const s = await schedFor(b, (changes || []).filter(c => c.batchId === b.id)).catch(() => null);
+    if (!s) return;
+    s.classes.filter(c => !c.cancelled && c.endMs > from && c.startMs < to).forEach(c => out.push({
+      batchId: b.id, name: b.name || "Batch", date: c.date, startMs: c.startMs, endMs: c.endMs, n: c.n, total: s.total, topic: c.topic || ""
+    }));
+  }));
+  return out.sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
+}
+
 // =====================================
 // STYLE
 // =====================================
