@@ -194,7 +194,7 @@ const MENU = [
   ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments", "adminEnquiries"]],
   ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "modelAnswers",
     "manageMaterials", "videoLessons", "adminHomework"]],
-  ["MONITORING", ["adminTestResults", "adminCare", "adminAuditLogs", "adminBugs", "adminComplaints"]],
+  ["MONITORING", ["adminTestResults", "adminCare", "adminAnswers", "adminAuditLogs", "adminBugs", "adminComplaints"]],
   ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],
   ["MESSAGES", ["adminNotices", "adminPromos", "adminNotify", "adminPartner"]],
   ["SETTINGS", ["adminSettings", "adminBackup"]]
@@ -817,7 +817,9 @@ function draw() {
     eq.textContent = n.today ? n.today + " to call today" : n.open ? "Nobody to call today" : "No enquiry yet";
     eq.classList.toggle("warn", n.today > 0);
   }).catch(() => {});
-  callRow("help", "red", "Students who need help", "Missed classes, homework or a lower band", "adminCare");
+  const qn = callRow("help", "gold", "Questions from students", "Teachers answer these", "adminAnswers");
+  import("./ea-ask.js").then(m => m.openQuestions()).then(n => { qn.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
+  callRow("users", "red", "Students who need help", "Missed classes, homework or a lower band", "adminCare");
 
   // students waiting for approval (only when someone waits)
   if (pending.length) {

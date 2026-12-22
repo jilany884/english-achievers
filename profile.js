@@ -196,7 +196,7 @@ async function loadProgress(force = false) {
 // Band data for one student. A teacher must also give the batch
 // (Firestore only lets teachers read their own batches' answers).
 async function progressOf(uid, course, batchId) {
-  const out = { listening: [], reading: [], writing: [], speaking: [], mocks: [], counts: {}, week: 0 };
+  const out = { listening: [], reading: [], writing: [], speaking: [], mocks: [], counts: {}, week: 0, today: {} };
   const q = name => batchId
     ? query(collection(db, name), where("studentId", "==", uid), where("batchId", "==", batchId))
     : query(collection(db, name), where("studentId", "==", uid));
@@ -212,6 +212,7 @@ async function progressOf(uid, course, batchId) {
     out.counts[skill] = (out.counts[skill] || 0) + 1;
     const t = toMillis(a.submittedAt);
     if (t) (out.days || (out.days = new Set())).add(dayKey(t));   // days with practice (daily goal)
+    if (t && dayKey(t) === dayKey(Date.now())) out.today[skill] = (out.today[skill] || 0) + 1;     // study plan (ea-plan.js)
     if (t >= Date.now() - 7 * 864e5) out.week = (out.week || 0) + 1;
     let band = null;
     if (skill === "listening" || skill === "reading") {
@@ -2356,7 +2357,17 @@ html body .hx-root .ea-goal .ea-goal-week span.on{color:var(--blue)!important}
   if (window.eaShortCourseHome) await window.eaShortCourseHome(L);
 
   // today's goal (drawn by drawGoal above, moved in here)
-  const gs = S.add(S.panel(L, "flame", "Today"), "div");
+  let plan = false;
+  if (!spoken) {
+    try {
+      const bands = {};
+      SKILLS.forEach(([k]) => { bands[k] = latest(p[k]); });
+      plan = await import("./ea-plan.js").then(m => m.planHome({ S, L, bands, left, exists,
+        done: { ...(p.today || {}), mock: (p.mocks || []).some(m => m.stage === "done" && m.date === localToday()) ? 1 : 0 } }));
+    } catch (e) { console.warn("study plan:", e); }
+  }
+  const gs = S.add(S.panel(L, "flame", plan ? "My week" : "Today"), "div");
+  if (plan) gs.className = "sh-planon";
   gs.dataset.hxSlot = ".ea-goal";
 
   // homework
@@ -2388,6 +2399,7 @@ html body .hx-root .ea-goal .ea-goal-week span.on{color:var(--blue)!important}
     ["trophy", "Leaderboard", S.C.gold, "leaderboard"], ["users", "Partner", S.C.green, "speakingPartner"], ["award", "Mock test", S.C.red, "mock"]
   ].filter(x => exists(x[3])).slice(0, 6).map(([icon, title, color, page]) => ({ icon, title, color, page }));
   if (qa.length) S.actions(S.panel(R, "sparkles", "Quick actions"), qa);
+  if (me.batchId) S.rows(S.panel(R, "help", "Ask my teacher"), [{ icon: "help", tone: "gold", title: "Ask a question", sub: "Your teacher answers here in the app", onClick: () => S.go("askTeacher") }]);
   const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
   S.rows(S.panel(R, "megaphone", "Notices"), notices.map(n => ({
     title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", icon: "megaphone", tone: "red",

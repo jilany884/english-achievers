@@ -378,6 +378,23 @@ await step("fee reminder", async () => {
   }
 });
 
+// 10c. Ask the teacher (ea-ask.js): a new question → the teachers of the batch;
+//      an answer → the student; an answer for the whole batch → the others
+await step("questions", async () => {
+  for (const q of await newer("questions", "at")) {
+    if (q.state !== "open") continue;
+    for (const t of await teachersOf(q.batchId)) await note("qst_" + q.id + "_" + t.id, t.id, "question", "Question from " + first(q.name), short(q.text, 100), "teacherAnswers");
+  }
+  for (const q of await newer("questions", "answeredAt")) {
+    if (q.state === "answered") await note("qan_" + q.id, q.uid, "answer", (q.answeredByName || "Your teacher") + " answered your question", short(q.answer, 100), "askTeacher");
+  }
+  for (const b of await newer("batchAnswers", "at")) {
+    for (const s of await studentsOf(b.batchId)) {
+      if (!b.id.startsWith(s.id + "_")) await note("qba_" + b.id + "_" + s.id, s.id, "answer", "Your teacher answered a question", short(b.text, 100), "askTeacher");
+    }
+  }
+});
+
 // 11. Speaking Partner report → admins
 await step("partner report", async () => {
   for (const r of await newer("partnerReports", "at")) {
