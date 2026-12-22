@@ -283,6 +283,16 @@ function receiptNo() {
 // =====================================
 // RECEIPT (print or save as PDF)
 // =====================================
+// The course fee after discount, read at the moment a payment is saved. It is
+// kept in the payment, so changing the fee later never changes old receipts.
+async function feeNow(uid, s) {
+  try {
+    const f = await getDoc(doc(db, "studentFees", uid));
+    if (!f.exists()) return {};
+    return { feeTotal: Math.max(0, (Number(f.data().courseFee) || 0) - (Number(f.data().discount) || 0)) };
+  } catch (e) { return s && s.fee ? { feeTotal: s.total } : {}; }
+}
+
 // Fee, paid and due as of this receipt: every payment of the student up to
 // and including this one. Falls back to what the caller passed.
 async function feeStatus(p, after) {
@@ -292,9 +302,10 @@ async function feeStatus(p, after) {
       getDoc(doc(db, "studentFees", p.studentId)),
       getDocs(query(collection(db, "payments"), where("studentId", "==", p.studentId)))
     ]);
-    if (!f.exists()) return null;
-    const fee = f.data();
-    const total = Math.max(0, (Number(fee.courseFee) || 0) - (Number(fee.discount) || 0));
+    const kept = typeof p.feeTotal === "number";      // payments saved before this was added use today's fee
+    if (!kept && !f.exists()) return null;
+    const fee = f.exists() ? f.data() : {};
+    const total = kept ? p.feeTotal : Math.max(0, (Number(fee.courseFee) || 0) - (Number(fee.discount) || 0));
     const list = [];
     ps.forEach(d => list.push({ id: d.id, ...d.data() }));
     if (!list.some(x => x.id === p.id)) list.push(p);
@@ -601,10 +612,11 @@ function studentDetail(box, s, D) {
     savePay.disabled = true;
     const ref = doc(collection(db, "payments"));
     const cName = await courseName(s.course);
+    const kept = await feeNow(s.uid, s);
     const p = {
       studentId: s.uid, studentName: clean(s.name, 80), studentEmail: clean(s.email, 120), batchName: clean(s.batch, 80), course: clean(cName, 80),
       amount, method: mIn.value, paidOn: dIn.value, note: clean(forIn.value, 120), receiptNo: receiptNo(),
-      by: auth.currentUser.uid, byName: clean(me.name || "Office", 60), createdAt: serverTimestamp()
+      by: auth.currentUser.uid, byName: clean(me.name || "Office", 60), createdAt: serverTimestamp(), ...kept
     };
     try {
       await setDoc(ref, p);
@@ -1354,12 +1366,13 @@ function opApprove(o, s) {
     go.disabled = true;
     const ref = doc(collection(db, "payments"));
     const cName = s ? await courseName(s.course) : "";
+    const kept = await feeNow(o.uid, s);
     const p = {
       studentId: o.uid, studentName: clean(o.name || (s && s.name) || "Student", 80), studentEmail: clean(s ? s.email : "", 120),
       batchName: clean(o.batchName || (s && s.batch) || "", 80), course: clean(cName, 80),
       amount, method: (isBank(o.method) ? "Bank transfer" : opName(o.method)) + " (online)", paidOn: dIn.value, note: clean(nIn.value, 120), receiptNo: receiptNo(),
       by: auth.currentUser.uid, byName: clean(me.name || "Office", 60), createdAt: serverTimestamp(),
-      onlineId: o.id, trxId: o.trxId, sender: o.sender
+      onlineId: o.id, trxId: o.trxId, sender: o.sender, ...kept
     };
     try {
       const b = writeBatch(db);
