@@ -233,6 +233,8 @@ export async function comingClasses(batches, changes, days = 8) {
   return out.sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
 }
 
+// For the "Need help" list (ea-care.js)
+export async function batchSchedule(batch) { return buildSchedule(batch, await loadChanges(batch.id)); }
 // For the Teacher home: the same list, only for the teacher's own batches
 export async function comingFor(ids, days) {
   const bs = (await Promise.all((ids || []).map(loadBatch))).filter(Boolean);

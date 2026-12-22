@@ -1510,6 +1510,8 @@ function openAny(page) {
   }), "No batch yet. The Admin adds you to a batch.");
 
   // right side
+  S.rows(S.panel(L, "users", "Need help"), [{ icon: "help", tone: "red", title: "Students who need help", sub: "Missed classes, homework or a lower band",
+    onClick: () => window.eaShell.go("teacherCare") }]);
   S.actions(S.panel(R, "sparkles", "Quick actions"), [
     { icon: "check", title: "Score answers", color: S.C.green, onClick: score },
     { icon: "clipboard", title: "Set homework", color: S.C.blue, page: "teacherAssignments" },

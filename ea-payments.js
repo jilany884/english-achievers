@@ -233,6 +233,21 @@ export async function feeTotals() {
   };
 }
 
+// For the Student home (profile.js): what is left to pay, when the Pay by
+// date is near or over. null = show nothing.
+export async function myDue(uid) {
+  const f = await getDoc(doc(db, "studentFees", uid));
+  if (!f.exists() || !f.data().dueDate) return null;
+  const d = f.data(), date = d.dueDate;
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const days = Math.round((new Date(date + "T00:00") - midnight) / 864e5);
+  if (days > 3) return null;
+  let paid = 0;
+  (await getDocs(query(collection(db, "payments"), where("studentId", "==", uid)))).forEach(p => { paid += Number(p.data().amount) || 0; });
+  const due = (Number(d.courseFee) || 0) - (Number(d.discount) || 0) - paid;
+  return due > 0 ? { due, date, days } : null;
+}
+
 // For the office staff home (ea-shell.js layout)
 export async function officeSummary() {
   const { students, payments } = await loadAll();
@@ -447,7 +462,7 @@ async function openAdmin() {
   h.payCsv.addEventListener("click", () => csv(D));
 
   const waitN = D.online ? D.online.filter(o => o.state === "pending").length : 0;
-  [["students", "Students"], ["online", "Online payments"], ["history", "Payment history"]].forEach(([k, t]) => {
+  [["students", "Students"], ["online", "Online payments"], ["history", "Payment history"], ["remind", "Reminders"]].forEach(([k, t]) => {
     const b = add(tabs, "button", t, tab === k ? "on" : "");
     if (k === "online" && waitN) add(b, "span", String(waitN), "pay-badge");
     b.type = "button";
@@ -461,6 +476,7 @@ async function openAdmin() {
     body.innerHTML = "";
     if (tab === "students") drawStudents(body, D);
     else if (tab === "online") drawOnline(body, D);
+    else if (tab === "remind") import("./ea-office.js").then(m => { if (tab === "remind") m.drawReminders(body, D.students); });
     else drawHistory(body, D);
   }
   draw();

@@ -191,10 +191,10 @@ const GROUPS = [
 const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 
 const MENU = [
-  ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments"]],
+  ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments", "adminEnquiries"]],
   ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking",
     "manageMaterials", "videoLessons", "adminHomework"]],
-  ["MONITORING", ["adminTestResults", "adminAuditLogs", "adminBugs", "adminComplaints"]],
+  ["MONITORING", ["adminTestResults", "adminCare", "adminAuditLogs", "adminBugs", "adminComplaints"]],
   ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],
   ["MESSAGES", ["adminNotices", "adminPromos", "adminNotify", "adminPartner"]],
   ["SETTINGS", ["adminSettings", "adminBackup"]]
@@ -797,6 +797,27 @@ function draw() {
     Object.entries(mix).map(([c, n]) => c + " " + n).join(", ") || "No batches yet", false, "adminBatches");
   tile("library", "violet", "IELTS and Mock", String(tests.length),
     tests.filter(i => !i.forMock).length + " practice, " + tests.filter(i => i.forMock).length + " mock", false, "adminTests");
+
+  // people to call, students to talk with
+  section(L, "People to call");
+  const pc = add(L, "div", null, "ah-c ah-list");
+  const callRow = (icn, tone, title, sub, page) => {
+    const b = add(pc, "button", null, "ah-row");
+    b.type = "button";
+    add(b, "span", null, "ah-i sm " + tone).innerHTML = ic(icn, 20);
+    const tx = add(b, "div", null, "ah-t wrap");
+    add(tx, "b", title);
+    const small = add(tx, "small", sub);
+    b.insertAdjacentHTML("beforeend", ic("chev", 18));
+    b.addEventListener("click", () => open(page));
+    return small;
+  };
+  const eq = callRow("phone", "blue", "Enquiries", "People who asked about a course", "adminEnquiries");
+  import("./ea-office.js").then(m => m.enquiryCount()).then(n => {
+    eq.textContent = n.today ? n.today + " to call today" : n.open ? "Nobody to call today" : "No enquiry yet";
+    eq.classList.toggle("warn", n.today > 0);
+  }).catch(() => {});
+  callRow("help", "red", "Students who need help", "Missed classes, homework or a lower band", "adminCare");
 
   // students waiting for approval (only when someone waits)
   if (pending.length) {

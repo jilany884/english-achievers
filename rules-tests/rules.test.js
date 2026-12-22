@@ -578,3 +578,89 @@ test('online payment: screenshot only by the owner, only while waiting', async (
   await assertSucceeds(getDoc(doc(as('o2'), 'onlinePayShots/bkash_SHOT123456')));
   await assertFails(getDoc(doc(as('s2'), 'onlinePayShots/bkash_SHOT123456')));
 });
+
+// ---------------- fee reminders, enquiries, need help, marks, model answers, questions, study plan ----------------
+const seed = fn => env.withSecurityRulesDisabled(async ctx => fn(ctx.firestore()));
+const now = serverTimestamp;
+test('enquiries: Admin only', async () => {
+  const e = { name: 'Tamim', phone: '01700000000', course: 'academic', source: 'friend', callOn: '2026-12-25', note: '', state: 'open', by: 'a1', createdAt: now(), updatedAt: now() };
+  await assertSucceeds(setDoc(doc(as('a1'), 'enquiries/e1'), e));
+  await assertSucceeds(updateDoc(doc(as('a1'), 'enquiries/e1'), { state: 'admitted', updatedAt: now() }));
+  await assertFails(updateDoc(doc(as('a1'), 'enquiries/e1'), { state: 'x' }));
+  for (const u of ['t1', 's1', 'a2']) {
+    await assertFails(getDoc(doc(as(u), 'enquiries/e1')));
+    await assertFails(setDoc(doc(as(u), 'enquiries/e2'), { ...e, by: u }));
+  }
+});
+test('fee reminders: Admin asks, a student cannot; the sender fields cannot be typed', async () => {
+  const d = u => ({ uid: 's1', askedAt: now(), askedBy: u });
+  await assertSucceeds(setDoc(doc(as('a1'), 'feeReminders/s1'), d('a1'), { merge: true }));
+  await seed(db => setDoc(doc(db, 'feeReminders/s1'), { lastAt: 5, lastKind: 'late' }, { merge: true }));
+  await assertSucceeds(setDoc(doc(as('a1'), 'feeReminders/s1'), d('a1'), { merge: true }));
+  await assertFails(setDoc(doc(as('a1'), 'feeReminders/s1'), { ...d('a1'), lastAt: 1 }, { merge: true }));
+  await assertFails(setDoc(doc(as('s1'), 'feeReminders/s1'), d('s1')));
+  await assertFails(getDoc(doc(as('t1'), 'feeReminders/s1')));
+});
+test('need help: teacher of the batch and Admin; the student cannot read it', async () => {
+  const d = (by, uid = 's1', batchId = 'b1') => ({ uid, batchId, note: 'he was sick', by, byName: 'T', at: now() });
+  await assertSucceeds(setDoc(doc(as('t1'), 'studentCare/s1'), d('t1')));
+  await assertSucceeds(setDoc(doc(as('a1'), 'studentCare/s2'), d('a1', 's2', 'b2')));
+  await assertFails(setDoc(doc(as('t1'), 'studentCare/s2'), d('t1', 's2', 'b2')));
+  await assertFails(setDoc(doc(as('t1'), 'studentCare/s2'), d('t1', 's2', 'b1')));
+  await assertFails(getDoc(doc(as('s1'), 'studentCare/s1')));
+  await assertFails(setDoc(doc(as('t1'), 'studentCare/s1'), { ...d('t1'), note: '<b>x' }));
+});
+test('writing marks: only the teacher of the batch writes, only the owner reads', async () => {
+  await seed(db => setDoc(doc(db, 'practiceAttempts/W1_s1'), { studentId: 's1', batchId: 'b1', skill: 'writing', status: 'submitted' }));
+  const d = { studentId: 's1', batchId: 'b1', marks: [{ s: 1, e: 4, kind: 'spelling' }], by: 't1', byName: 'T', at: now() };
+  await assertSucceeds(getDoc(doc(as('t1'), 'writingMarks/W1_s1')));          // none yet
+  await assertSucceeds(setDoc(doc(as('t1'), 'writingMarks/W1_s1'), d));
+  await assertSucceeds(getDoc(doc(as('s1'), 'writingMarks/W1_s1')));
+  await assertFails(getDoc(doc(as('s2'), 'writingMarks/W1_s1')));
+  await assertFails(setDoc(doc(as('s1'), 'writingMarks/W1_s1'), { ...d, by: 's1' }));
+  await assertFails(setDoc(doc(as('t1'), 'writingMarks/W1_s1'), { ...d, studentId: 's2' }));
+});
+test('model answer: never before the student has sent the answer', async () => {
+  const m = { text: 'A good long model answer for this question.', band: 8, why: '', showWhen: 'sent', by: 't1', byName: 'T', at: now() };
+  await assertSucceeds(setDoc(doc(as('t1'), 'modelAnswers/W1'), m));
+  await assertSucceeds(setDoc(doc(as('t1'), 'modelAnswers/W2'), { ...m, showWhen: 'marked' }));
+  await assertFails(getDoc(doc(as('s1'), 'modelAnswers/W1')));
+  await seed(async db => { for (const w of ['W1', 'W2']) await setDoc(doc(db, 'practiceAttempts/' + w + '_s1'), { studentId: 's1', batchId: 'b1', skill: 'writing', status: 'submitted' }); });
+  await assertSucceeds(getDoc(doc(as('s1'), 'modelAnswers/W1')));
+  await assertFails(getDoc(doc(as('s1'), 'modelAnswers/W2')));
+  await seed(db => setDoc(doc(db, 'practiceAttempts/W2_s1'), { status: 'reviewed' }, { merge: true }));
+  await assertSucceeds(getDoc(doc(as('s1'), 'modelAnswers/W2')));
+  await assertFails(getDoc(doc(as('s2'), 'modelAnswers/W1')));
+  await assertFails(setDoc(doc(as('s1'), 'modelAnswers/W1'), { ...m, by: 's1' }));
+});
+test('questions: own name, today, 5 a day; only the teacher answers', async () => {
+  const t = new Date(Date.now() + 6 * 36e5), day = t.toISOString().slice(0, 10).replace(/-/g, '');
+  const q = { uid: 's1', name: 'Student One', batchId: 'b1', about: '', text: 'Why is it Not Given?', at: now(), state: 'open' };
+  await assertSucceeds(setDoc(doc(as('s1'), 'questions/s1_' + day + '_1'), q));
+  await assertSucceeds(setDoc(doc(as('s1'), 'questions/s1_' + day + '_5'), q));
+  await assertFails(setDoc(doc(as('s1'), 'questions/s1_' + day + '_6'), q));
+  await assertFails(setDoc(doc(as('s1'), 'questions/s1_20200101_1'), q));
+  await assertFails(setDoc(doc(as('s1'), 'questions/s1_' + day + '_2'), { ...q, name: 'Teacher' }));
+  await assertFails(setDoc(doc(as('s1'), 'questions/s1_' + day + '_1'), q));       // no change after sending
+  const a = by => ({ answer: 'Because the text says nothing.', answeredBy: by, answeredByName: 'T', answeredAt: now(), state: 'answered' });
+  await assertFails(updateDoc(doc(as('s1'), 'questions/s1_' + day + '_1'), a('s1')));
+  await assertSucceeds(updateDoc(doc(as('t1'), 'questions/s1_' + day + '_1'), a('t1')));
+  await assertFails(updateDoc(doc(as('t1'), 'questions/s1_' + day + '_1'), { ...a('t1'), text: 'changed' }));
+  await assertSucceeds(getDoc(doc(as('s1'), 'questions/s1_' + day + '_1')));
+  await assertFails(getDoc(doc(as('s2'), 'questions/s1_' + day + '_1')));
+  await assertFails(deleteDoc(doc(as('a1'), 'questions/s1_' + day + '_1')));
+  const b = { batchId: 'b1', about: '', text: q.text, answer: 'x', by: 't1', byName: 'T', at: now() };
+  await assertSucceeds(setDoc(doc(as('t1'), 'batchAnswers/x1'), b));
+  await assertSucceeds(getDoc(doc(as('s1'), 'batchAnswers/x1')));
+  await assertFails(getDoc(doc(as('s2'), 'batchAnswers/x1')));
+  await assertFails(setDoc(doc(as('t1'), 'batchAnswers/x2'), { ...b, batchId: 'b2' }));
+});
+test('study plan: the student sets only their own', async () => {
+  const p = { examDate: '2027-01-16', hours: 2, updatedAt: now() };
+  await assertSucceeds(setDoc(doc(as('s1'), 'studyPlans/s1'), p));
+  await assertSucceeds(getDoc(doc(as('t1'), 'studyPlans/s1')));
+  await assertFails(setDoc(doc(as('s1'), 'studyPlans/s2'), p));
+  await assertFails(getDoc(doc(as('s2'), 'studyPlans/s1')));
+  await assertFails(setDoc(doc(as('s1'), 'studyPlans/s1'), { ...p, hours: 20 }));
+  await assertFails(setDoc(doc(as('s1'), 'studyPlans/s1'), { ...p, examDate: 'soon' }));
+});

@@ -2234,6 +2234,7 @@ html.ea-dark .sh-time{background:#2B3AA0}
 .sh-time b{font-size:20px}.sh-time span{font-size:13px;font-weight:700;color:#F7CD6B}
 .sh-class .hx-rt{flex:1 1 0}
 .sh-class .ah-btn{flex:none;padding:0 20px;font-family:inherit}
+.sh-fee{padding:8px 16px 16px;margin-top:6px}.sh-fee .ah-btn{width:100%;font-family:inherit}.sh-fee .ah-t b{font-size:17px}
 .sh-off{flex-basis:100%;margin:0;font-size:14px;font-weight:700;color:var(--red)}
 .hx-root .ea-goal,html:not(.ea-dark) body.ea-v2 .hx-root .ea-goal{background:none!important;color:var(--ink);box-shadow:none!important;border:0!important}
 .hx-root .ea-goal .ea-goal-top{display:flex;justify-content:flex-start;gap:13px;align-items:center;margin:0 0 14px}
@@ -2272,9 +2273,10 @@ html body .hx-root .ea-goal .ea-goal-week span.on{color:var(--blue)!important}
 
   homeCss();
   const next = (p.mocks || []).find(m => m.stage !== "done" && m.date && m.date >= localToday());
-  const [left, cls] = await Promise.all([
+  const [left, cls, fee] = await Promise.all([
     import("./test-history.js").then(m => m.testsLeft()).catch(() => ({})),
-    import("./classes.js").then(m => m.myNextClass()).catch(() => null)
+    import("./classes.js").then(m => m.myNextClass()).catch(() => null),
+    import("./ea-payments.js").then(m => m.myDue(me.uid)).catch(() => null)
   ]);
   const leftOf = k => left[k] && left[k].left != null ? left[k].left + " left" : ((p.counts || {})[k] || 0) + " done";
 
@@ -2313,6 +2315,20 @@ html body .hx-root .ea-goal .ea-goal-week span.on{color:var(--blue)!important}
     const g = S.add(hero, "button", "Start speaking", "ah-btn red");
     g.type = "button";
     g.addEventListener("click", () => S.go("speaking"));
+  }
+
+  // fee: 3 days before the Pay by date, until it is paid
+  if (fee) {
+    const c = S.add(L, "section", null, "ah-c sh-fee");
+    const r = S.add(c, "div", null, "ah-row");
+    S.chip(r, "wallet", "red");
+    const x = S.add(r, "div", null, "ah-t wrap");
+    const sum = "৳" + fee.due.toLocaleString("en-IN"), n = Math.abs(fee.days), day = n + (n === 1 ? " day" : " days");
+    S.add(x, "b", fee.days < 0 ? sum + ", late by " + day : fee.days === 0 ? sum + " to pay today" : sum + " to pay in " + day);
+    S.add(x, "small", "Pay by " + new Date(fee.date + "T00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", ""));
+    const pay = S.add(c, "button", "Pay or see my payments", "ah-btn red");
+    pay.type = "button";
+    pay.addEventListener("click", () => S.go("myPayments"));
   }
 
   // next online class

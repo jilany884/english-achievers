@@ -1363,6 +1363,131 @@ service cloud.firestore {
         safeText(request.resource.data.note);
       allow delete: if isAdmin();
     }
+    // Fee reminders: "Send now" from Payments; the GitHub sender adds the rest
+    match /feeReminders/{uid} {
+      allow read: if isAdmin() || isStaffWith('payments');
+      allow create, update: if (isAdmin() || isStaffWith('payments')) &&
+        request.resource.data.uid == uid &&
+        request.resource.data.askedAt == request.time &&
+        request.resource.data.askedBy == request.auth.uid &&
+        (resource == null
+          ? request.resource.data.keys().hasOnly(['uid', 'askedAt', 'askedBy'])
+          : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'askedAt', 'askedBy']));
+      allow delete: if false;
+    }
+
+    // ---------- ENQUIRIES (people who asked about a course): Admin only
+    match /enquiries/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() &&
+        safeText(request.resource.data.name) && request.resource.data.name.size() <= 60 &&
+        safeText(request.resource.data.phone) && request.resource.data.phone.size() <= 20 &&
+        safeText(request.resource.data.note) && request.resource.data.note.size() <= 300 &&
+        request.resource.data.state in ['open', 'admitted', 'lost'];
+    }
+
+    // ---------- NEED HELP: the last talk with a student. The student cannot see it.
+    match /studentCare/{uid} {
+      allow read: if isAdmin() || teacherHasBatch(resource.data.batchId);
+      allow create, update: if (isAdmin() || teacherHasBatch(request.resource.data.batchId)) &&
+        request.resource.data.keys().hasOnly(['uid', 'batchId', 'note', 'by', 'byName', 'at']) &&
+        request.resource.data.uid == uid &&
+        get(/databases/$(database)/documents/users/$(uid)).data.batchId == request.resource.data.batchId &&
+        request.resource.data.by == request.auth.uid &&
+        request.resource.data.at == request.time &&
+        safeText(request.resource.data.note) && request.resource.data.note.size() <= 200 &&
+        safeText(request.resource.data.byName) && request.resource.data.byName.size() <= 60;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- MARKS on a student's writing (teacher's red and green lines)
+    match /writingMarks/{attemptId} {
+      allow read: if isAdmin() ||
+        (isTeacher() && (resource == null || teacherHasBatch(resource.data.batchId))) ||
+        (isStudent() && resource != null && resource.data.studentId == request.auth.uid);
+      allow create, update: if (isAdmin() || teacherHasBatch(request.resource.data.batchId)) &&
+        request.resource.data.keys().hasOnly(['studentId', 'batchId', 'marks', 'by', 'byName', 'at']) &&
+        get(/databases/$(database)/documents/practiceAttempts/$(attemptId)).data.studentId == request.resource.data.studentId &&
+        get(/databases/$(database)/documents/practiceAttempts/$(attemptId)).data.batchId == request.resource.data.batchId &&
+        request.resource.data.marks is list && request.resource.data.marks.size() <= 80 &&
+        request.resource.data.by == request.auth.uid &&
+        request.resource.data.at == request.time &&
+        safeText(request.resource.data.byName);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- MODEL ANSWER of a Writing question (id = practiceItems id)
+    // A student reads it only after sending the answer, or (showWhen
+    // 'marked') only after the teacher gave the band.
+    match /modelAnswers/{practiceId} {
+      function mySent() {
+        return /databases/$(database)/documents/practiceAttempts/$(practiceId + '_' + request.auth.uid);
+      }
+      allow read: if isAdmin() || isTeacher() ||
+        (isStudent() && resource != null && exists(mySent()) &&
+          (resource.data.showWhen == 'sent' || get(mySent()).data.status == 'reviewed'));
+      allow create, update: if (isAdmin() || isTeacher()) &&
+        request.resource.data.keys().hasOnly(['text', 'band', 'why', 'showWhen', 'by', 'byName', 'at']) &&
+        request.resource.data.text is string && request.resource.data.text.size() >= 20 && request.resource.data.text.size() <= 8000 &&
+        request.resource.data.band is number && request.resource.data.band >= 1 && request.resource.data.band <= 9 &&
+        request.resource.data.why is string && request.resource.data.why.size() <= 2000 &&
+        request.resource.data.showWhen in ['sent', 'marked'] &&
+        request.resource.data.by == request.auth.uid &&
+        request.resource.data.at == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- ASK THE TEACHER
+    // id = uid_YYYYMMDD_1 … uid_YYYYMMDD_5 (Bangladesh day), so 5 a day at most.
+    // Nobody can change or delete a question; the answer is added once more or corrected.
+    match /questions/{id} {
+      function bdDay() {
+        let t = request.time + duration.value(6, 'h');
+        return string(t.year() * 10000 + t.month() * 100 + t.day());
+      }
+      allow read: if isAdmin() ||
+        (isStudent() && (resource == null ? id.matches(request.auth.uid + '_.*') : resource.data.uid == request.auth.uid)) ||
+        (resource != null && teacherHasBatch(resource.data.batchId));
+      allow create: if isStudent() && !isWalkIn() &&
+        id.matches(request.auth.uid + '_' + bdDay() + '_[1-5]') &&
+        request.resource.data.keys().hasOnly(['uid', 'name', 'batchId', 'about', 'text', 'at', 'state']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.batchId == userProfile().batchId &&
+        request.resource.data.name == userProfile().name &&
+        request.resource.data.text is string && request.resource.data.text.size() >= 3 && request.resource.data.text.size() <= 600 &&
+        request.resource.data.about is string && request.resource.data.about.size() <= 120 &&
+        request.resource.data.state == 'open' &&
+        request.resource.data.at == request.time;
+      allow update: if (isAdmin() || teacherHasBatch(resource.data.batchId)) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'answeredBy', 'answeredByName', 'answeredAt', 'state']) &&
+        request.resource.data.state == 'answered' &&
+        request.resource.data.answer is string && request.resource.data.answer.size() >= 1 && request.resource.data.answer.size() <= 2000 &&
+        request.resource.data.answeredBy == request.auth.uid &&
+        request.resource.data.answeredAt == request.time;
+      allow delete: if false;
+    }
+    // an answer for the whole batch: without the name of the student who asked
+    match /batchAnswers/{id} {
+      allow read: if isAdmin() || teacherHasBatch(resource.data.batchId) || studentOwnsBatch(resource.data.batchId);
+      allow create, update: if (isAdmin() || teacherHasBatch(request.resource.data.batchId)) &&
+        request.resource.data.keys().hasOnly(['batchId', 'about', 'text', 'answer', 'by', 'byName', 'at']) &&
+        request.resource.data.by == request.auth.uid && request.resource.data.at == request.time &&
+        request.resource.data.text is string && request.resource.data.text.size() <= 600 &&
+        request.resource.data.answer is string && request.resource.data.answer.size() <= 2000;
+      allow delete: if isAdmin() || teacherHasBatch(resource.data.batchId);
+    }
+
+    // ---------- STUDY PLAN: exam date and hours a day, set by the student
+    match /studyPlans/{uid} {
+      allow read: if isAdmin() || isTeacher() || (isStudent() && request.auth.uid == uid);
+      allow create, update: if isStudent() && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['examDate', 'hours', 'updatedAt']) &&
+        request.resource.data.examDate is string && request.resource.data.examDate.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$') &&
+        request.resource.data.hours is number && request.resource.data.hours >= 1 && request.resource.data.hours <= 6 &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() || (isStudent() && request.auth.uid == uid);
+    }
+
     // One payment = one money receipt. Never changed; only the Admin can delete.
     match /payments/{id} {
       allow read: if isAdmin() || isStaffWith('payments') ||

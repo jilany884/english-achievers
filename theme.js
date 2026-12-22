@@ -100,7 +100,7 @@ const PAGE_ICON = {
   adminAccountHistory: "user", adminBatchProgress: "chart", adminReports: "download", adminBugs: "bug", adminComplaints: "megaphone", adminPromos: "sparkles",
   adminFiles: "folder", adminMonitor: "activity", adminTestResults: "bars",
   // LMS additions
-  adminPayments: "wallet", myPayments: "wallet", adminCourses: "layers", myCourses: "layers", adminShortCourses: "flame", shortCourses: "flame",
+  adminPayments: "wallet", adminEnquiries: "phone", adminCare: "help", myPayments: "wallet", adminCourses: "layers", myCourses: "layers", adminShortCourses: "flame", shortCourses: "flame",
   adminSettings: "settings", adminStaff: "key", adminBackup: "database", leaderboard: "trophy", myBadges: "medal",
   studyFiles: "folder"
 };

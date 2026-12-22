@@ -340,6 +340,44 @@ await step("due", async () => {
   }
 });
 
+// 10b. Fee reminders (Payments > Reminders). By itself 10 am - 12 noon: 3 days
+//      before the Pay by date, on the day, and 1, 4, 7 and 10 days late.
+//      "Send now" is sent at the next run. A paid fee is never reminded.
+await step("fee reminder", async () => {
+  const tellFee = async (uid, fee, days, id) => {
+    const u = (await db.collection("users").doc(uid).get()).data();
+    if (!u || u.role !== "student" || u.status !== "active") return;
+    const paid = list(await db.collection("payments").where("studentId", "==", uid).get()).reduce((n, p) => n + (Number(p.amount) || 0), 0);
+    const due = (Number(fee.courseFee) || 0) - (Number(fee.discount) || 0) - paid;
+    if (!(due > 0)) return;
+    const sum = "৳" + due.toLocaleString("en-IN");
+    const day = fee.dueDate ? new Date(fee.dueDate + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "") : "";
+    const [title, body] = days === null ? ["Course fee", sum + " is left to pay."]
+      : days > 0 ? ["Fee due in " + days + (days === 1 ? " day" : " days"), sum + " is left. Pay by " + day + "."]
+      : days === 0 ? ["Your fee is due today", sum + " is left. Pay at the office or online."]
+      : ["Your fee is late", sum + " was due on " + day + ". Please pay soon."];
+    const before = made;
+    await note(id, uid, "payment", title, body, "myPayments");
+    if (made > before) await db.collection("feeReminders").doc(uid).set({ uid, lastAt: Timestamp.fromMillis(now), lastKind: days === null ? "asked" : days > 0 ? "before" : days === 0 ? "day" : "late" }, { merge: true });
+  };
+  const today = ymd(dhaka(now));
+  const daysTo = d => Math.round((new Date(d + "T00:00:00Z") - new Date(today + "T00:00:00Z")) / 864e5);
+  const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+  const set = (await db.collection("appSettings").doc("feeReminder").get()).data() || {};
+  const h = dhaka(now).getUTCHours();
+  if (h >= 10 && h < 12 && (set.before || set.day || set.late)) {
+    const on = n => ymd(new Date(dhaka(now).getTime() + n * 864e5));
+    const dates = [...(set.before ? [on(3)] : []), ...(set.day ? [on(0)] : []), ...(set.late ? [on(-1), on(-4), on(-7), on(-10)] : [])];
+    for (const f of list(await db.collection("studentFees").where("dueDate", "in", dates).get())) {
+      await tellFee(f.id, f, daysTo(f.dueDate), "fee_" + f.id + "_" + f.dueDate + "_" + today);
+    }
+  }
+  for (const r of await newer("feeReminders", "askedAt")) {
+    const f = (await db.collection("studentFees").doc(r.id).get()).data();
+    if (f) await tellFee(r.id, f, isDay(f.dueDate) ? daysTo(f.dueDate) : null, "feeask_" + r.id + "_" + ms(r.askedAt));
+  }
+});
+
 // 11. Speaking Partner report → admins
 await step("partner report", async () => {
   for (const r of await newer("partnerReports", "at")) {
