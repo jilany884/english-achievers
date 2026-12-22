@@ -107,7 +107,7 @@ function style() {
 .tl button{font-family:inherit}
 .tl-bar{display:flex;gap:8px;align-items:center;margin:0 0 9px;flex-wrap:wrap}
 .tl-search{flex:1;min-width:170px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #DDE2EE;border-radius:12px;padding:0 12px;color:#8A93AB}
-.tl-search input{flex:1;border:0!important;outline:0;padding:11px 0!important;margin:0!important;font-size:14px;background:transparent;box-shadow:none!important;min-width:0;width:auto!important;color:#10173A}
+.tl-search input{flex:1;border:0!important;border-radius:0!important;outline:0!important;padding:11px 0!important;margin:0!important;font-size:14px;background:transparent!important;box-shadow:none!important;min-width:0;width:auto!important;color:#10173A}
 .tl-new{display:flex;align-items:center;gap:6px;background:#283593;color:#fff;border:0;border-radius:12px;padding:11px 14px;font-weight:700;font-size:13.5px;cursor:pointer;white-space:nowrap}
 .tl-new.on{background:#E8EDFF;color:#283593}
 .tl-sel{appearance:auto;background:#fff;border:1px solid #DDE2EE;border-radius:12px;padding:9px 10px!important;margin:0!important;font-size:13px;font-weight:600;color:#1C2340;width:auto!important;max-width:190px}
@@ -146,6 +146,15 @@ function style() {
 .tl-kebab{border:0;background:transparent;color:#5B6478;padding:6px;border-radius:8px;cursor:pointer;display:flex;flex:none}
 .tl-kebab:hover{background:#EEF1F7}
 .tl-edit{display:none}
+html.ea-dark #pageContent .tl-search input.tl-q,html.ea-dark #pageContent .tl-search input.tl-q:focus{background:transparent!important;background-color:transparent!important;border:0!important;box-shadow:none!important}
+.tl-search:focus-within{border-color:#526BEE}
+.tl-page{padding:5px}
+.tl-page .tl-pt{margin:14px 0 2px;font-size:21px;font-weight:800;color:#141C5E;overflow-wrap:anywhere}
+.tl-page .tl-ps{margin:0 0 4px;font-size:13px;color:#7A839B}
+.tl-pback{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:12px;padding:11px 15px;background:#ECEEFB;color:#1A2270;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+html.ea-dark .tl-page .tl-pt{color:#EEF0FA}
+html.ea-dark .tl-page .tl-ps{color:#9AA3C7}
+html.ea-dark .tl-pback{background:#252C5A;color:#C3CBFF}
 .tl-x{padding:0 13px 6px;border-bottom:1px solid #F0F2F8;background:#FAFBFE}
 .tl-ud{display:flex;gap:4px;flex:none;align-items:center}
 .tl-ud button{width:32px;height:30px;border-radius:8px;border:0;background:#E8EDFF;color:#283593;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
@@ -209,6 +218,8 @@ function sheetItem(box, iconName, text, sub, cls) {
 // =====================================================
 // MAIN
 // =====================================================
+let comeBack = null;        // after saving: show the same test in the list again
+
 export async function organiseTests(o) {
   style();
   const skill = o.skill;
@@ -245,6 +256,7 @@ export async function organiseTests(o) {
   sWrap.innerHTML = ic("search", 16);
   const search = add(sWrap, "input");
   search.type = "search";
+  search.className = "tl-q";              // page-skin.js draws a box around inputs without a class
   search.placeholder = "Search " + (o.label || skill).toLowerCase() + " tests…";
   const newBtn = btn(bar1, ic("plus", 16, 2.5) + "<span>New</span>", "tl-new");
   if (form) {
@@ -475,7 +487,51 @@ export async function organiseTests(o) {
     const find = word => buttons.find(b => new RegExp("^\\W*" + word + "\\b", "i").test((b.textContent || "").trim()));
     return { card, edit: find("Edit"), del: find("Delete") };
   }
+  // Edit opens on its own page: everything else in the page is hidden until "Back"
+  const forms = new Map();                 // a form closed without saving keeps what was typed
+  function openPage(it) {
+    const host = document.getElementById("pageContent");
+    let pc = forms.get(it.id);
+    if (!pc) { pc = pageCard(it); forms.set(it.id, pc); }
+    // "All tests" page (no form of its own): its Edit button goes to the Listening / Reading… page
+    if (!o.form || !host || !host.contains(root) || !pc.edit) return false;
+    const y = window.scrollY;
+    const page = document.createElement("div");
+    page.className = "tl-page";
+    const back = btn(page, "← Back to " + (o.label || "all") + " tests", "tl-pback");
+    add(page, "div", "Edit: " + (niceTitle(it.title) || "Test"), "tl-pt");
+    add(page, "p", "Changes are saved only when you press Save.", "tl-ps");
+    pc.card.style.margin = "10px 0";
+    page.appendChild(pc.card);
+    const hidden = [...host.children, document.getElementById("adTabs")].filter(Boolean)
+      .map(el => [el, el.style.display]);
+    hidden.forEach(([el]) => { el.style.display = "none"; });
+    host.appendChild(page);
+    if (!pc.opened) { pc.opened = true; pc.edit.click(); }
+    pc.edit.style.display = "none";        // the form is already open here
+    window.scrollTo(0, 0);
+    const close = () => {
+      watch.disconnect();
+      page.remove();
+      hidden.forEach(([el, d]) => { el.style.display = d; });
+    };
+    // saved or deleted: the page draws its list again, so this form is finished
+    const watch = new MutationObserver(() => {
+      if (list.contains(root)) return;
+      close();
+      comeBack = { skill, id: it.id };
+    });
+    watch.observe(list, { childList: true });
+    back.addEventListener("click", () => {
+      close();
+      window.scrollTo(0, y);
+      setTimeout(() => window.scrollTo(0, y), 80);   // the phone's Back button moves the page once more
+    });
+    return true;
+  }
+
   function openCard(r, it, what) {
+    if (what === "edit" && openPage(it)) return;
     const next = r.nextElementSibling;
     if (next && next.classList.contains("tl-x")) { next.remove(); return; }
     const x = document.createElement("div");
@@ -669,4 +725,9 @@ export async function organiseTests(o) {
 
   drawFolderSel();
   draw();
+  if (comeBack && comeBack.skill === skill && o.form) {
+    const r = [...root.querySelectorAll(".tl-r")].find(x => x.dataset.id === comeBack.id);
+    if (r) r.scrollIntoView({ block: "center" });
+    comeBack = null;
+  }
 }
