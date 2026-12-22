@@ -31,12 +31,15 @@ function style() {
 #bottomNav.ea-notch > *{order:var(--ea-o,9);flex:1 1 0!important;min-width:0;position:relative;background:none!important;
   transition:transform .35s cubic-bezier(.4,0,.2,1)}
 #bottomNav.ea-notch > * .ea-nav-ic{transition:all .35s cubic-bezier(.4,0,.2,1);box-sizing:border-box}
-#bottomNav.ea-notch > .ea-up{transform:translateY(-30px)}
-#bottomNav.ea-notch > .ea-up .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;margin:0 auto 4px!important;
+/* the raised circle sticks out above the bar without making the bar taller */
+#bottomNav.ea-notch > .ea-up .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;
+  margin:calc(var(--ea-ich,24px) - 58px - 4px) auto 4px!important;
   background:linear-gradient(135deg,#C8102E,#E0314B);color:#fff!important;box-shadow:0 8px 18px rgba(200,16,46,.35);border:4px solid #fff}
 #bottomNav.ea-notch > .ea-up .ea-nav-ic svg{stroke:#fff}
 #bottomNav.ea-notch > .ea-up small{color:#C8102E!important;font-weight:800}
 html.ea-dark #bottomNav.ea-notch::before{background:#1A2040}
+/* room at the end of each page, so the raised circle never hides the last lines */
+body.ea-notch-on footer{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
 html.ea-dark #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#0E1226}
 html.ea-dark #bottomNav.ea-notch > .ea-up small{color:#FF7A8E!important}
 }
@@ -71,6 +74,7 @@ function arrange() {
   });
   const off = () => {
     nav.classList.remove("ea-notch");
+    document.body.classList.remove("ea-notch-on");
     all.forEach(b => { b.classList.remove("ea-up"); b.style.removeProperty("--ea-o"); });
   };
   // "v2" look (test site) on tablets and laptops: the menu is a side rail, no notch
@@ -81,6 +85,7 @@ function arrange() {
     if (extra) extra.remove();
     [others0[0], others0[1], home, others0[2], others0[3]].forEach((b, i) => b.style.setProperty("--ea-o", String(i)));
     nav.classList.add("ea-notch");
+    document.body.classList.add("ea-notch-on");
     place();
     return;
   }
@@ -105,6 +110,7 @@ function arrange() {
   const list = [others[0], others[1], extra, others[2]];
   [list[0], list[1], home, list[2], list[3]].forEach((b, i) => b.style.setProperty("--ea-o", String(i)));
   nav.classList.add("ea-notch");
+  document.body.classList.add("ea-notch-on");
   place();
 }
 
@@ -118,6 +124,11 @@ function place() {
   if (!up) up = lastUp && btns.includes(lastUp) ? lastUp : btns.find(b => b.dataset.page === "dashboard");
   if (!up) return;
   lastUp = up;
+  const plain = btns.find(b => b !== up && b.querySelector(".ea-nav-ic"));
+  if (plain) {
+    const h = Math.round(plain.querySelector(".ea-nav-ic").getBoundingClientRect().height) + "px";
+    if (nav.style.getPropertyValue("--ea-ich") !== h) nav.style.setProperty("--ea-ich", h);
+  }
   btns.forEach(b => { if (b.classList.contains("ea-up") !== (b === up)) b.classList.toggle("ea-up", b === up); });
   const r = up.getBoundingClientRect(), nr = nav.getBoundingClientRect();
   const x = Math.round(r.left - nr.left + r.width / 2) + "px";
@@ -131,11 +142,20 @@ function light(page) {
     b.classList.toggle("ea-active", b.dataset.page === page));
   place();
 }
+// Admin page tabs (e.g. "All tests · Mock tests") belong to one group of pages:
+// hide them when a page outside that group is opened.
+function tabsFor(page) {
+  const bar = document.getElementById("adTabs");
+  if (!bar || bar.style.display === "none") return;
+  const pages = [...bar.querySelectorAll("[data-page]")].map(x => x.dataset.page);
+  if (!pages.includes(page)) bar.style.display = "none";
+}
 document.addEventListener("pointerdown", e => {
   if (e.target.closest("#backBtn")) { light("dashboard"); return; }
   const b = e.target.closest("[data-page]");
   if (!b || b.dataset.page === "adMenu") return;
   light(b.dataset.page);
+  tabsFor(b.dataset.page);
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" && e.key !== " ") return;

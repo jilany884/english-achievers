@@ -45,7 +45,7 @@ function ymd(d) {
 }
 const today = () => ymd(new Date());
 function ago(t) {
-  if (!t) return "";
+  if (!t) return "just now";             // saved a moment ago: the server time is not back yet
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return "just now";
   if (m < 60) return m + " min ago";

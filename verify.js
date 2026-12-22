@@ -587,10 +587,10 @@ onAuthStateChanged(auth, async user => {
       border:1.5px solid #E1E5F2!important;background:#fff!important;font-size:15px;box-sizing:border-box;color:#10173A}
     #authSection .ea-field input:focus,#authSection .ea-field select:focus{border-color:#283593!important;box-shadow:0 0 0 4px rgba(40,53,147,.12);outline:none}
     .ea-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:0;background:none;color:#141C5E;padding:6px;cursor:pointer;line-height:0}
-    .ea-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 16px}
-    .ea-row label{display:flex!important;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#10173A;cursor:pointer;margin:0;position:static!important;width:auto!important;height:auto!important;clip:auto!important}
-    .ea-row input{width:20px;height:20px;margin:0;accent-color:#283593}
-    .ea-row button{border:0;background:none;color:#283593;font-weight:700;font-size:14px;cursor:pointer;padding:0;font-family:inherit}
+    .ea-lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 16px}
+    .ea-lrow label{display:flex!important;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#10173A;cursor:pointer;margin:0;position:static!important;width:auto!important;height:auto!important;clip:auto!important}
+    .ea-lrow input{width:20px;height:20px;margin:0;accent-color:#283593}
+    .ea-lrow button{border:0;background:none;color:#283593;font-weight:700;font-size:14px;cursor:pointer;padding:0;font-family:inherit}
     #eaForgot,#eaRemember{display:none!important}
     #authSection #authSubmit{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;border-radius:14px;font-size:18px;font-weight:800;
       background:linear-gradient(135deg,#1A2270 0%,#283593 55%,#3949AB 100%);box-shadow:0 12px 24px rgba(26,34,112,.35);border:0;color:#fff}
@@ -618,7 +618,7 @@ onAuthStateChanged(auth, async user => {
       body.ea-auth-on:not(.ea-auth-reg) #authSection .auth-tabs{margin-bottom:12px;padding:4px}
       body.ea-auth-on:not(.ea-auth-reg) .ea-field{margin:0 0 10px}
       body.ea-auth-on:not(.ea-auth-reg) #authSection .ea-field input{padding-top:12px!important;padding-bottom:12px!important}
-      body.ea-auth-on:not(.ea-auth-reg) .ea-row{margin:0 0 12px}
+      body.ea-auth-on:not(.ea-auth-reg) .ea-lrow{margin:0 0 12px}
       body.ea-auth-on:not(.ea-auth-reg) #authSection #authSubmit{padding:13px;font-size:17px}
       body.ea-auth-on:not(.ea-auth-reg) #eaGoogle button{padding:10px!important}
       body.ea-auth-on:not(.ea-auth-reg) .ea-safe,
@@ -710,7 +710,7 @@ onAuthStateChanged(auth, async user => {
 
     // "Remember me" + "Forgot password?" on one row
     const row = document.createElement("div");
-    row.className = "ea-row";
+    row.className = "ea-lrow";
     const lab = document.createElement("label");
     const cb = document.createElement("input");
     cb.type = "checkbox";

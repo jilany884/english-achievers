@@ -32,6 +32,8 @@ const CSS = `
 .ea-stat.green i{background:#E4F5EC;color:#17724B}
 .ea-stat b{display:block;font-size:21px;line-height:1.15;color:#141C5E}
 .ea-stat span{display:block;font-size:12.5px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ea-stat > div{min-width:0;flex:1 1 auto}
+@media (max-width:520px){.ea-stat{padding:12px;gap:10px}.ea-stat i{width:34px;height:34px}.ea-stat span{white-space:normal;line-height:1.3}}
 .ea-panel{background:#fff;border:1px solid #E3E6F3;border-radius:18px;padding:16px;margin:0 0 16px}
 .ea-panel h3{margin:0 0 4px;font-size:17px;color:#141C5E}
 .ea-panel > p{margin:0 0 6px;color:#5A6482;font-size:13.5px}
