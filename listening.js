@@ -411,6 +411,13 @@ function labelFor(q, k) {
     : String.fromCharCode(65 + k);
 }
 
+// Map / plan questions: the choices are just the letters (A = "A", B = "B" …),
+// so a list of choices would only repeat them
+function onlyLetters(q) {
+  return !!q.lettersOnly || (q.type === "MATCH" && (q.options || []).length > 0 &&
+    q.options.every((o, k) => String(o).trim().toUpperCase() === labelFor(q, k).toUpperCase()));
+}
+
 function labelsOf(q) {
   return (q.options || []).map((o, k) => labelFor(q, k));
 }
@@ -683,7 +690,7 @@ function answerLabel(q, value) {
   }
   if (q.type === "MCQ" || q.type === "MATCH") {
     const k = labelsOf(q).findIndex(l => l.toLowerCase() === String(value).toLowerCase());
-    return k >= 0 ? labelsOf(q)[k] + (q.lettersOnly ? "" : ") " + q.options[k]) : String(value);
+    return k >= 0 ? labelsOf(q)[k] + (onlyLetters(q) ? "" : ") " + q.options[k]) : String(value);
   }
   return String(value);
 }
@@ -1642,7 +1649,7 @@ function runTest(item, me, fromStart) {
       if (q.image) showChart(add(paper, "div", "", "margin:0 0 12px"), q.image, "picture");
 
       // Matching: show the list of choices once per group
-      if (q.type === "MATCH" && !q.lettersOnly && !sameOptions(q, lastMatch)) {
+      if (q.type === "MATCH" && !onlyLetters(q) && !sameOptions(q, lastMatch)) {
         const box = add(paper, "div", "",
           "padding:12px 14px;margin:4px 0 12px;border:1px solid #CFC4A8;border-radius:8px;" +
           "background:#FFFCF4");
