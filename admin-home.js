@@ -192,7 +192,7 @@ const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 
 const MENU = [
   ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments", "adminEnquiries"]],
-  ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking",
+  ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "modelAnswers",
     "manageMaterials", "videoLessons", "adminHomework"]],
   ["MONITORING", ["adminTestResults", "adminCare", "adminAuditLogs", "adminBugs", "adminComplaints"]],
   ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],

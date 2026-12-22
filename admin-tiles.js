@@ -26,6 +26,7 @@
     adminComplaints: "Complaints & feedback",
     adminPromos: "Batch, mock & offer pop-ups",
     adminEnquiries: "People who asked about a course",
+    modelAnswers: "Good answers for Writing questions",
     adminCare: "Missed classes, homework, lower band",
     adminPayments: "Fees, payments & receipts",
     adminStaff: "Office staff & their jobs",

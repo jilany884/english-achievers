@@ -267,7 +267,7 @@ const running = pc => document.body.classList.contains("ea-exam-on") || /⏱\s*\
 const NAME = {
   "My Assignments": "Homework", "Manage Students": "Students", "Payments & Fees": "Payments", "Class Routine": "Class routine",
   "Homework Monitoring": "Homework", "Reports & Data Export": "Reports", "Notice Board": "Notices", "Manage IELTS Tests": "IELTS tests",
-  "Score & Review": "Score answers", "Video Lessons": "Video lessons", "My Results": "My results", "My Payments": "My payments", "Mock Test": "Mock tests", "Need help": "Need help", "Enquiries": "Enquiries", "New enquiry": "New enquiry", "Enquiry": "Enquiry"
+  "Score & Review": "Score answers", "Video Lessons": "Video lessons", "My Results": "My results", "My Payments": "My payments", "Mock Test": "Mock tests", "Need help": "Need help", "Enquiries": "Enquiries", "Model answers": "Model answers", "Model answer": "Model answer", "New enquiry": "New enquiry", "Enquiry": "Enquiry"
 };
 const HEAD = ".ea-ahead h2,.ea-phead h2,h2.tp-title,h2.cl-title,h2.vl-title,h2.ta-title,.auth-card > h2,.mk-hero h2";
 const EMOJI = /^\s*(?:[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}](?:[\u{FE0F}\u{1F3FB}-\u{1F3FF}]|\u{200D}\p{Extended_Pictographic}\u{FE0F}?)*\s*)+/u;

@@ -34,7 +34,7 @@ const MENU = {
       ["teacherSubmissions", "Submissions"], ["teacherMock", "Mock tests"], ["teacherNotices", "Notices"]]],
     ["STUDENTS", [["teacherStudents", "Students"], ["teacherProfiles", "Student profiles"], ["teacherProgress", "Progress"], ["teacherCare", "Need help"]]],
     ["RESULTS", [["teacherListening", "Listening"], ["teacherReading", "Reading"], ["teacherWriting", "Writing"], ["teacherSpeaking", "Speaking"]]],
-    ["MATERIALS", [["manageMaterials", "Vocab & Grammar"], ["videoLessons", "Videos"], ["studyFiles", "Study files"], ["leaderboard", "Leaderboard"]]],
+    ["MATERIALS", [["modelAnswers", "Model answers"], ["manageMaterials", "Vocab & Grammar"], ["videoLessons", "Videos"], ["studyFiles", "Study files"], ["leaderboard", "Leaderboard"]]],
     ["ACCOUNT", [["profile", "My profile"]]]
   ],
   staff: [
@@ -42,8 +42,8 @@ const MENU = {
     ["OFFICE", [["adminPayments", "Payments & Fees"], ["staffStudents", "Students"]]]
   ]
 };
-const ALWAYS = new Set(["dashboard", "profile", "teacherScore", "teacherBatches", "teacherCare"]);
-const ICON_EXTRA = { teacherCare: "help", teacherScore: "check", cambridge: "sparkles", myMistakes: "repeat", speakingPartner: "users", videoLessons: "video",
+const ALWAYS = new Set(["dashboard", "profile", "teacherScore", "teacherBatches", "teacherCare", "modelAnswers"]);
+const ICON_EXTRA = { teacherCare: "help", modelAnswers: "award", teacherScore: "check", cambridge: "sparkles", myMistakes: "repeat", speakingPartner: "users", videoLessons: "video",
   staffStudents: "users" };
 const pageIcon = (p, s) => ICON_EXTRA[p] ? icon(ICON_EXTRA[p], s) : iconFor(p, s);
 

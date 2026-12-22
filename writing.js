@@ -16,6 +16,7 @@ import { cambridgePicker } from "./ea-cambridge.js";
 import { serialSort } from "./ea-order.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
+import { markPanel, essayExtras, usualMistakes, openModels } from "./ea-marks.js";
 import { practiceAllowed, attemptRef, addUsage, isCambridge, walkInOn, walkInBanner, walkInHides } from "./quota.js";
 const $ = id => document.getElementById(id);
 
@@ -811,6 +812,7 @@ function renderAttemptList(box, attempts, options) {
     return;
   }
 
+  if (options.mode === "student") usualMistakes(add(box, "div"), sorted).catch(() => {});
   sorted.forEach(attempt => {
     box.appendChild(buildAttemptCard(attempt, options));
   });
@@ -898,7 +900,25 @@ function buildAttemptCard(a, options) {
     }
   }
 
+  if (options.mode === "student" && !paper) essayExtras(card, a).catch(e => console.error("Marks:", e));
+
   if (options.mode === "review") {
+    if (!paper && a.answerText) {
+      const holder = add(card, "div");
+      const open = add(card, "button", "Mark mistakes in the answer", BTN + ";width:100%;margin:8px 0 0");
+      open.type = "button";
+      open.addEventListener("click", () => {
+        if (holder.firstChild) {
+          holder.textContent = "";
+          open.style.cssText = BTN + ";width:100%;margin:8px 0 0";
+          open.textContent = "Mark mistakes in the answer";
+        } else {
+          open.textContent = "Close marking";
+          open.style.cssText = GREY_BTN + ";width:100%;margin:8px 0 0";
+          markPanel(holder, a);
+        }
+      });
+    }
     addReviewForm(card, a);
   }
 
@@ -994,9 +1014,11 @@ async function renderReviews(container) {
       <option value="reviewed">Scored</option>
       <option value="">All</option>
     </select>
+    <button id="wrModels" type="button" style="${GREY_BTN};width:100%">Model answers</button>
     <div id="wrCount" style="margin:8px 0;font-weight:bold"></div>
     <div id="wrList">Loading attempts...</div>
   `;
+  $("wrModels").addEventListener("click", () => openModels());
 
   const batchSelect = $("wrBatch");
   const statusSelect = $("wrStatus");

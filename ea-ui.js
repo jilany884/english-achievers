@@ -32,7 +32,7 @@ export const many = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 export const money = n => "৳" + (Number(n) || 0).toLocaleString("en-IN");
 export const clean = (v, n) => String(v || "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n || 100);
 
-function css() {
+export function css() {
   if ($("uxCss")) return;
   const s = document.createElement("style");
   s.id = "uxCss";
