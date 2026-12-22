@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, increment } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, increment, collection, query, where, getDocs } from 'firebase/firestore';
 
 let env;
 
@@ -663,4 +663,33 @@ test('study plan: the student sets only their own', async () => {
   await assertFails(getDoc(doc(as('s2'), 'studyPlans/s1')));
   await assertFails(setDoc(doc(as('s1'), 'studyPlans/s1'), { ...p, hours: 20 }));
   await assertFails(setDoc(doc(as('s1'), 'studyPlans/s1'), { ...p, examDate: 'soon' }));
+});
+
+test('new pages: the lists each role opens are allowed, other lists are not', async () => {
+  await seed(async db => {
+    const put = (p, d) => setDoc(doc(db, p), d);
+    await put('questions/s1_20261223_1', { uid: 's1', batchId: 'b1', state: 'open', text: 'x' });
+    await put('questions/s2_20261223_1', { uid: 's2', batchId: 'b2', state: 'open', text: 'x' });
+    await put('batchAnswers/x', { batchId: 'b1', text: 'x', answer: 'y' });
+    await put('writingMarks/W1_s1', { studentId: 's1', batchId: 'b1', marks: [] });
+    await put('studentCare/s1', { uid: 's1', batchId: 'b1' });
+    await put('modelAnswers/W1', { text: 'x', showWhen: 'sent' });
+    await put('enquiries/e1', { state: 'open' });
+    await put('feeReminders/s1', { uid: 's1' });
+  });
+  const l = (u, c, ...w) => { const db = as(u); return getDocs(w.length ? query(collection(db, c), ...w) : collection(db, c)); };
+  await assertSucceeds(l('s1', 'questions', where('uid', '==', 's1')));
+  await assertSucceeds(l('s1', 'batchAnswers', where('batchId', '==', 'b1')));
+  await assertSucceeds(l('s1', 'writingMarks', where('studentId', '==', 's1')));
+  await assertSucceeds(l('t1', 'questions', where('batchId', '==', 'b1')));
+  await assertSucceeds(l('t1', 'questions', where('batchId', '==', 'b1'), where('state', '==', 'open')));
+  await assertSucceeds(l('t1', 'studentCare', where('batchId', '==', 'b1')));
+  await assertSucceeds(l('t1', 'modelAnswers'));
+  for (const c of ['questions', 'studentCare', 'enquiries', 'feeReminders', 'modelAnswers', 'batchAnswers']) await assertSucceeds(l('a1', c));
+  await assertFails(l('s1', 'questions'));
+  await assertFails(l('s1', 'questions', where('batchId', '==', 'b1')));
+  await assertFails(l('s1', 'modelAnswers'));
+  await assertFails(l('s1', 'batchAnswers', where('batchId', '==', 'b2')));
+  await assertFails(l('t1', 'questions', where('batchId', '==', 'b2')));
+  await assertFails(l('t1', 'enquiries'));
 });
