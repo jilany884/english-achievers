@@ -2,7 +2,9 @@
 // ENGLISH ACHIEVERS – ADMIN WELCOME BOX
 // The box at the top of the Admin home:
 //   - a clock, the date and a greeting
-//   - Sylhet hills behind it; the sky follows the time of day
+//   - Sylhet tea hills behind it (scene/*.webp: morning = Sreemangal and
+//     noon = Jaflong, free Pexels photos; evening and night made for this app); the
+//     picture follows the time of day. The drawn hills show until it is loaded
 //   - "jobs left" ring: approvals + answers to check + online payments
 //   - who is online, the next class (from the Class Routine)
 // admin-home.js calls welcomeBox(parent, info) and gives the numbers.
@@ -187,6 +189,12 @@ export function welcomeBox(parent, info) {
       part = p;
       box.dataset.part = p;
       back.innerHTML = sky(p);
+      const pic = new Image();
+      pic.alt = "";
+      pic.className = "aw-pic";
+      pic.decoding = "async";
+      pic.onload = () => { if (part === p) { back.appendChild(pic); box.classList.add("photo"); } };
+      pic.src = "scene/" + p + ".webp";
       hello.textContent = HELLO[p] + ", " + info.name;
     }
     classCard(cls, info.classes, d.getTime(), () => info.open(info.routine || "adminClasses"), info.noClass);
@@ -223,6 +231,13 @@ const CSS = `
 .aw[data-part=night] .aw-sky{background:linear-gradient(#070B2B,#141C5E 40%,#2B3A94 66%)}
 .aw-sky svg{position:absolute;left:0;top:0;height:236px;display:block}
 .aw-hills{width:100%}
+.aw.photo .aw-sky{height:100%}
+.aw-pic{position:absolute;left:0;top:0;width:100%;height:116%;object-fit:cover;object-position:64% 0;display:block}
+.aw.photo .aw-sky::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,16,48,.42),rgba(8,16,48,.12) 48%,transparent 70%),linear-gradient(transparent 38%,rgba(6,16,24,.30) 58%,rgba(6,16,24,.78) 100%)}
+.aw.photo[data-part=morning] .aw-sky::after{background:linear-gradient(90deg,rgba(8,16,48,.40),rgba(8,16,48,.22) 45%,transparent 68%),linear-gradient(transparent 45%,rgba(6,16,24,.25) 62%,rgba(6,16,24,.6) 100%)}
+.aw.photo .aw-l,.aw.photo .aw-ont{text-shadow:0 1px 4px rgba(4,10,34,.75)!important}
+.aw.photo .aw-date{color:#fff;text-shadow:0 1px 2px rgba(4,10,34,.9),0 0 10px rgba(4,10,34,.7)}
+.aw.photo .aw-ont{background:rgba(8,16,48,.5);border-radius:14px;padding:3px 11px}
 .aw-top{position:relative;display:flex;justify-content:space-between;gap:8px;padding:18px 16px 0 20px;min-height:148px}
 .aw-l{min-width:0}
 .aw[data-part=morning] .aw-l,.aw[data-part=noon] .aw-l{text-shadow:0 1px 3px rgba(11,47,102,.7)}
