@@ -17,6 +17,7 @@ import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore, Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { getMessaging } from "firebase-admin/messaging";
+import { sendMails, wantsMail } from "./mail.mjs";
 
 const SITE = process.env.SITE_URL || "https://app.englishachievers.com/";
 const TZ_OFFSET = 6 * 3600 * 1000;           // Bangladesh, UTC+6 all year
@@ -61,7 +62,7 @@ async function note(id, uid, kind, title, body, page) {
   if (!uid) return;
   const ref = db.collection("notifications").doc(id.replace(/\//g, "_").slice(0, 400));
   try {
-    await ref.create({ uid, kind, title, body: body || "", page: page || "dashboard", read: false, pushed: false, createdAt: FieldValue.serverTimestamp() });
+    await ref.create({ uid, kind, title, body: body || "", page: page || "dashboard", read: false, pushed: false, mail: wantsMail(id, kind), createdAt: FieldValue.serverTimestamp() });
     made++;
   } catch (e) {
     if (e.code !== 6) throw e;   // 6 = ALREADY_EXISTS → sent before
@@ -704,6 +705,9 @@ await step("push", async () => {
   for (const id of dead) await db.collection("pushTokens").doc(id).delete().catch(() => {});
   if (dead.size) log("removed", dead.size, "old phone token(s)");
 });
+
+// EMAIL: the important ones also by email (mail.mjs)
+await step("email", () => sendMails({ db, auth: getAuth(), now, Timestamp, site: SITE, log }));
 
 // =====================================
 // CLEAN UP: older than 14 days
