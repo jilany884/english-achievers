@@ -58,12 +58,14 @@ async function admins() {
 }
 
 // ---------- one notification (created once; second time is skipped)
+const kinds = {};       // for the log: how many of each kind, no names
 async function note(id, uid, kind, title, body, page) {
   if (!uid) return;
   const ref = db.collection("notifications").doc(id.replace(/\//g, "_").slice(0, 400));
   try {
     await ref.create({ uid, kind, title, body: body || "", page: page || "dashboard", read: false, pushed: false, mail: wantsMail(id, kind), createdAt: FieldValue.serverTimestamp() });
     made++;
+    kinds[kind] = (kinds[kind] || 0) + 1;
   } catch (e) {
     if (e.code !== 6) throw e;   // 6 = ALREADY_EXISTS → sent before
   }
@@ -748,5 +750,6 @@ await step("audio jobs", async () => {
 });
 
 await stateRef.set({ lastRun: Timestamp.fromMillis(now), lastMade: made, lastSent: sent, lastError: state.err || "" }, { merge: true });
+if (made) log("kinds:", Object.entries(kinds).map(([k, n]) => k + " " + n).join(", "));
 log(`Done: ${made} new notification(s), ${sent} phone message(s) sent.`);
 process.exit(0);
