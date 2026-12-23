@@ -25,3 +25,4 @@ N.forEach(n => { const k = n.kind + " → " + ((users[n.uid] || {}).role || "?")
 console.log("notifications of the last 14 days:"); Object.entries(by).forEach(([k, n]) => console.log(" ", n, k));
 const role = {}; Object.entries(users).forEach(([id, u]) => { const k = u.role + " " + u.status; role[k] = role[k] || [0, 0]; role[k][0]++; if (have.has(id)) role[k][1]++; });
 console.log("people / with a phone address:", JSON.stringify(role));
+// 1798002382
