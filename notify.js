@@ -90,6 +90,14 @@ const CSS = `
 .nt-empty{text-align:center;color:#5A6482;padding:40px 10px;font-size:14px}
 .nt-toast{position:fixed;left:12px;right:12px;top:12px;z-index:9600;max-width:440px;margin:0 auto;background:#1A2270;color:#fff;border-radius:16px;
   padding:12px 14px;box-shadow:0 12px 30px rgba(16,23,58,.35);display:flex;gap:10px;align-items:center;animation:ntIn .2s ease-out;cursor:pointer}
+.nt-ask{position:fixed;left:14px;right:14px;bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:9300;max-width:430px;margin:0 auto;background:#fff;color:#141C5E;
+  border-radius:24px;padding:18px;box-shadow:0 16px 44px rgba(12,18,56,.38);display:grid;grid-template-columns:auto 1fr;gap:4px 14px;box-sizing:border-box}
+.nt-aic{width:48px;height:48px;border-radius:16px;background:#E6E9FA;color:#2B3190;display:grid;place-items:center}
+.nt-at b{display:block;font-size:17px;line-height:1.3;color:#141C5E}
+.nt-at span{display:block;font-size:14.5px;line-height:1.45;color:#56608A;margin-top:3px}
+.nt-ab{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.nt-ab button{min-height:48px;margin:0;border:0;border-radius:15px;background:#EEF1FB;color:#141C5E;font:inherit;font-weight:700;font-size:15.5px;cursor:pointer}
+.nt-ab button.go{background:#C41E30;color:#fff}
 .nt-toast b{display:block;font-size:14px}
 .nt-toast span{display:block;font-size:12.5px;color:#C9CEF0}
 `;
@@ -526,6 +534,7 @@ onAuthStateChanged(auth, async user => {
   if (stopWatch) { stopWatch(); stopWatch = null; }
   drawCount();
   closePanel();
+  if ($("ntAsk")) $("ntAsk").remove();
   if (!user) return;
   try {
     const s = await getDoc(doc(db, "users", user.uid));
@@ -539,12 +548,50 @@ onAuthStateChanged(auth, async user => {
   watch(user.uid);
   waitTiles(0);
   deepLink();
-  // phone already allowed → refresh the token quietly (it can change)
+  // Phone already allowed → save this phone for this person at every login (logging
+  // out takes the phone away from the last one). Not asked yet → a card asks once.
   try {
-    if (window.eaNative && window.eaNative.isNative) { if (localStorage.getItem("eaPushOn") === "1") enablePush(false); }
-    else if (pushOk() && Notification.permission === "granted" && localStorage.getItem("eaPushOn") === "1") enablePush(false);
+    const st = window.eaNative && window.eaNative.isNative ? await window.eaNative.pushState() : pushOk() ? Notification.permission : "unsupported";
+    if (!me || me.uid !== user.uid) return;
+    if (st === "granted") enablePush(false).then(r => { if (r !== true) console.warn("Phone notifications:", r); });
+    else if (st === "default" || st.startsWith("prompt")) askLater(user.uid, 0);
   } catch (e) { /* ignore */ }
 });
+
+// "Get messages on this phone": on the home only, again after 7 days when closed
+function askLater(uid, n) {
+  let no = 0;
+  try { no = Number(localStorage.getItem("eaPushAsk")) || 0; } catch (e) { /* ignore */ }
+  if (Date.now() - no < 7 * 864e5 || n > 60) return;
+  setTimeout(() => {
+    if (!me || me.uid !== uid || $("ntAsk")) return;
+    const dash = $("dashboardSection");
+    if (!dash || dash.classList.contains("hidden") || $("ntShade")) return askLater(uid, n + 1);
+    css();
+    const c = add(document.body, "div", null, "nt-ask");
+    c.id = "ntAsk";
+    c.setAttribute("role", "dialog");
+    c.setAttribute("aria-label", "Phone notifications");
+    c.setAttribute("data-ea-nodark", "");
+    add(c, "div", null, "nt-aic").innerHTML = BELL;
+    const t = add(c, "div", null, "nt-at");
+    add(t, "b", "Get messages on this phone");
+    const s = add(t, "span", me.role === "student" ? "Class reminders, homework, results and notices, even when the app is closed." : "New answers, classes and notices, even when the app is closed.");
+    const r = add(c, "div", null, "nt-ab");
+    const later = add(r, "button", "Not now"), on = add(r, "button", "Turn on", "go");
+    later.type = on.type = "button";
+    later.addEventListener("click", () => { try { localStorage.setItem("eaPushAsk", String(Date.now())); } catch (e) { /* ignore */ } c.remove(); });
+    on.addEventListener("click", async () => {
+      on.disabled = true;
+      on.textContent = "Please wait…";
+      const ok = await enablePush(true);
+      if (ok === true) { s.textContent = "Done. Messages will come to this phone."; r.remove(); setTimeout(() => c.remove(), 3500); return; }
+      s.textContent = ok;
+      on.remove();
+      later.textContent = "Close";
+    });
+  }, n ? 3000 : 2500);
+}
 
 // The admin tiles are drawn a little later
 function waitTiles(n) {

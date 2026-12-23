@@ -100,7 +100,9 @@ function start() {
   // ---------- notifications
   const Push = P("PushNotifications");
   if (Push) {
-    Push.addListener("registration", t => { pendingToken.resolve && pendingToken.resolve(t.value); saveToken(t.value); });
+    Push.addListener("registration", t => {
+      saveToken(t.value).then(() => pendingToken.resolve && pendingToken.resolve(t.value), e => pendingToken.reject && pendingToken.reject(new Error("This phone could not be saved: " + (e.code || e.message))));
+    });
     Push.addListener("registrationError", err => { pendingToken.reject && pendingToken.reject(new Error((err && err.error) || "Registration failed")); });
     Push.addListener("pushNotificationActionPerformed", a => {
       const page = a && a.notification && a.notification.data && a.notification.data.page;
@@ -168,10 +170,11 @@ async function saveToken(token) {
   const u = auth.currentUser;
   if (!u || !token) return;
   lastToken = token;
-  try { localStorage.setItem("eaPushTok", token); localStorage.setItem("eaPushOn", "1"); } catch (e) { /* ignore */ }
   await setDoc(doc(db, "pushTokens", tokenId(token)), {
     token, uid: u.uid, platform: "android", ua: "Android app", updatedAt: serverTimestamp()
-  }).catch(() => {});
+  });
+  // "on" only when it is really saved
+  try { localStorage.setItem("eaPushTok", token); localStorage.setItem("eaPushOn", "1"); } catch (e) { /* ignore */ }
 }
 
 // returns true, or a message to show
