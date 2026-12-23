@@ -33,7 +33,7 @@ const mine = tok.filter(t => t.platform === "android" && (users[t.uid] || {}).ro
 if (tok.length === 1 && mine.length === 1) {
   try {
     const id = await getMessaging().send({ token: mine[0].token, data: { title: "Test", body: "x", page: "dashboard" },
-      notification: { title: "Phone test 2", body: "If you see this, phone notifications work." },
+      notification: { title: "Phone test 3", body: "If you see this, phone notifications work." },
       android: { priority: "high", ttl: 86400000, notification: { tag: "phonetest" + Date.now(), color: "#1A2270", sound: "default" } } });
     console.log("real test: taken by Google", !!id);
   } catch (e) { console.log("real test FAILED", e.code); }
