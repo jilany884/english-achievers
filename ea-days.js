@@ -1,6 +1,7 @@
 // =====================================================
 // ENGLISH ACHIEVERS – HOLIDAYS AND STUDENT LEAVE
 //   adminHolidays   Admin: days with no class, for all batches or some
+//   Leave is optional: on or off in ea-features.js
 //   myLeave         Student: ask for leave
 //   teacherLeave    Teacher: requests of own batches (Admin: adminLeave, all)
 // Data: holidays/{id} = { name, from, to, batchIds: ["ALL"] or [ids], by, createdAt }
@@ -8,6 +9,7 @@
 //       leaveRequests/{uid_YYYY-MM-DD_1..3} = { uid, name, batchId, from, to, reason,
 //         note, at, state: open | approved | refused, by, byName, decidedAt }
 // =====================================================
+import { FEATURES } from "./ea-features.js";
 import { auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, onAuthStateChanged, serverTimestamp, logActivity } from "./firebase.js";
 import * as U from "./ea-ui.js";
 import { buildSchedule, loadHolidays, holidaysOf } from "./classes.js";
@@ -286,7 +288,12 @@ onAuthStateChanged(auth, async u => {
     if (s.exists() && s.data().status === "active") me = { ...s.data(), uid: u.uid };
   } catch (e) { console.error("Holidays and leave:", e); }
 });
-const PAGE = { student: { myLeave: openMine }, teacher: { teacherLeave: openTeacher }, admin: { adminLeave: openTeacher, adminHolidays: openHolidays } };
+const PAGE = { student: {}, teacher: {}, admin: { adminHolidays: openHolidays } };
+if (FEATURES.leave) {
+  PAGE.student.myLeave = openMine;
+  PAGE.teacher.teacherLeave = PAGE.admin.adminLeave = openTeacher;
+  U.tile(document.querySelector('#adminDashboard [data-page="adminHolidays"]')?.parentElement, "adminLeave", "Leave requests");
+}
 window.addEventListener("click", e => {
   const b = me && e.target.closest && e.target.closest("[data-page]");
   const f = b && PAGE[me.role] && PAGE[me.role][b.dataset.page];

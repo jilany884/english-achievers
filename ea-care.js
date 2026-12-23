@@ -10,6 +10,7 @@
 // "Talked" keeps the name out of the list for 7 days.
 // Data: studentCare/{uid} = { uid, batchId, note, by, byName, at }
 // =====================================================
+import { FEATURES } from "./ea-features.js";
 import { auth, db, doc, getDoc, setDoc, collection, getDocs, query, where, onAuthStateChanged, serverTimestamp, logActivity } from "./firebase.js";
 import { batchSchedule } from "./classes.js";
 import { listeningBand } from "./listening.js";
@@ -90,7 +91,7 @@ async function load() {
   }
   // approved leave is not a missed class (without the new rules: no leave)
   const ok = where("state", "==", "approved");
-  leaves = admin ? rows(await safe(getDocs(query(collection(db, "leaveRequests"), ok))))
+  if (FEATURES.leave) leaves = admin ? rows(await safe(getDocs(query(collection(db, "leaveRequests"), ok))))
     : (await Promise.all(batchIds(me).map(id => safe(getDocs(query(collection(db, "leaveRequests"), where("batchId", "==", id), ok)))))).flatMap(rows);
   const list = [], names = {};
   const today = U.today();

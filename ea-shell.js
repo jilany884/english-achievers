@@ -9,6 +9,7 @@
 // Every menu item keeps its old job: it opens the same page as before.
 // =====================================================
 
+import { FEATURES } from "./ea-features.js";
 import { auth, db, doc, getDoc, onAuthStateChanged } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
 
@@ -26,21 +27,21 @@ const MENU = {
       ["studyFiles", "Study files"], ["myCourses", "My course"], ["shortCourses", "Crash courses"]]],
     ["MY WORK", [["assignments", "Homework"], ["results", "Results"], ["myMistakes", "My mistakes"], ["myBadges", "My badges"],
       ["leaderboard", "Leaderboard"], ["myPayments", "Payments"]]],
-    ["HELP", [["askTeacher", "Ask my teacher"], ["myLeave", "Ask for leave"], ["studyPlan", "My study plan"]]],
+    ["HELP", [["askTeacher", "Ask my teacher"], ...(FEATURES.leave ? [["myLeave", "Ask for leave"]] : []), ["studyPlan", "My study plan"]]],
     ["ACCOUNT", [["profile", "My profile"]]]
   ],
   teacher: [
     ["", [["dashboard", "Overview"]]],
     ["TEACHING", [["teacherBatches", "My batches"], ["teacherScore", "Score answers"], ["teacherAssignments", "Homework"],
       ["teacherSubmissions", "Submissions"], ["teacherMock", "Mock tests"], ["teacherNotices", "Notices"]]],
-    ["STUDENTS", [["teacherStudents", "Students"], ["teacherProfiles", "Student profiles"], ["teacherProgress", "Progress"], ["teacherCare", "Need help"], ["teacherAnswers", "Questions"], ["teacherLeave", "Leave requests"]]],
+    ["STUDENTS", [["teacherStudents", "Students"], ["teacherProfiles", "Student profiles"], ["teacherProgress", "Progress"], ["teacherCare", "Need help"], ["teacherAnswers", "Questions"], ...(FEATURES.leave ? [["teacherLeave", "Leave requests"]] : [])]],
     ["RESULTS", [["teacherListening", "Listening"], ["teacherReading", "Reading"], ["teacherWriting", "Writing"], ["teacherSpeaking", "Speaking"]]],
     ["MATERIALS", [["modelAnswers", "Model answers"], ["manageMaterials", "Vocab & Grammar"], ["videoLessons", "Videos"], ["studyFiles", "Study files"], ["leaderboard", "Leaderboard"]]],
     ["ACCOUNT", [["profile", "My profile"]]]
   ],
   staff: [
     ["", [["dashboard", "Overview"]]],
-    ["OFFICE", [["adminPayments", "Payments & Fees"], ["staffExpenses", "Expenses"], ["staffStudents", "Students"]]]
+    ["OFFICE", [["adminPayments", "Payments & Fees"], ...(FEATURES.expenses ? [["staffExpenses", "Expenses"]] : []), ["staffStudents", "Students"]]]
   ]
 };
 const ALWAYS = new Set(["dashboard", "profile", "teacherScore", "teacherBatches", "teacherCare", "modelAnswers", "askTeacher", "studyPlan", "teacherAnswers", "myLeave", "teacherLeave"]);

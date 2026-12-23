@@ -2,10 +2,12 @@
 // ENGLISH ACHIEVERS – INCOME AND EXPENSES
 //   adminExpenses   Admin: fees collected, expenses, what is left, per month
 //   staffExpenses   Office staff with the Payments job: add one, see own ones only
+// Optional: on or off in ea-features.js
 // Data: expenses/{id} = { amount, kind, date, note, by, byName, createdAt }
 //         never changed: a wrong one is deleted (Admin only) and added again
 // Fees come from "payments" (the same way as the Payments page counts a month).
 // =====================================================
+import { FEATURES } from "./ea-features.js";
 import { auth, db, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, onAuthStateChanged, serverTimestamp, logActivity } from "./firebase.js";
 import { icon } from "./theme.js";
 import * as U from "./ea-ui.js";
@@ -176,8 +178,9 @@ onAuthStateChanged(auth, async u => {
     if (s.exists() && s.data().status === "active") me = { ...s.data(), uid: u.uid };
   } catch (e) { console.error("Income and expenses:", e); }
 });
+if (FEATURES.expenses) U.tile(document.querySelector('#adminDashboard [data-page="adminHolidays"]')?.parentElement, "adminExpenses", "Income & expenses");
 window.addEventListener("click", e => {
-  const b = me && e.target.closest && e.target.closest("[data-page]");
+  const b = FEATURES.expenses && me && e.target.closest && e.target.closest("[data-page]");
   const f = b && (me.role === "admin" && b.dataset.page === "adminExpenses" ? openAdmin
     : me.role === "staff" && (me.permissions || []).includes("payments") && b.dataset.page === "staffExpenses" ? openStaff : null);
   if (!f) return;

@@ -7,6 +7,7 @@
 // the ☰ button on a phone.
 // =====================================================
 
+import { FEATURES } from "./ea-features.js";
 import {
   auth, db, doc, getDoc, getDocs, updateDoc, collection, query, where, orderBy, limit,
   onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork,
@@ -820,8 +821,8 @@ function draw() {
   }).catch(() => {});
   const qn = callRow("help", "gold", "Questions from students", "Teachers answer these", "adminAnswers");
   import("./ea-ask.js").then(m => m.openQuestions()).then(n => { qn.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
-  const lv = callRow("calendar", "violet", "Leave requests", "Students who cannot come to class", "adminLeave");
-  import("./ea-days.js").then(m => m.openLeaves()).then(n => { lv.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
+  const lv = FEATURES.leave && callRow("calendar", "violet", "Leave requests", "Students who cannot come to class", "adminLeave");
+  if (lv) import("./ea-days.js").then(m => m.openLeaves()).then(n => { lv.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
   callRow("users", "red", "Students who need help", "Missed classes, homework or a lower band", "adminCare");
 
   // students waiting for approval (only when someone waits)

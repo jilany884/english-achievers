@@ -14,6 +14,7 @@
 //   - "Learning Tools" becomes a small "More" grid of icons
 // =====================================================
 
+import { FEATURES } from "./ea-features.js";
 import {
   auth, db, doc, getDoc, getDocs, updateDoc,
   collection, query, where, serverTimestamp, onAuthStateChanged, batchWork
@@ -2407,7 +2408,7 @@ html body .hx-root .ea-goal .ea-goal-week span.on{color:var(--blue)!important}
   ].filter(x => exists(x[3])).slice(0, 6).map(([icon, title, color, page]) => ({ icon, title, color, page }));
   if (qa.length) S.actions(S.panel(R, "sparkles", "Quick actions"), qa);
   if (me.batchId) S.rows(S.panel(R, "help", "Ask my teacher"), [{ icon: "help", tone: "gold", title: "Ask a question", sub: "Your teacher answers here in the app", onClick: () => S.go("askTeacher") },
-    { icon: "calendar", tone: "blue", title: "Ask for leave", sub: "When you cannot come to class", onClick: () => S.go("myLeave") }]);
+    ...(!FEATURES.leave ? [] : [{ icon: "calendar", tone: "blue", title: "Ask for leave", sub: "When you cannot come to class", onClick: () => S.go("myLeave") }])]);
   const notices = window.eaMyNotices ? window.eaMyNotices().slice(0, 3) : [];
   S.rows(S.panel(R, "megaphone", "Notices"), notices.map(n => ({
     title: n.title || "Notice", sub: n.createdByName ? "From " + n.createdByName : "English Achievers", icon: "megaphone", tone: "red",

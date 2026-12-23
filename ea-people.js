@@ -11,6 +11,7 @@
 // logged in (same way as teacher accounts).
 // =====================================================
 
+import { FEATURES } from "./ea-features.js";
 import {
   auth, db, doc, getDoc, setDoc, updateDoc, getDocs, collection, query, where,
   serverTimestamp, onAuthStateChanged, logActivity,
@@ -429,7 +430,8 @@ function staffHome() {
   add(hero, "p", "Your jobs at English Achievers.");
   const tiles = add(dash, "div", null, "st-tiles");
   const list = [];
-  if (staffCan("payments")) list.push(["adminPayments", "wallet", "Payments & Fees", "Fees, payments and receipts"], ["staffExpenses", "receipt", "Expenses", "Add what the office spent"]);
+  if (staffCan("payments")) list.push(["adminPayments", "wallet", "Payments & Fees", "Fees, payments and receipts"]);
+  if (staffCan("payments") && FEATURES.expenses) list.push(["staffExpenses", "receipt", "Expenses", "Add what the office spent"]);
   if (staffCan("students")) list.push(["staffStudents", "users", "Students", "Find, add and edit students"]);
   if (!list.length) add(dash, "p", "The Admin has not given you any job yet.");
   list.forEach(([page, ic, t, sub]) => {
@@ -585,7 +587,8 @@ window.addEventListener("click", event => {
 
   const wp = S.panel(L, "layers", "Office work");
   const list = [];
-  if (pay) list.push({ icon: "wallet", title: "Payments & Fees", sub: "Take a payment, print a receipt", color: S.C.blue, page: "adminPayments" }, { icon: "receipt", title: "Expenses", sub: "Add what the office spent", color: S.C.red, page: "staffExpenses" });
+  if (pay) list.push({ icon: "wallet", title: "Payments & Fees", sub: "Take a payment, print a receipt", color: S.C.blue, page: "adminPayments" });
+  if (pay && FEATURES.expenses) list.push({ icon: "receipt", title: "Expenses", sub: "Add what the office spent", color: S.C.red, page: "staffExpenses" });
   if (stu) list.push({ icon: "users", title: "Students", sub: "Find, add and edit students", color: S.C.green, page: "staffStudents" });
   if (list.length) S.tiles(wp, list); else S.add(wp, "p", "The Admin has not given you any job yet.", "hx-empty");
 

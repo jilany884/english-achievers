@@ -10,6 +10,7 @@
 //   (or the batch's own link, e.g. Telegram / Google Meet)
 // =====================================================
 
+import { FEATURES } from "./ea-features.js";
 import {
   auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
   serverTimestamp, onAuthStateChanged
@@ -344,7 +345,7 @@ async function loadStudent() {
   if (!sched) return null;
   const attended = new Set(), leave = new Set();
   try {
-    const l = await getDocs(query(collection(db, "leaveRequests"), where("uid", "==", me.uid)));
+    const l = !FEATURES.leave ? [] : await getDocs(query(collection(db, "leaveRequests"), where("uid", "==", me.uid)));
     l.forEach(d => { const x = d.data(); if (x.state === "approved") sched.classes.forEach(c => { if (x.from <= c.date && c.date <= x.to) leave.add(c.date); }); });
   } catch (e) { /* ignore */ }
   try {
@@ -633,7 +634,7 @@ async function loadAttendance(b, c, box) {
     s.forEach(d => { if (d.data().status === "active") students.push({ uid: d.id, ...d.data() }); });
     a.forEach(d => { marks[d.data().uid] = { id: d.id, ...d.data() }; });
     // approved leave (ea-days.js)
-    await getDocs(query(collection(db, "leaveRequests"), where("batchId", "==", b.id), where("state", "==", "approved")))
+    if (FEATURES.leave) await getDocs(query(collection(db, "leaveRequests"), where("batchId", "==", b.id), where("state", "==", "approved")))
       .then(l => l.forEach(d => { const x = d.data(); if (x.from <= c.date && c.date <= x.to) leave.add(x.uid); })).catch(() => {});
   } catch (e) { box.innerHTML = ""; add(box, "p", "Could not load: " + e.message, "cl-sub"); return; }
   students.sort((x, y) => (x.name || "").localeCompare(y.name || ""));
