@@ -27,3 +27,14 @@ const role = {}; Object.entries(users).forEach(([id, u]) => { const k = u.role +
 console.log("people / with a phone address:", JSON.stringify(role));
 // 1798002382
 // 1798047305
+
+// one real message, only to the single saved admin phone
+const mine = tok.filter(t => t.platform === "android" && (users[t.uid] || {}).role === "admin");
+if (tok.length === 1 && mine.length === 1) {
+  try {
+    const id = await getMessaging().send({ token: mine[0].token, data: { title: "Test", body: "x", page: "dashboard" },
+      notification: { title: "Phone test", body: "If you see this, phone notifications work." },
+      android: { priority: "high", ttl: 3600000, notification: { tag: "phonetest" + Date.now(), color: "#1A2270", sound: "default" } } });
+    console.log("real test: taken by Google", !!id);
+  } catch (e) { console.log("real test FAILED", e.code); }
+} else console.log("real test: skipped, phones:", tok.length);
