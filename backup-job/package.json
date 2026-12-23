@@ -1,0 +1,9 @@
+{
+  "name": "english-achievers-backup",
+  "private": true,
+  "type": "module",
+  "description": "Nightly copy of the English Achievers database (run by GitHub Actions)",
+  "dependencies": {
+    "firebase-admin": "14.7.0"
+  }
+}

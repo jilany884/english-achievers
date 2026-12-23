@@ -689,6 +689,9 @@ function drawTeacherProfile(wrap, batches, editing) {
       pm.textContent = "Could not send: " + e.message;
     }
   });
+
+  // About this app + Logout (native.js)
+  if (window.eaNative && window.eaNative.accountCard) window.eaNative.accountCard(wrap);
 }
 
 // =====================================

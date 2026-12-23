@@ -320,6 +320,56 @@ $("registerTab").addEventListener("click", event => {
 // LOGIN / REGISTRATION FORM
 // =====================================
 
+// Clear messages instead of Firebase's codes. Wrong email and wrong password
+// get the SAME message, so nobody can find out which emails have an account.
+function authText(error) {
+  const code = String((error && error.code) || "");
+  if (/invalid-credential|wrong-password|user-not-found|invalid-login-credentials/.test(code)) return "Email or password is wrong.";
+  if (/too-many-requests/.test(code)) return "Too many wrong tries. Please wait a few minutes, or use Forgot Password.";
+  if (/invalid-email/.test(code)) return "This email address is not correct.";
+  if (/email-already-in-use/.test(code)) return "An account with this email already exists. Please log in.";
+  if (/weak-password/.test(code)) return "Password must be at least 6 characters.";
+  if (/user-disabled/.test(code)) return "This account is turned off. Please contact English Achievers.";
+  if (/network-request-failed/.test(code)) return "No internet. Please check your connection and try again.";
+  if (code) return "Something went wrong. Please try again.";
+  return (error && error.message) || "Something went wrong. Please try again.";
+}
+
+// 5 wrong passwords for the same email on this device → that email waits 5 minutes
+const LOCK_TRIES = 5;
+const LOCK_MS = 5 * 60 * 1000;
+const lockKey = email => "eaLoginFails_" + email;
+function lockRead(email) {
+  try { return JSON.parse(localStorage.getItem(lockKey(email)) || "{}") || {}; } catch (e) { return {}; }
+}
+function lockWrite(email, v) {
+  try {
+    if (v) localStorage.setItem(lockKey(email), JSON.stringify(v));
+    else localStorage.removeItem(lockKey(email));
+  } catch (e) { /* private mode: no lock */ }
+}
+function lockLeft(email) {
+  const until = Number(lockRead(email).until) || 0;
+  return until > Date.now() ? until - Date.now() : 0;
+}
+function lockText(ms) {
+  const sec = Math.ceil(ms / 1000), m = Math.floor(sec / 60), s = sec % 60;
+  const t = m ? m + " min " + (s ? s + " sec" : "") : s + " sec";
+  return "Too many wrong tries with this email. Please wait " + t.trim() + ", or use Forgot Password.";
+}
+// returns the message to show after a wrong password
+function lockFail(email) {
+  const v = lockRead(email);
+  const n = (Number(v.n) || 0) + 1;
+  if (n >= LOCK_TRIES) {
+    lockWrite(email, { n: 0, until: Date.now() + LOCK_MS });
+    return lockText(LOCK_MS);
+  }
+  lockWrite(email, { n });
+  const left = LOCK_TRIES - n;
+  return "Email or password is wrong." + (left <= 2 ? " " + left + (left === 1 ? " try" : " tries") + " left." : "");
+}
+
 $("authForm").addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -415,7 +465,22 @@ $("authForm").addEventListener("submit", async event => {
       }
 
     } else {
-      await signInWithEmailAndPassword(auth, email, password);
+      const wait = lockLeft(email);
+      if (wait) {
+        message(lockText(wait));
+        return;
+      }
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+      } catch (loginError) {
+        if (/invalid-credential|wrong-password|user-not-found|invalid-login-credentials/.test(String(loginError && loginError.code))) {
+          console.warn("Login: wrong email or password");
+          message(lockFail(email));
+          return;
+        }
+        throw loginError;
+      }
+      lockWrite(email, null);
       message("✓ Logged in. Opening your dashboard...", false);
       $("authSubmit").textContent = "Opening...";
     }
@@ -423,9 +488,7 @@ $("authForm").addEventListener("submit", async event => {
   } catch (error) {
     console.error("Authentication error:", error);
 
-    message(
-      error.message || "Something went wrong. Please try again."
-    );
+    message(authText(error));
 
   } finally {
     $("authSubmit").disabled = false;

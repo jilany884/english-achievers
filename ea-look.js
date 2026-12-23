@@ -284,7 +284,7 @@ function heading(sec, pc) {
     back.setAttribute("aria-label", "Back to the dashboard");
   }
   const raw = h ? h.textContent.replace(EMOJI, "").trim() : "";
-  const text = NAME[raw] || raw || (pc.querySelector(".sh-prof") ? "My profile" : "");
+  const text = NAME[raw] || raw || (pc.querySelector(".sh-prof") ? "My profile" : window.eaPage === "bandCalc" ? "Band calculator" : "");
   if (t.textContent !== text) t.textContent = text;
   if (!h) return;
   h.classList.add("lk-hide");

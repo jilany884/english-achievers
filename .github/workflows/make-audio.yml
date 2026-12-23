@@ -1,0 +1,41 @@
+# Makes Listening recordings (Gemini TTS for the conversations, Kokoro for the Announcer) for audioJobs the Admin
+# asked for in the app. Started by the notify job when a new request is waiting.
+name: Make Listening audio
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: make-audio
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: audio-job
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: audio-job/requirements.txt
+      - name: Keep the voices between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-voices-v1
+      - name: Install Kokoro
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<2.10"
+          pip install -r audio-job/requirements.txt
+      - name: Make the recordings
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python audio-job/run.py

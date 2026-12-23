@@ -402,6 +402,34 @@ footer strong {
   letter-spacing: 2px;
 }
 
+/* Footer: clear English Achievers name, then year and version */
+footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.5;
+}
+footer strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  letter-spacing: 1.5px;
+}
+footer strong::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #fff url(icons/icon-192.png) center / 86% no-repeat;
+  box-shadow: 0 2px 6px rgba(26, 34, 112, .15);
+}
+footer .ea-foot-ver {
+  font-size: 11.5px;
+  opacity: .85;
+}
+
 .bottom-nav {
   position: fixed;
   bottom: 0;

@@ -36,3 +36,5 @@ jobs:
             .github/**
             rules-tests/**
             notify-job/**
+            audio-job/**
+            backup-job/**

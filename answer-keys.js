@@ -60,6 +60,14 @@ export function splitKeys(item) {
       return e;
     });
   }
+  // The explanation ("why") also gives the answer away
+  if (qs.some(q => q && q.why)) {
+    extra.why = qs.map(q => {
+      const w = (q && q.why) || "";
+      if (q) delete q.why;
+      return w;
+    });
+  }
   if (Array.isArray(clean.sections) && clean.sections.some(x => x && x.transcript)) {
     extra.transcripts = clean.sections.map(x => (x && x.transcript) || "");
     clean.sections.forEach(x => { if (x) delete x.transcript; });
@@ -81,6 +89,9 @@ export function mergeKeys(item, keyDoc) {
     if (Array.isArray(keyDoc.evidence)) {
       questionsOf(item).forEach((q, i) => { if (q && !q.evidence && keyDoc.evidence[i]) q.evidence = keyDoc.evidence[i]; });
     }
+    if (Array.isArray(keyDoc.why)) {
+      questionsOf(item).forEach((q, i) => { if (q && !q.why && keyDoc.why[i]) q.why = keyDoc.why[i]; });
+    }
     if (Array.isArray(keyDoc.transcripts) && Array.isArray(item.sections)) {
       item.sections.forEach((x, k) => { if (x && !x.transcript && keyDoc.transcripts[k]) x.transcript = keyDoc.transcripts[k]; });
     }
@@ -92,11 +103,31 @@ export function mergeKeys(item, keyDoc) {
 function normalise(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
+// are optional: "(the) station" accepts "station" and "the station"
+function gapVariants(answer) {
+  const out = [];
+  String(answer).split("/").forEach(a => {
+    out.push(a, a.replace(/\([^)]*\)/g, " "));
+  });
+  return out.map(normalise).filter(Boolean);
+}
+function gapMatch(answer, given) {
+  const g = normalise(given);
+  if (!g) return false;
+  const tight = x => x.replace(/ /g, "");
+  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
+}
 
 export function isRight(type, answer, given) {
   if (given === undefined || given === null || given === "") return false;
   if (answer === undefined || answer === null || answer === "") return false;
-  if (type === "GAP") return String(answer).split("/").map(normalise).includes(normalise(given));
+  if (type === "GAP") return gapMatch(answer, given);
+  // One question, several letters ticked (TICK): the answer is "A,C" – right only when exactly those letters
+  if (type === "MCQ" && String(answer).includes(",") && String(given).includes(",")) {
+    const set = v => String(v).toUpperCase().split(",").map(x => x.trim()).filter(Boolean).sort().join(",");
+    return set(given) === set(answer);
+  }
   // Choose 2–5 letters: key "A,C,E", each right letter counts
   if (type === "MCQ" && String(answer).includes(",")) {
     return String(answer).toLowerCase().split(",").includes(String(given).toLowerCase());

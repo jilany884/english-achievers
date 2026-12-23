@@ -454,34 +454,58 @@ async function openAbout() {
 }
 window.eaNative.openAbout = openAbout;
 
-// footer line + a small "About" button in the top bar (all pages, also before login)
+// Footer: who made it + version (plain text). "About this app" and "Logout"
+// live in the menu / Profile page (accountCard below), not in the top bar.
 async function addAboutEntry() {
   try {
     const info = await getAppInfo();
     const foot = document.querySelector("footer");
     if (foot && !document.getElementById("eaVersionLine")) {
-      const line = document.createElement("button");
-      line.type = "button";
+      const line = document.createElement("div");
       line.id = "eaVersionLine";
-      line.style.cssText = "display:block;margin:6px auto 0;border:0;background:none;color:inherit;opacity:.8;font-size:12px;cursor:pointer;text-decoration:underline";
-      line.textContent = (isNative && info.version ? "App version " + info.version + (info.build ? " (" + info.build + ")" : "") : "Web version") +
+      line.className = "ea-foot-ver";
+      line.textContent = (isNative && info.version ? "Android app " + info.version + (info.build ? " (" + info.build + ")" : "") : "Web version") +
         " · Developed by " + DEVELOPER;
-      line.addEventListener("click", openAbout);
       foot.appendChild(line);
-    }
-    const bar = document.querySelector(".topbar");
-    if (bar && !document.getElementById("eaAboutBtn")) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.id = "eaAboutBtn";
-      b.setAttribute("aria-label", "About this app");
-      b.textContent = "ⓘ";
-      b.style.cssText = "margin-left:auto;margin-right:8px;width:36px;height:36px;border-radius:50%;border:1px solid #FFFFFF44;background:#FFFFFF1A;color:inherit;font-size:18px;cursor:pointer;flex:none";
-      b.addEventListener("click", openAbout);
-      const logout = document.getElementById("logoutBtn");
-      if (logout) bar.insertBefore(b, logout); else bar.appendChild(b);
     }
   } catch (e) { /* not important */ }
 }
+
+// "About this app" + "Logout" card, added at the end of every Profile page
+function accountCard(parent) {
+  if (!parent || parent.querySelector(".ea-acc-card")) return;
+  const card = document.createElement("div");
+  card.className = "ea-acc-card";
+  card.style.cssText = "margin:14px 0 6px;border-radius:18px;background:#fff;border:1px solid #E6EAF2;overflow:hidden;" +
+    "box-shadow:0 6px 18px rgba(26,34,112,.06);font-family:inherit";
+  const row = (icon, text, color, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.style.cssText = "display:flex;align-items:center;gap:12px;width:100%;padding:15px 18px;border:0;background:none;cursor:pointer;" +
+      "font-family:inherit;font-weight:700;font-size:15px;color:" + color + ";text-align:left";
+    b.innerHTML = '<span style="flex:none;display:inline-flex;width:34px;height:34px;border-radius:10px;align-items:center;justify-content:center;background:' +
+      (color === "#C8102E" ? "#FDECEE" : "#ECEEFB") + '">' + icon + "</span>";
+    const t = document.createElement("span");
+    t.style.flex = "1";
+    t.textContent = text;
+    b.appendChild(t);
+    const arr = document.createElement("span");
+    arr.textContent = "›";
+    arr.style.cssText = "font-size:20px;opacity:.5";
+    b.appendChild(arr);
+    b.addEventListener("click", onClick);
+    card.appendChild(b);
+    return b;
+  };
+  const I = p => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>";
+  row(I('<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.5"/>'), "About this app", "#1A2270", openAbout);
+  const out = row(I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>'), "Logout", "#C8102E", () => {
+    const l = document.getElementById("logoutBtn");
+    if (l) l.click();
+  });
+  out.style.borderTop = "1px solid #EEF0F7";
+  parent.appendChild(card);
+}
+window.eaNative.accountCard = accountCard;
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addAboutEntry);
 else addAboutEntry();

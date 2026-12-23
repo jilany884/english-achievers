@@ -602,6 +602,11 @@ onAuthStateChanged(auth, async user => {
     .ea-safe small{display:block;font-size:12.5px;color:#3A4560}
     #authSection .secure-text{font-size:12.5px;color:#5A6482;margin:12px 0 0;text-align:center}
     .ea-auth-foot{text-align:center;color:#FFD5DB;font-size:13px;font-weight:600;margin:20px 0 0;letter-spacing:.3px}
+    .ea-auth-links{text-align:center;margin:8px 0 0;font-size:13px}
+    .ea-auth-links a{color:#fff;text-decoration:underline;margin:0 9px}
+    /* Login view: the form sits in the middle of the screen */
+    body.ea-auth-on:not(.ea-auth-reg) main,body.ea-auth-on:not(.ea-auth-reg) .container{padding-top:0!important;padding-bottom:0!important}
+    body.ea-auth-on:not(.ea-auth-reg) #authSection:not(.hidden){min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
     /* Phones, Login view: everything on one screen, no scrolling */
     @media (max-width:600px){
       body.ea-auth-on:not(.ea-auth-reg){min-height:100dvh}
@@ -675,6 +680,8 @@ onAuthStateChanged(auth, async user => {
       const on = !sec.classList.contains("hidden");
       document.body.classList.toggle("ea-auth-on", on);
       document.documentElement.classList.toggle("ea-auth-on", on);
+      // Login keeps its own colours: no dark mode here, so every icon stays visible
+      if (window.eaDark && window.eaDark.pause) window.eaDark.pause(on);
     };
     new MutationObserver(sync).observe(sec, { attributes: true, attributeFilter: ["class"] });
     sync();
@@ -742,6 +749,14 @@ onAuthStateChanged(auth, async user => {
     foot.className = "ea-auth-foot";
     foot.textContent = "English Achievers  |  IELTS Platform";
     card.after(foot);
+    const links = document.createElement("div");
+    links.className = "ea-auth-links";
+    for (const [t, h] of [["Contact", "contact.html"], ["Privacy", "privacy.html"], ["Terms", "terms.html"]]) {
+      const a = document.createElement("a");
+      a.textContent = t; a.href = h;
+      links.appendChild(a);
+    }
+    foot.after(links);
 
     // greeting follows Login / Register
     const reg = $("registerFields");

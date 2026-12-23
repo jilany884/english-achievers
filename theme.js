@@ -45,6 +45,7 @@ const P = {
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   video: '<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  calc: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/>',
   sparkles: '<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   online: '<circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
@@ -85,6 +86,7 @@ export function icon(name, size = 22, stroke = 2) {
 
 const PAGE_ICON = {
   // student
+  bandCalc: "calc",
   dashboard: "home", listening: "headphones", reading: "book", writing: "pen", speaking: "mic", mock: "award",
   vocabulary: "library", grammar: "grammar", assignments: "clipboard", results: "bars", profile: "user",
   // teacher
@@ -520,23 +522,42 @@ export const PALETTE = {
       s.textContent = `
       .topbar .brand{display:flex;align-items:center;gap:10px;min-width:0}
       .topbar .brand-icon{display:none!important}
-      .ea-head-logo{background:#fff;border-radius:12px;padding:5px 10px;height:52px;display:flex;align-items:center;flex:none;
-        box-shadow:0 4px 12px rgba(0,0,0,.18)}
-      .ea-head-logo img{height:42px;width:auto;display:block}
+      .ea-head-logo{background:#fff;border-radius:14px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;flex:none;
+        box-shadow:0 4px 12px rgba(0,0,0,.2)}
+      .ea-head-logo img{width:38px;height:38px;display:block}
+      .ea-head-name{display:flex;flex-direction:column;justify-content:center;min-width:0;line-height:1.15}
+      .ea-head-name b{color:#fff;font-size:20px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
+      .ea-head-name span{color:#C9CEF0;font-size:12.5px;font-weight:600;margin-top:3px;white-space:nowrap}
+      .ea-head-name span i{font-style:normal;display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#C8102E;color:#fff;font-size:11px;font-weight:800;letter-spacing:.4px}
+      /* Logout and About are in the menu / Profile page, not in the top bar */
+      html body .topbar #logoutBtn,html body .topbar #logoutBtn.nt-small{display:none!important}
       .topbar .brand h2{font-size:0!important;line-height:0;margin:0}
       .topbar .brand small{display:none!important}
       #eaBetaBadge{margin-left:0!important;background:#C8102E!important;color:#fff!important;font-size:12px!important;line-height:1.6}
-      @media (max-width:380px){.ea-head-logo{height:46px;padding:4px 8px}.ea-head-logo img{height:37px}}
+      @media (max-width:520px){.ea-head-logo{width:42px;height:42px;border-radius:12px}.ea-head-logo img{width:33px;height:33px}
+        .ea-head-name b{font-size:16.5px}.ea-head-name span{font-size:11px}}
+      @media (max-width:350px){.ea-head-name span{display:none}}
       `;
       document.head.appendChild(s);
     }
     const box = document.createElement("div");
     box.className = "ea-head-logo";
     const img = document.createElement("img");
-    img.src = "icons/logo-full.png";
-    img.alt = "English Achievers – An IELTS Coaching Centre";
+    img.src = "icons/icon-192.png";
+    img.alt = "";
     box.appendChild(img);
-    brand.prepend(box);
+    const name = document.createElement("div");
+    name.className = "ea-head-name";
+    const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    const b = document.createElement("b");
+    b.textContent = "English Achievers";
+    const sub = document.createElement("span");
+    sub.textContent = "IELTS Learning Platform";
+    const tag = document.createElement("i");
+    tag.textContent = native ? "APP" : "WEB";
+    sub.appendChild(tag);
+    name.append(b, sub);
+    brand.prepend(box, name);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();

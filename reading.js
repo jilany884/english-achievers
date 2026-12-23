@@ -240,6 +240,13 @@ function labelFor(q, k) {
     : String.fromCharCode(65 + k);
 }
 
+// Map / plan questions: the choices are just the letters (A = "A", B = "B" …),
+// so a list of choices would only repeat them
+function onlyLetters(q) {
+  return !!q.lettersOnly || (q.type === "MATCH" && (q.options || []).length > 0 &&
+    q.options.every((o, k) => String(o).trim().toUpperCase() === labelFor(q, k).toUpperCase()));
+}
+
 function labelsOf(q) {
   return (q.options || []).map((o, k) => labelFor(q, k));
 }
@@ -254,6 +261,24 @@ function labelsOf(q) {
 //   MCQ   | question | A) ... ; B) ... ; C) ... | B
 //   MATCH | paragraph or statement | i) ... ; ii) ... ; iii) ... | ii
 //   GAP   | sentence with ______ | answer/other accepted answer
+// Paragraphs of a passage with their letters. When the text already has its own letters
+// ("A. The primary reason…"), those are used and an intro without a letter gets none;
+// otherwise every paragraph gets A, B, C… in order.
+function paragraphsOf(passage) {
+  const paras = String(passage || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  const re = /^([A-Z])\s*[.):]\s+/;
+  const own = paras.filter(p => re.test(p)).length >= 2;
+  return paras.map((p, i) => {
+    if (!own) return { label: String.fromCharCode(65 + i), text: p, own: false };
+    const m = p.match(re);
+    if (m) return { label: m[1], text: p.slice(m[0].length), own: true };
+    // text before the first lettered paragraph: a short subtitle, then the intro
+    const intro = !paras.slice(0, i).some(x => re.test(x));
+    const kind = !intro ? "" : (i === 0 && p.length < 120 && !/[.?!]$/.test(p)) ? "subtitle" : "intro";
+    return { label: "", text: p, own: true, kind };
+  });
+}
+
 function parseQuestions(text) {
   const questions = [];
   const errors = [];
@@ -261,8 +286,22 @@ function parseQuestions(text) {
   let title = "";
   let heading = "";
 
+  // ROW lines (text with no answer) and TABLE attach to the next Fill in the blank
+  let rows = [];
+  let table = false;
+
   // Instructions attach to the next question
   const push = q => {
+    if (rows.length || table) {
+      if (q.type === "GAP") {
+        if (rows.length) q.rows = rows;
+        if (table) q.table = true;
+      } else {
+        errors.push("ROW and TABLE lines must come before a GAP question.");
+      }
+      rows = [];
+      table = false;
+    }
     if (note) q.instruction = note;
     if (title) q.title = title;
     if (heading) q.heading = heading;
@@ -293,8 +332,51 @@ function parseQuestions(text) {
       return;
     }
 
+    // ROW = a line of the form/notes/table with no answer; TABLE = show this group as a table
+    if (type === "ROW") {
+      rows.push(parts.slice(1).join(" | ").trim().slice(0, 300));
+      return;
+    }
+    if (type === "TABLE") {
+      table = true;
+      return;
+    }
+
+    // WHERE / WHY add the "where is the answer" line and the explanation
+    // to the question above (students see them only after the test)
+    if (type === "WHERE" || type === "WHY") {
+      const last = questions[questions.length - 1];
+      if (!last) { errors.push("Line " + n + ": " + type + " must come after a question."); return; }
+      const txt = parts.slice(1).join(" | ").trim().slice(0, 1000);
+      if (type === "WHERE") last.evidence = txt; else last.why = txt;
+      return;
+    }
+
+    // PICK = Choose TWO (to FIVE) letters; the answer lists the correct letters, e.g. B,D
+    if (type === "PICK") {
+      const raw = (parts[2] || "").split(";").map(o => o.trim()).filter(Boolean);
+      const options = raw.map(o => o.replace(/^[A-Za-z]\)\s*/, ""));
+      const letters = options.map((o, k) => String.fromCharCode(65 + k));
+      const picked = [...new Set((parts[3] || "").toUpperCase().split(/[\s,]+/).filter(Boolean))];
+      if (!parts[1] || options.length < 3 || picked.length < 2) {
+        errors.push("Line " + n + ": PICK | question | A) ... ; B) ... ; C) ... ; D) ... ; E) ... | B,D");
+        return;
+      }
+      if (picked.length > 5 || options.length > 10 || options.length <= picked.length) {
+        errors.push("Line " + n + ": PICK needs 2–5 correct letters and more choices than that (at most 10).");
+        return;
+      }
+      if (picked.some(l => !letters.includes(l))) {
+        errors.push("Line " + n + ": answer letters must be from " + letters.join(", "));
+        return;
+      }
+      if (!note) note = "Choose " + PICK_WORDS[picked.length] + " letters, A–" + letters[letters.length - 1] + ".";
+      push({ type: "MCQ", pick: picked.length, text: parts[1], options, answer: picked.sort().join(",") });
+      return;
+    }
+
     if (!TYPES[type]) {
-      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TFNG, YNNG, MCQ, MATCH or GAP.");
+      errors.push("Line " + n + ": start with NOTE, TITLE, HEAD, TABLE, ROW, TFNG, YNNG, MCQ, PICK, MATCH, GAP, WHERE or WHY.");
       return;
     }
 
@@ -331,12 +413,9 @@ function parseQuestions(text) {
       return;
     }
 
-    // GAP in a table: more parts = columns, the last part is the answer
-    //   GAP | US | Made using old ______ | Leisure | tyres
     const answer = (type === "GAP" && parts.length > 3 ? parts[parts.length - 1] : (parts[2] || "")).trim();
-    if (type === "GAP" && parts.length > 3) parts[1] = parts.slice(1, -1).join(" | ");
 
-    if (!parts[1] || !answer) {
+    if (!parts[1] && !(type === "GAP" && parts.length > 3) || !answer) {
       errors.push("Line " + n + ": " + type + " | question | answer");
       return;
     }
@@ -351,14 +430,37 @@ function parseQuestions(text) {
       return;
     }
 
+    // a table row with columns: GAP | cell | cell ______ | cell | answer (the answer is the last part)
+    if (parts.length > 3) {
+      const cells = line.split("|").slice(1);
+      const ans = cells.pop().trim();
+      push({ type, text: cells.map(c => c.trim()).join(" | "), answer: ans });
+      return;
+    }
     push({ type, text: parts[1], answer });
   });
 
+  if (rows.length || table) errors.push("ROW and TABLE lines must come before a GAP question.");
   return { questions, errors };
 }
 
 function normalise(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
+// are optional: "(the) station" accepts "station" and "the station"
+function gapVariants(answer) {
+  const out = [];
+  String(answer).split("/").forEach(a => {
+    out.push(a, a.replace(/\([^)]*\)/g, " "));
+  });
+  return out.map(normalise).filter(Boolean);
+}
+function gapMatch(answer, given) {
+  const g = normalise(given);
+  if (!g) return false;
+  const tight = x => x.replace(/ /g, "");
+  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
 }
 
 function isCorrect(q, given) {
@@ -366,7 +468,7 @@ function isCorrect(q, given) {
   if (q.answer === undefined || q.answer === null || q.answer === "") return false;
 
   if (q.type === "GAP") {
-    return q.answer.split("/").map(normalise).includes(normalise(given));
+    return gapMatch(q.answer, given);
   }
 
   // Choose 2–5 letters: every question of the set shares the key "A,C,E",
@@ -471,7 +573,7 @@ function answerLabel(q, value) {
   if (value === undefined || value === null || value === "") return "(no answer)";
   if (q.type === "MCQ" || q.type === "MATCH") {
     const k = labelsOf(q).findIndex(l => l.toLowerCase() === String(value).toLowerCase());
-    return k >= 0 ? labelsOf(q)[k] + (q.lettersOnly ? "" : ") " + q.options[k]) : String(value);
+    return k >= 0 ? labelsOf(q)[k] + (onlyLetters(q) ? "" : ") " + q.options[k]) : String(value);
   }
   return String(value);
 }
@@ -1108,11 +1210,13 @@ function runTest(item, me) {
         "Questions " + (first + 1) + "–" + (first + qs.length),
         MUTED + ";margin:0 0 12px");
 
-      (s.passage || "").split(/\n\s*\n/).filter(p => p.trim()).forEach((para, i) => {
-        const p = add(pCard, "p", "", "line-height:1.8;margin:0 0 14px;font-size:15px");
+      paragraphsOf(s.passage).forEach(({ label, text, kind }, i) => {
+        const p = add(pCard, "p", "", "line-height:1.8;margin:0 0 14px;font-size:15px" +
+          (kind === "subtitle" ? ";font-style:italic;font-weight:bold;text-align:center;margin-bottom:6px" :
+           kind === "intro" ? ";font-style:italic;color:#4A5670" : ""));
         p.dataset.hl = current + "-" + i;
-        add(p, "strong", String.fromCharCode(65 + i) + "  ", "color:#B18A42");
-        p.appendChild(document.createTextNode(para.trim()));
+        if (label) add(p, "strong", label + "  ", "color:#B18A42");
+        p.appendChild(document.createTextNode(text));
       });
       if (marker) marker.apply(pCard);
 
@@ -1241,7 +1345,7 @@ function runTest(item, me) {
       if (q.image) showChart(add(paper, "div", "", "margin:0 0 12px"), q.image, "picture");
 
       // Matching: show the list of choices once per group
-      if (q.type === "MATCH" && !q.lettersOnly && !sameOptions(q, lastMatch)) {
+      if (q.type === "MATCH" && !onlyLetters(q) && !sameOptions(q, lastMatch)) {
         const box = add(paper, "div", "",
           "padding:12px 14px;margin:4px 0 12px;border:1px solid #CFC4A8;border-radius:8px;" +
           "background:#FFFCF4");
@@ -2346,6 +2450,17 @@ function evidenceField(card, q) {
   ev.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
   ev.addEventListener("input", () => { q.evidence = ev.value; });
   evBox.appendChild(ev);
+  if (q.why) evBox.open = true;
+  add(evBox, "div", "💡 Why is this the answer? (optional – the trap, shown after the test)",
+    "color:#65718A;font-weight:bold;margin:8px 0 0");
+  const why = document.createElement("textarea");
+  why.rows = 2;
+  why.maxLength = 1000;
+  why.value = q.why || "";
+  why.placeholder = "e.g. 9.30 is when the bus leaves, not the latest time to arrive.";
+  why.style.cssText = INPUT + ";margin:6px 0 0;background:white;font-size:13px";
+  why.addEventListener("input", () => { q.why = why.value; });
+  evBox.appendChild(why);
 }
 
 function questionBuilder(parent, initial, numberOffset, onChange) {
@@ -2745,7 +2860,12 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     "MATCH | Paragraph A | i) ... ; ii) ... ; iii) ... | ii\n" +
     "GAP | sentence with ______ | answer\n" +
     "Table with 3 columns (tick \"Show this group as a table\" after adding):\n" +
-    "GAP | US | Made using old ______ | Leisure | tyres",
+    "GAP | US | Made using old ______ | Leisure | tyres" + "\n" +
+    "PICK | Which TWO things are new? | A) ... ; B) ... ; C) ... ; D) ... ; E) ... | B,D\n" +
+    "WHERE | the words in the audio/text   (optional, under any question)\n" +
+    "WHY | why this is the answer   (optional)\n" +
+    "TABLE   (the next Fill in the blank group shows as a table)\n" +
+    "ROW | Phone number: 0211558809   (a line with no answer, before the next GAP)",
     "white-space:pre-wrap;font-family:monospace;font-size:12px;background:#F5F7FB;" +
     "padding:10px;border-radius:8px;margin:8px 0;line-height:1.6");
   const bulk = document.createElement("textarea");
@@ -2766,7 +2886,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
     questions.push(...parsed.questions);
     bulk.value = "";
     bulkMsg.style.color = "#16865B";
-    bulkMsg.textContent = "✓ Added " + parsed.questions.length + " question(s).";
+    bulkMsg.textContent = "✓ Added " + parsed.questions.reduce((t, q) => t + (q.pick || 1), 0) + " question(s).";
     draw();
   });
 
@@ -2813,6 +2933,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
           for (let k = 1; k < q.pick; k++) {
             clean.push({ type: "MCQ", pickNext: true, text, options: filled, answer: out.answer });
@@ -2840,6 +2961,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
           if ((q.heading || "").trim()) out.heading = q.heading.trim();
           if (q.image) out.image = q.image;
           if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
           clean.push(out);
           return;
         }
@@ -2860,6 +2982,7 @@ function questionBuilder(parent, initial, numberOffset, onChange) {
         if ((q.heading || "").trim()) out.heading = q.heading.trim();
         if (q.image) out.image = q.image;
         if ((q.evidence || "").trim()) out.evidence = q.evidence.trim().slice(0, 400);
+          if ((q.why || "").trim()) out.why = q.why.trim().slice(0, 1000);
         clean.push(out);
       });
 
@@ -2970,6 +3093,7 @@ function testForm(parent, batches, item, onSave) {
 
   const sectionsBox = add(parent, "div");
   const sections = [];
+  const folded = {};      // which parts are hidden (kept when the list is rebuilt)
 
   function offsetOf(k) {
     let n = 0;
@@ -3000,7 +3124,13 @@ function testForm(parent, batches, item, onSave) {
 
     const head = add(box, "div", "",
       "display:flex;justify-content:space-between;align-items:center");
-    add(head, "strong", "📄 Passage " + (k + 1), "font-size:16px;color:#111A30");
+    // ▾ / ▸ : hide or show this passage's questions (handy once they are added)
+    const fold = add(head, "button", "", "background:none;border:0;padding:4px 0;cursor:pointer;" +
+      "display:flex;align-items:center;gap:8px;font:inherit;text-align:left;color:#111A30");
+    fold.type = "button";
+    const arrow = add(fold, "span", "▾", "font-size:18px;color:#1A2270;width:18px;display:inline-block");
+    add(fold, "strong", "📄 Passage " + (k + 1), "font-size:16px;color:#111A30");
+    const foldInfo = add(fold, "span", "", "font-size:12px;color:#65718A;font-weight:600");
 
     const entry = { box };
 
@@ -3034,9 +3164,14 @@ function testForm(parent, batches, item, onSave) {
 
     const info = add(box, "p", "", MUTED + ";margin:-6px 0 8px");
     const countParas = () => {
-      const n = passage.value.split(/\n\s*\n/).filter(p => p.trim()).length;
+      const paras = paragraphsOf(passage.value);
+      const n = paras.length;
       const words = (passage.value.match(/\S+/g) || []).length;
-      info.textContent = n ? n + " paragraph(s) · " + words + " words" : "";
+      const own = paras.some(p => p.own);
+      const labels = paras.map(p => p.label).filter(Boolean);
+      info.textContent = n ? n + " paragraph(s) · " + words + " words" +
+        (labels.length ? " · letters " + labels[0] + "–" + labels[labels.length - 1] +
+          (own ? " (from the text; paragraphs without a letter show none)" : " (added A, B, C…)") : "") : "";
     };
     passage.addEventListener("input", countParas);
     countParas();
@@ -3051,6 +3186,18 @@ function testForm(parent, batches, item, onSave) {
     entry.builder = questionBuilder(box, data.questions || [],
       () => offsetOf(sections.indexOf(entry)),
       () => { if (!redrawing) setTimeout(redrawAllExcept(entry), 0); });
+
+    const body = document.createElement("div");
+    [...box.children].filter(c => c !== head).forEach(c => body.appendChild(c));
+    box.appendChild(body);
+    const setFold = on => {
+      folded[sections.indexOf(entry)] = on;
+      body.style.display = on ? "none" : "";
+      arrow.textContent = on ? "▸" : "▾";
+      foldInfo.textContent = on ? "· " + entry.builder.count() + " question(s) · tap to open" : "";
+    };
+    fold.addEventListener("click", () => setFold(body.style.display !== "none"));
+    if (folded[sections.indexOf(entry)]) setFold(true);
 
     return entry;
   }
@@ -3143,6 +3290,7 @@ function testForm(parent, batches, item, onSave) {
     save.textContent = "Saving...";
 
     try {
+      tools.clearDraft();          // saved: the draft is not needed (cleared before the form is drawn again)
       await onSave({
         title: title.value.trim(),
         minutes: sections.length === MAX_SECTIONS
@@ -3158,8 +3306,8 @@ function testForm(parent, batches, item, onSave) {
         passage: null,
         questions: null
       });
-      tools.clearDraft();          // saved: the draft on this phone is not needed
     } catch (error) {
+      tools.resumeDraft();
       console.error("Save reading error:", error);
       message.textContent = "Could not save: " + error.message;
       save.disabled = false;
@@ -3248,17 +3396,30 @@ async function renderAdminTests(box) {
       "#111A30", "#C9A45C");
     badge(card, TEST_TYPES[item.module] || "Type not set", "#FFF6E3", "#7A5A12");
     badge(card, allQuestions(item).length + " questions", "#E8EDFF", "#344A9A");
-    badge(card, "⏱ " + minutesOf(item) + " min", "#FFF3DC", "#9A6A00");
+    badge(card, minutesOf(item) + " min", "#FFF3DC", "#9A6A00");
     badge(card, used + " attempt(s)", "#F1E8FF", "#6A3DB8");
 
     add(card, "h3", item.title || "Reading test", "margin:8px 0 4px");
     add(card, "p", "Visible to: " + audienceText(item, batches),
       "font-weight:bold;color:#16865B;font-size:13px");
 
-    const buttons = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px");
-    const editBtn = add(buttons, "button", "✏️ Edit", BTN);
+    // When it was added and last changed
+    const when = v => {
+      const ms = toMillis(v);
+      if (!ms) return "";
+      const d = new Date(ms);
+      return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + ", " +
+        d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    };
+    const dates = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:12.5px;color:#65718A");
+    if (when(item.createdAt)) add(dates, "span", "Added: " + when(item.createdAt) + (item.createdByName ? " by " + item.createdByName : ""));
+    if (when(item.updatedAt)) add(dates, "span", "Modified: " + when(item.updatedAt) + (item.updatedByName ? " by " + item.updatedByName : ""),
+      "color:#9A6A00;font-weight:600");
+
+    const buttons = add(card, "div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:12px");
+    const editBtn = add(buttons, "button", "Edit", BTN);
     editBtn.type = "button";
-    const delBtn = add(buttons, "button", "🗑 Delete", DANGER_BTN);
+    const delBtn = add(buttons, "button", "Delete", DANGER_BTN);
     delBtn.type = "button";
 
     const edit = add(card, "div", "",
@@ -3270,13 +3431,15 @@ async function renderAdminTests(box) {
       if (!built) {
         if (used) {
           add(edit, "p",
-            "⚠ Students have already done this test. Changing questions or answers " +
+            "Students have already done this test. Changing questions or answers " +
             "changes how their old results are marked.",
             "color:#9A6A00;font-size:13px;line-height:1.5");
         }
         testForm(edit, batches, item, async data => {
           await withTimeout(saveTest(item.id, {
             ...data,
+            updatedAt: serverTimestamp(),
+            updatedByName: profile.name || "Admin",
             task: data.sections.length > 1 ? "reading-full" : "reading"
           }, "reading"));
           await load();

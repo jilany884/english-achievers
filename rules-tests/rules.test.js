@@ -36,6 +36,8 @@ beforeEach(async () => {
     }
     await put('practiceItems/C1', { skill: 'listening', title: 'Cambridge 18 Test 1', batchIds: ['ALL'], cambridgeBook: 18, cambridgeTest: 1 });
     await put('classNotes/n1', { batchId: 'b1', text: 'note' });
+    await put('classNotes/n2', { batchId: 'b2', text: 'other batch' });
+    await put('classChanges/c2', { batchId: 'b2', type: 'cancel' });
   });
 });
 
@@ -121,6 +123,13 @@ test('teacher: sees students of own batch only', async () => {
 test('pending account cannot read class notes; active student can', async () => {
   await assertFails(getDoc(doc(as('p1'), 'classNotes/n1')));
   await assertSucceeds(getDoc(doc(as('s1'), 'classNotes/n1')));
+});
+
+test('teacher: can edit own batch class notes, not another batch (cannot move them over)', async () => {
+  await assertSucceeds(updateDoc(doc(as('t1'), 'classNotes/n1'), { text: 'edited' }));
+  await assertFails(updateDoc(doc(as('t1'), 'classNotes/n2'), { batchId: 'b1', text: 'taken' }));
+  await assertFails(updateDoc(doc(as('t1'), 'classChanges/c2'), { batchId: 'b1' }));
+  await assertFails(updateDoc(doc(as('t1'), 'classNotes/n1'), { batchId: 'b2' }));
 });
 
 // ---------------- practice tests ----------------
@@ -692,4 +701,22 @@ test('new pages: the lists each role opens are allowed, other lists are not', as
   await assertFails(l('s1', 'batchAnswers', where('batchId', '==', 'b2')));
   await assertFails(l('t1', 'questions', where('batchId', '==', 'b2')));
   await assertFails(l('t1', 'enquiries'));
+});
+
+// ---------------- Listening recordings (audioJobs) ----------------
+const audioJob = (uid) => ({ text: 'PART 1\nAnnouncer: Part one. You will hear a conversation about a holiday.', title: 'Test C',
+  by: uid, byName: 'Admin', status: 'queued', createdAt: serverTimestamp() });
+test('audio jobs: only Admin can ask for recordings, and only as "queued"', async () => {
+  await assertSucceeds(setDoc(doc(as('a1'), 'audioJobs/j1'), audioJob('a1')));
+  await assertFails(setDoc(doc(as('t1'), 'audioJobs/j2'), audioJob('t1')));
+  await assertFails(setDoc(doc(as('s1'), 'audioJobs/j3'), audioJob('s1')));
+  await assertFails(setDoc(doc(as('a1'), 'audioJobs/j4'), { ...audioJob('a1'), status: 'done', url: 'https://x' }));
+  await assertFails(setDoc(doc(as('a1'), 'audioJobs/j5'), { ...audioJob('a1'), by: 'someone' }));
+});
+test('audio jobs: the app cannot change a job; only Admin can read or delete', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), 'audioJobs/j1'), { ...audioJob('a1'), createdAt: new Date() }));
+  await assertSucceeds(getDoc(doc(as('a1'), 'audioJobs/j1')));
+  await assertFails(getDoc(doc(as('t1'), 'audioJobs/j1')));
+  await assertFails(updateDoc(doc(as('a1'), 'audioJobs/j1'), { status: 'done' }));
+  await assertSucceeds(deleteDoc(doc(as('a1'), 'audioJobs/j1')));
 });

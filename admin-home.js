@@ -195,7 +195,7 @@ const MENU = [
   ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "modelAnswers",
     "manageMaterials", "videoLessons", "adminHomework"]],
   ["MONITORING", ["adminTestResults", "adminCare", "adminAnswers", "adminAuditLogs", "adminBugs", "adminComplaints"]],
-  ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard"]],
+  ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard", "bandCalc"]],
   ["MESSAGES", ["adminNotices", "adminPromos", "adminNotify", "adminPartner"]],
   ["SETTINGS", ["adminSettings", "adminBackup"]]
 ];
@@ -238,6 +238,7 @@ function tiles() {
     if (b.hidden) return;
     out[b.dataset.page] = ((b.querySelector(".ea-tile-label") || b.querySelector("span") || b).textContent || "").trim();
   });
+  out.bandCalc = "Band Calculator";      // band-calc.js (menu only, no dashboard tile)
   return out;
 }
 

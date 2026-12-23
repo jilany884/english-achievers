@@ -39,7 +39,10 @@
     "html.ea-dark #studentDashboard .skill-card span,html.ea-dark #studentDashboard .skill-card small{color:" + C.muted + "}",
     "html.ea-dark .auth-tabs{background:" + C.panel + "}",
     "html.ea-dark .avatar{background-color:" + C.blueTile + "!important;color:" + C.blue + "}",
-    "html.ea-dark input,html.ea-dark select,html.ea-dark textarea{background:" + C.panel + "!important;color:" + C.text + "!important;border-color:" + C.line + "!important}",
+    "html.ea-dark{color-scheme:dark}",
+    // phones (Android WebView/Chrome) can keep a dark text fill in boxes: set it too
+    "html.ea-dark input,html.ea-dark select,html.ea-dark textarea{background:" + C.panel + "!important;color:" + C.text + "!important;-webkit-text-fill-color:" + C.text + "!important;caret-color:" + C.text + ";opacity:1!important;border-color:" + C.line + "!important}",
+    "html.ea-dark input::placeholder,html.ea-dark textarea::placeholder{-webkit-text-fill-color:" + C.muted + "!important}",
     "html.ea-dark input::placeholder,html.ea-dark textarea::placeholder{color:" + C.muted + "}",
     "html.ea-dark hr{border-top-color:" + C.line + "}",
     // "More" round icons and quick actions on Home
@@ -248,15 +251,23 @@
     if (meta) meta.setAttribute("content", on ? "#0B0F2A" : "#1A2270");
   }
 
+  // The Login page always keeps its own red design (verify.js pauses dark mode there)
+  var paused = false;
+
   inject();
   apply(saved());
-  document.addEventListener("DOMContentLoaded", function () { apply(saved()); });
+  document.addEventListener("DOMContentLoaded", function () { apply(paused ? false : saved()); });
 
   window.eaDark = {
     on: function () { return root.classList.contains("ea-dark"); },
     set: function (on) {
       try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* private mode: this visit only */ }
-      apply(on);
+      apply(paused ? false : on);
+    },
+    pause: function (p) {
+      if (paused === !!p) return;
+      paused = !!p;
+      apply(paused ? false : saved());
     }
   };
 })();
