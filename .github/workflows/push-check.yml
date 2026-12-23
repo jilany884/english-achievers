@@ -7,7 +7,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: notify-job }
@@ -16,4 +16,4 @@ jobs:
       - working-directory: notify-job
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: npm install --no-audit --no-fund && node push-check.mjs
+        run: npm install --no-audit --no-fund && sleep 600 && node push-check.mjs
