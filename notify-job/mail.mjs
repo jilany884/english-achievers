@@ -103,6 +103,7 @@ export async function sendMails({ db, auth, now, Timestamp, site, log }) {
   const hourId = Math.floor(now / 36e5);
   const hr = (await S.doc("_hour").get()).data() || {};
   let used = hr.hour === hourId ? hr.n || 0 : 0, mailed = 0;
+  const why = {};                                         // for the log: numbers only, no names
   const T = transport();
   const post = async (to, m) => {
     used++;                                               // counted before, so a failed one counts too
@@ -126,8 +127,9 @@ export async function sendMails({ db, auth, now, Timestamp, site, log }) {
       if (n.read || now - ms(n.createdAt) > 24 * 36e5) skip.push(n);
       else (by[n.uid] = by[n.uid] || []).push(n);
     });
+    if (skip.length) why["already read or old"] = skip.length;
     await done(skip);
-    if (night) return;
+    if (night) { why["waiting for the morning"] = Object.keys(by).length; return; }
     const order = Object.entries(by).sort((a, b) => Math.min(...a[1].map(n => ms(n.createdAt))) - Math.min(...b[1].map(n => ms(n.createdAt))));
     let failed = 0;
     for (const [uid, items] of order) {
@@ -136,9 +138,14 @@ export async function sendMails({ db, auth, now, Timestamp, site, log }) {
       const s = st.data() || {}, u = pr.data();
       const acc = u && !s.off ? await auth.getUser(uid).catch(() => null) : null;
       const student = u && u.role === "student";
-      if (!acc || !acc.email || acc.disabled || (student && (!acc.emailVerified || u.status !== "active"))) { await done(items); continue; }
+      if (!acc || !acc.email || acc.disabled || (student && (!acc.emailVerified || u.status !== "active"))) {
+        const r = !u ? "no profile" : s.off ? "stopped by the person" : !acc || !acc.email ? "no email" : acc.disabled || u.status !== "active" ? "account not active" : "email not verified";
+        why[r] = (why[r] || 0) + 1;
+        await done(items);
+        continue;
+      }
       const urgent = items.some(n => n.kind === "cancel" || /^chg_/.test(n.id));
-      if (!urgent && now - ms(s.lastAt) < (student ? 30 : 120) * 6e4) continue;      // together with the next ones
+      if (!urgent && now - ms(s.lastAt) < (student ? 30 : 120) * 6e4) { why["waiting, mailed a short time ago"] = (why["waiting, mailed a short time ago"] || 0) + 1; continue; }      // together with the next ones
       items.sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
       try { await post(acc.email, build(items, site, uid)); failed = 0; }
       catch (e) {
@@ -153,6 +160,6 @@ export async function sendMails({ db, auth, now, Timestamp, site, log }) {
     }
   } finally {
     T.close();
-    if (mailed) log("email:", mailed, "sent");
+    log("email:", mailed, "sent" + Object.entries(why).map(([k, n]) => ", " + n + " " + k).join(""));
   }
 }
