@@ -1,0 +1,31 @@
+name: Email test
+
+# Sends two example emails to the ALERT_EMAIL address, nobody else.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [email-notify]
+    paths: ["notify-job/mail*.mjs", ".github/workflows/mail-test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  mail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: notify-job
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Send
+        working-directory: notify-job
+        env:
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: |
+          npm install --no-audit --no-fund
+          node mail-test.mjs

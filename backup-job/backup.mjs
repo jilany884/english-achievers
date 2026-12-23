@@ -52,7 +52,7 @@ async function tellAdmins(id, title, body) {
   for (const uid of await admins()) {
     try {
       await db.collection("notifications").doc(id + "_" + uid).create({
-        uid, kind: "summary", title, body, page: "dashboard", read: false, pushed: false, createdAt: FieldValue.serverTimestamp()
+        uid, kind: "summary", title, body, page: "dashboard", read: false, pushed: false, mail: true, createdAt: FieldValue.serverTimestamp()
       });
     } catch (e) { if (e.code !== 6) console.error("note:", e.message); }
   }
