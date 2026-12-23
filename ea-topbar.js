@@ -20,6 +20,10 @@ const CSS = `
   body.ea-tb-on .topbar .brand{flex:1 1 auto;min-width:0}
   body.ea-tb-on .topbar .ea-head-logo{height:44px;padding:4px 8px}
   body.ea-tb-on .topbar .ea-head-logo img{height:35px}
+  body.ea-tb-on .topbar .ea-head-name{flex:1 1 0;overflow:hidden}
+  body.ea-tb-on .topbar .ea-head-name b{font-size:clamp(12.5px,3.72vw,17px);letter-spacing:0;overflow:hidden;text-overflow:ellipsis}
+  body.ea-tb-on .topbar .ea-head-name span{font-size:clamp(10px,2.85vw,11.5px)}
+  @media (max-width:345px){body.ea-tb-on .topbar .ea-head-logo{display:none}}
   body.ea-tb-on #eaTbMenu,body.ea-tb-on #eaTbMe{display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;margin:0;cursor:pointer;
     -webkit-tap-highlight-color:transparent;font-family:inherit}
   body.ea-tb-on #eaTbMenu{border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff}

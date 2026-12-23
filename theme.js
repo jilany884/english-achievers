@@ -528,8 +528,9 @@ export const PALETTE = {
       .ea-head-logo img{width:38px;height:38px;display:block}
       .ea-head-name{display:flex;flex-direction:column;justify-content:center;min-width:0;line-height:1.15}
       .ea-head-name b{color:#fff;font-size:20px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
-      .ea-head-name span{color:#C9CEF0;font-size:12.5px;font-weight:600;margin-top:3px;white-space:nowrap}
-      .ea-head-name span i{font-style:normal;display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#C8102E;color:#fff;font-size:11px;font-weight:800;letter-spacing:.4px}
+      /* one line; the WEB / APP mark drops out of sight when there is no room for it */
+      .ea-head-name span{color:#C9CEF0;font-size:12.5px;line-height:1.5;height:1.5em;overflow:hidden;font-weight:600;margin-top:2px;display:flex;flex-wrap:wrap;column-gap:6px}
+      .ea-head-name span i{font-style:normal;padding:0 8px;border-radius:999px;background:#C8102E;color:#fff;font-size:11px;font-weight:800;letter-spacing:.4px}
       /* Logout and About are in the menu / Profile page, not in the top bar */
       html body .topbar #logoutBtn,html body .topbar #logoutBtn.nt-small{display:none!important}
       .topbar .brand h2{font-size:0!important;line-height:0;margin:0}
