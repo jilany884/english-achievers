@@ -11,7 +11,7 @@
 // =====================================================
 
 import { db, doc, getDoc, getDocs, collection, query, where } from "./firebase.js";
-import { buildSchedule } from "./classes.js";
+import { buildSchedule, loadHolidays, holidaysOf } from "./classes.js";
 
 const $ = id => document.getElementById(id);
 const SK = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["speaking", "Speaking"]];
@@ -67,7 +67,7 @@ async function gather(st, role) {
   // attendance in the current batch
   const att = list(attS).filter(a => !st.batchId || a.batchId === st.batchId);
   const present = new Set(att.filter(a => a.present !== false).map(a => a.date));
-  const sched = out.batch ? buildSchedule(out.batch, list(chS)) : null;
+  const sched = out.batch ? buildSchedule(out.batch, list(chS).concat(holidaysOf(st.batchId, await loadHolidays()))) : null;
   const late = new Set(att.filter(a => a.present !== false && a.late === true).map(a => a.date));
   out.att = { present: present.size, late: late.size, held: sched ? sched.done : null, total: sched ? sched.total : null };
 

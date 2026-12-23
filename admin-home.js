@@ -191,10 +191,10 @@ const GROUPS = [
 const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 
 const MENU = [
-  ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments", "adminEnquiries"]],
-  ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "modelAnswers",
+  ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments", "adminExpenses", "adminEnquiries"]],
+  ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminHolidays", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "modelAnswers",
     "manageMaterials", "videoLessons", "adminHomework"]],
-  ["MONITORING", ["adminTestResults", "adminCare", "adminAnswers", "adminAuditLogs", "adminBugs", "adminComplaints"]],
+  ["MONITORING", ["adminTestResults", "adminCare", "adminAnswers", "adminLeave", "adminAuditLogs", "adminBugs", "adminComplaints"]],
   ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard", "bandCalc"]],
   ["MESSAGES", ["adminNotices", "adminPromos", "adminNotify", "adminPartner"]],
   ["SETTINGS", ["adminSettings", "adminBackup"]]
@@ -820,6 +820,8 @@ function draw() {
   }).catch(() => {});
   const qn = callRow("help", "gold", "Questions from students", "Teachers answer these", "adminAnswers");
   import("./ea-ask.js").then(m => m.openQuestions()).then(n => { qn.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
+  const lv = callRow("calendar", "violet", "Leave requests", "Students who cannot come to class", "adminLeave");
+  import("./ea-days.js").then(m => m.openLeaves()).then(n => { lv.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
   callRow("users", "red", "Students who need help", "Missed classes, homework or a lower band", "adminCare");
 
   // students waiting for approval (only when someone waits)

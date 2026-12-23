@@ -70,6 +70,7 @@ const P = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   wallet: '<path d="M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-2"/><path d="M21 7H14a3 3 0 0 0 0 6h7z"/><path d="M15.5 10h.01"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/>',
   receipt: '<path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
@@ -102,7 +103,7 @@ const PAGE_ICON = {
   adminAccountHistory: "user", adminBatchProgress: "chart", adminReports: "download", adminBugs: "bug", adminComplaints: "megaphone", adminPromos: "sparkles",
   adminFiles: "folder", adminMonitor: "activity", adminTestResults: "bars",
   // LMS additions
-  adminPayments: "wallet", adminEnquiries: "phone", adminCare: "help", adminAnswers: "help", modelAnswers: "award", myPayments: "wallet", adminCourses: "layers", myCourses: "layers", adminShortCourses: "flame", shortCourses: "flame",
+  adminPayments: "wallet", adminEnquiries: "phone", adminExpenses: "receipt", adminHolidays: "calendar", adminLeave: "calendar", adminCare: "help", adminAnswers: "help", modelAnswers: "award", myPayments: "wallet", adminCourses: "layers", myCourses: "layers", adminShortCourses: "flame", shortCourses: "flame",
   adminSettings: "settings", adminStaff: "key", adminBackup: "database", leaderboard: "trophy", myBadges: "medal",
   studyFiles: "folder"
 };

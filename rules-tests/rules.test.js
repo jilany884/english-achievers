@@ -703,6 +703,69 @@ test('new pages: the lists each role opens are allowed, other lists are not', as
   await assertFails(l('t1', 'enquiries'));
 });
 
+// ---------------- holidays, leave, expenses ----------------
+test('holidays: only the Admin sets them, everybody active reads', async () => {
+  const h = (x = {}) => ({ name: 'Eid', from: '2027-03-08', to: '2027-03-12', batchIds: ['ALL'], by: 'a1', createdAt: serverTimestamp(), ...x });
+  await assertSucceeds(setDoc(doc(as('a1'), 'holidays/h1'), h()));
+  await assertFails(setDoc(doc(as('t1'), 'holidays/h2'), h()));
+  await assertFails(setDoc(doc(as('s1'), 'holidays/h2'), h()));
+  await assertFails(setDoc(doc(as('a1'), 'holidays/h3'), h({ to: '2027-03-01' })));
+  await assertFails(setDoc(doc(as('a1'), 'holidays/h4'), h({ batchIds: [] })));
+  await assertSucceeds(getDocs(collection(as('s1'), 'holidays')));
+  await assertSucceeds(getDocs(collection(as('t1'), 'holidays')));
+  await assertFails(getDocs(collection(as('p1'), 'holidays')));
+  await assertFails(deleteDoc(doc(as('t1'), 'holidays/h1')));
+  await assertSucceeds(deleteDoc(doc(as('a1'), 'holidays/h1')));
+});
+test('leave: own name and batch; only the own teacher or the Admin answers', async () => {
+  const l = (x = {}) => ({ uid: 's1', name: 'Student One', batchId: 'b1', from: '2027-01-10', to: '2027-01-12', reason: 'sick', note: 'Fever', at: serverTimestamp(), state: 'open', ...x });
+  const id = 'leaveRequests/s1_2027-01-10_1', yes = (by) => ({ state: 'approved', by, byName: 'T', decidedAt: serverTimestamp() });
+  await assertSucceeds(getDoc(doc(as('s1'), id)));
+  await assertSucceeds(setDoc(doc(as('s1'), id), l()));
+  await assertFails(setDoc(doc(as('s1'), 'leaveRequests/s1_2027-01-10_4'), l()));
+  await assertFails(setDoc(doc(as('s1'), 'leaveRequests/s1_2027-01-11_1'), l()));
+  await assertFails(setDoc(doc(as('s1'), 'leaveRequests/s1_2027-01-10_2'), l({ state: 'approved' })));
+  await assertFails(setDoc(doc(as('s1'), 'leaveRequests/s1_2027-01-10_2'), l({ batchId: 'b2' })));
+  await assertFails(setDoc(doc(as('s1'), 'leaveRequests/s1_2027-01-10_2'), l({ to: '2027-01-09' })));
+  await assertFails(setDoc(doc(as('s2'), 'leaveRequests/s1_2027-01-10_2'), l()));
+  await assertFails(setDoc(doc(as('w1'), 'leaveRequests/w1_2027-01-10_1'), l({ uid: 'w1', name: 'Walk In', batchId: 'bw' })));
+  await assertFails(getDoc(doc(as('s2'), id)));
+  await assertFails(updateDoc(doc(as('s1'), id), yes('s1')));
+  await assertFails(updateDoc(doc(as('t1'), id), { ...yes('t1'), from: '2027-01-01' }));
+  await assertSucceeds(getDocs(query(collection(as('s1'), 'leaveRequests'), where('uid', '==', 's1'))));
+  await assertSucceeds(getDocs(query(collection(as('t1'), 'leaveRequests'), where('batchId', '==', 'b1'), where('state', '==', 'open'))));
+  await assertFails(getDocs(query(collection(as('t1'), 'leaveRequests'), where('batchId', '==', 'b2'))));
+  await assertFails(getDocs(collection(as('t1'), 'leaveRequests')));
+  await assertSucceeds(getDocs(collection(as('a1'), 'leaveRequests')));
+  await assertSucceeds(updateDoc(doc(as('t1'), id), yes('t1')));
+  await assertFails(deleteDoc(doc(as('s1'), id)));                       // already answered
+  await assertSucceeds(setDoc(doc(as('s2'), 'leaveRequests/s2_2027-01-10_1'), l({ uid: 's2', name: 'Student Two', batchId: 'b2' })));
+  await assertFails(updateDoc(doc(as('t1'), 'leaveRequests/s2_2027-01-10_1'), yes('t1')));
+  await assertSucceeds(deleteDoc(doc(as('s2'), 'leaveRequests/s2_2027-01-10_1')));
+});
+test('expenses: Admin sees all; office adds and sees only its own', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/o2'), { role: 'staff', status: 'active', name: 'Cashier', permissions: ['payments'] });
+    await setDoc(doc(ctx.firestore(), 'users/o3'), { role: 'staff', status: 'active', name: 'Office', permissions: ['students'] });
+  });
+  const x = (by, more = {}) => ({ amount: 3200, kind: 'bills', date: '2026-12-23', note: 'Electricity', by, byName: 'Office', createdAt: serverTimestamp(), ...more });
+  await assertSucceeds(setDoc(doc(as('a1'), 'expenses/e1'), x('a1')));
+  await assertSucceeds(setDoc(doc(as('o2'), 'expenses/e2'), x('o2')));
+  await assertFails(setDoc(doc(as('o3'), 'expenses/e3'), x('o3')));
+  await assertFails(setDoc(doc(as('t1'), 'expenses/e3'), x('t1')));
+  await assertFails(setDoc(doc(as('s1'), 'expenses/e3'), x('s1')));
+  await assertFails(setDoc(doc(as('o2'), 'expenses/e3'), x('a1')));
+  await assertFails(setDoc(doc(as('o2'), 'expenses/e3'), x('o2', { amount: -5 })));
+  await assertFails(setDoc(doc(as('o2'), 'expenses/e3'), x('o2', { kind: 'gift' })));
+  await assertSucceeds(getDocs(collection(as('a1'), 'expenses')));
+  await assertSucceeds(getDocs(query(collection(as('o2'), 'expenses'), where('by', '==', 'o2'))));
+  await assertFails(getDocs(collection(as('o2'), 'expenses')));
+  await assertFails(getDoc(doc(as('o2'), 'expenses/e1')));
+  await assertFails(updateDoc(doc(as('a1'), 'expenses/e1'), { amount: 1 }));
+  await assertFails(deleteDoc(doc(as('o2'), 'expenses/e2')));
+  await assertSucceeds(deleteDoc(doc(as('a1'), 'expenses/e2')));
+});
+
 // ---------------- Listening recordings (audioJobs) ----------------
 const audioJob = (uid) => ({ text: 'PART 1\nAnnouncer: Part one. You will hear a conversation about a holiday.', title: 'Test C',
   by: uid, byName: 'Admin', status: 'queued', createdAt: serverTimestamp() });

@@ -26,25 +26,25 @@ const MENU = {
       ["studyFiles", "Study files"], ["myCourses", "My course"], ["shortCourses", "Crash courses"]]],
     ["MY WORK", [["assignments", "Homework"], ["results", "Results"], ["myMistakes", "My mistakes"], ["myBadges", "My badges"],
       ["leaderboard", "Leaderboard"], ["myPayments", "Payments"]]],
-    ["HELP", [["askTeacher", "Ask my teacher"], ["studyPlan", "My study plan"]]],
+    ["HELP", [["askTeacher", "Ask my teacher"], ["myLeave", "Ask for leave"], ["studyPlan", "My study plan"]]],
     ["ACCOUNT", [["profile", "My profile"]]]
   ],
   teacher: [
     ["", [["dashboard", "Overview"]]],
     ["TEACHING", [["teacherBatches", "My batches"], ["teacherScore", "Score answers"], ["teacherAssignments", "Homework"],
       ["teacherSubmissions", "Submissions"], ["teacherMock", "Mock tests"], ["teacherNotices", "Notices"]]],
-    ["STUDENTS", [["teacherStudents", "Students"], ["teacherProfiles", "Student profiles"], ["teacherProgress", "Progress"], ["teacherCare", "Need help"], ["teacherAnswers", "Questions"]]],
+    ["STUDENTS", [["teacherStudents", "Students"], ["teacherProfiles", "Student profiles"], ["teacherProgress", "Progress"], ["teacherCare", "Need help"], ["teacherAnswers", "Questions"], ["teacherLeave", "Leave requests"]]],
     ["RESULTS", [["teacherListening", "Listening"], ["teacherReading", "Reading"], ["teacherWriting", "Writing"], ["teacherSpeaking", "Speaking"]]],
     ["MATERIALS", [["modelAnswers", "Model answers"], ["manageMaterials", "Vocab & Grammar"], ["videoLessons", "Videos"], ["studyFiles", "Study files"], ["leaderboard", "Leaderboard"]]],
     ["ACCOUNT", [["profile", "My profile"]]]
   ],
   staff: [
     ["", [["dashboard", "Overview"]]],
-    ["OFFICE", [["adminPayments", "Payments & Fees"], ["staffStudents", "Students"]]]
+    ["OFFICE", [["adminPayments", "Payments & Fees"], ["staffExpenses", "Expenses"], ["staffStudents", "Students"]]]
   ]
 };
-const ALWAYS = new Set(["dashboard", "profile", "teacherScore", "teacherBatches", "teacherCare", "modelAnswers", "askTeacher", "studyPlan", "teacherAnswers"]);
-const ICON_EXTRA = { teacherCare: "help", modelAnswers: "award", askTeacher: "help", studyPlan: "target", teacherAnswers: "help", teacherScore: "check", cambridge: "sparkles", myMistakes: "repeat", speakingPartner: "users", videoLessons: "video",
+const ALWAYS = new Set(["dashboard", "profile", "teacherScore", "teacherBatches", "teacherCare", "modelAnswers", "askTeacher", "studyPlan", "teacherAnswers", "myLeave", "teacherLeave"]);
+const ICON_EXTRA = { teacherCare: "help", modelAnswers: "award", askTeacher: "help", studyPlan: "target", teacherAnswers: "help", myLeave: "calendar", teacherLeave: "calendar", staffExpenses: "receipt", teacherScore: "check", cambridge: "sparkles", myMistakes: "repeat", speakingPartner: "users", videoLessons: "video",
   staffStudents: "users" };
 const pageIcon = (p, s) => ICON_EXTRA[p] ? icon(ICON_EXTRA[p], s) : iconFor(p, s);
 

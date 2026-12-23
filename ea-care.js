@@ -35,13 +35,14 @@ function bandOf(a, course) {
 }
 
 // ---------- why a student is in the list (also used by the tests)
-// x: { student, classes: [dates of finished classes with attendance], here: Set(dates), homework, given: Set(ids), attempts, lastWork, now }
+// x: { student, classes: [dates of finished classes with attendance], here: Set(dates), leave: Set(dates of approved leave), homework, given: Set(ids), attempts, lastWork, now }
 export function reasons(x) {
   const out = [], s = x.student;
   const joined = Math.max(U.ms(s.batchSince), U.ms(s.createdAt));
   let miss = 0;
   for (const d of x.classes.slice().sort().reverse()) {
     if (new Date(d + "T23:59").getTime() < joined || x.here.has(d)) break;
+    if (x.leave && x.leave.has(d)) continue;
     miss++;
   }
   if (miss >= 2) out.push(["Missed " + miss + " classes in a row", "r"]);
@@ -65,7 +66,7 @@ export function reasons(x) {
 async function load() {
   const admin = me.role === "admin", now = Date.now();
   const from = n => U.ymd(new Date(now - n * DAY));
-  let batches, students, care, attend, hw, subs, atts;
+  let batches, students, care, attend, hw, subs, atts, leaves = [];
   if (admin) {
     const since = new Date(now - 45 * DAY);
     [batches, students, care, attend, hw, subs, atts] = (await Promise.all([
@@ -87,6 +88,10 @@ async function load() {
       by("users", [where("role", "==", "student")]), by("studentCare"), by("classAttendance"), by("assignments"), by("submissions"), by("practiceAttempts")
     ]);
   }
+  // approved leave is not a missed class (without the new rules: no leave)
+  const ok = where("state", "==", "approved");
+  leaves = admin ? rows(await safe(getDocs(query(collection(db, "leaveRequests"), ok))))
+    : (await Promise.all(batchIds(me).map(id => safe(getDocs(query(collection(db, "leaveRequests"), where("batchId", "==", id), ok)))))).flatMap(rows);
   const list = [], names = {};
   const today = U.today();
   for (const b of batches) {
@@ -102,6 +107,7 @@ async function load() {
       const own = subs.filter(x => x.studentId === s.id), a = atts.filter(x => x.studentId === s.id);
       list.push({ s, batch: names[b.id], batchId: b.id, care: care.find(c => c.id === s.id),
         why: reasons({ student: s, classes, here: new Set(marks.filter(m => m.uid === s.id).map(m => m.date)), homework,
+          leave: new Set(classes.filter(d => leaves.some(l => l.uid === s.id && l.from <= d && d <= l.to))),
           given: new Set(own.map(x => x.assignmentId)), attempts: a, now, window: admin ? 45 : 0,
           lastWork: Math.max(0, ...own.map(x => U.ms(x.submittedAt)), ...a.map(x => U.ms(x.submittedAt))) }) });
     });

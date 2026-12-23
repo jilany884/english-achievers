@@ -1,0 +1,54 @@
+name: Put a backup back
+
+# Only by hand (Actions > Put a backup back > Run workflow), when data was lost.
+# "missing" brings back only what is gone. "overwrite" also puts old versions over
+# the present ones. Nothing is deleted.
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day of the backup, like 2026-12-22 (empty = the newest)"
+        required: false
+        default: ""
+      mode:
+        description: "missing = only what is gone (safe). overwrite = old over new"
+        type: choice
+        options: [missing, overwrite]
+        default: missing
+      only:
+        description: "Only these collections, like users,payments (empty = all)"
+        required: false
+        default: ""
+      sure:
+        description: "Type RESTORE to start"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: inputs.sure == 'RESTORE' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: backup-job
+        run: npm install --no-audit --no-fund
+      - name: Put the backup back
+        working-directory: backup-job
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          FILE: ${{ inputs.day }}
+          MODE: ${{ inputs.mode }}
+          ONLY: ${{ inputs.only }}
+        run: node restore.mjs

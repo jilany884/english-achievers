@@ -104,7 +104,8 @@ await step("delete accounts", async () => {
     catch (e) { if (e.code !== "auth/user-not-found") throw e; }
     let n = 0;
     for (const [col, field] of [["submissions", "studentId"], ["practiceAttempts", "studentId"], ["mockResults", "studentId"],
-      ["speakingAudio", "studentId"], ["classAttendance", "uid"], ["videoWatch", "uid"], ["notifications", "uid"], ["pushTokens", "uid"]]) {
+      ["speakingAudio", "studentId"], ["classAttendance", "uid"], ["videoWatch", "uid"], ["notifications", "uid"], ["pushTokens", "uid"],
+      ["questions", "uid"], ["leaveRequests", "uid"], ["writingMarks", "studentId"]]) {
       n += await wipe(col, field, uid).catch(() => 0);
     }
     if (prof.role === "teacher") {                       // take the name off the batches
@@ -284,13 +285,15 @@ function schedule(b, changes) {           // same rules as classes.js buildSched
   if (!r || !Array.isArray(r.days) || !r.days.length || !r.startDate || !r.start) return [];
   const total = Number(r.total) || (b.ieltsModule === "spoken" ? 28 : 32);
   const byDate = {}, extras = [];
-  changes.forEach(c => { if (c.type === "extra") extras.push({ date: c.date, time: c.time || r.start }); else byDate[c.date] = c; });
+  changes.forEach(c => { if (c.type === "holiday") return; if (c.type === "extra") extras.push({ date: c.date, time: c.time || r.start }); else byDate[c.date] = c; });
+  const hols = changes.filter(c => c.type === "holiday");
   const out = [];
   const d = new Date(r.startDate + "T00:00:00Z");
   for (let i = 0; i < 500 && out.filter(x => !x.cancelled).length < total + 40; i++) {
     if (r.days.includes(d.getUTCDay())) {
       const date = ymd(d), c = byDate[date];
-      if (c && c.type === "cancel") out.push({ date, time: r.start, cancelled: true });
+      if (hols.some(h => h.from <= date && date <= h.to)) out.push({ date, time: r.start, cancelled: true });
+      else if (c && c.type === "cancel") out.push({ date, time: r.start, cancelled: true });
       else if (c && c.type === "move") out.push({ date, time: c.time || r.start });
       else out.push({ date, time: r.start });
     }
@@ -304,13 +307,15 @@ function schedule(b, changes) {           // same rules as classes.js buildSched
   return res;
 }
 const startOf = (date, time) => Date.parse(date + "T" + time + ":00Z") - TZ_OFFSET;
+const inHoliday = (h, batchId) => (h.batchIds || ["ALL"]).some(x => x === "ALL" || x === batchId);
 await step("class", async () => {
   const today = ymd(dhaka(now));
   const batches = list(await db.collection("batches").get()).filter(b => b.routine && b.status !== "inactive" && b.status !== "completed");
   if (!batches.length) return;
   const changes = list(await db.collection("classChanges").where("date", "==", today).get());
+  const hols = list(await db.collection("holidays").get()).map(h => ({ ...h, type: "holiday" }));
   for (const b of batches) {
-    const c = schedule(b, changes.filter(x => x.batchId === b.id)).find(x => x.date === today && startOf(x.date, x.time) - now > 0 &&
+    const c = schedule(b, changes.filter(x => x.batchId === b.id).concat(hols.filter(h => inHoliday(h, b.id)))).find(x => x.date === today && startOf(x.date, x.time) - now > 0 &&
       startOf(x.date, x.time) - now <= REMIND_MIN * 60000);
     if (!c) continue;
     const mins = Math.max(1, Math.round((startOf(c.date, c.time) - now) / 60000));
@@ -393,6 +398,31 @@ await step("questions", async () => {
     for (const s of await studentsOf(b.batchId)) {
       if (!b.id.startsWith(s.id + "_")) await note("qba_" + b.id + "_" + s.id, s.id, "answer", "Your teacher answered a question", short(b.text, 100), "askTeacher");
     }
+  }
+});
+
+// 10d. Holiday (ea-days.js) → students and teachers of the batches, once
+const dayText = (d, w) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { ...(w ? { weekday: "long" } : {}), day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "");
+const spanText = (a, b) => a === b ? dayText(a, true) : a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) + " to " + dayText(b) : dayText(a) + " to " + dayText(b);
+await step("holiday", async () => {
+  for (const h of await newer("holidays", "createdAt")) {
+    const ids = (h.batchIds || ["ALL"]).includes("ALL") ? list(await db.collection("batches").get()).filter(b => b.status !== "inactive" && b.status !== "archived" && !b.mockOnly).map(b => b.id) : h.batchIds;
+    for (const id of ids) for (const u of [...await studentsOf(id), ...await teachersOf(id)]) {
+      await note("hol_" + h.id + "_" + u.id, u.id, "cancel", "Holiday: " + short(h.name, 50), spanText(h.from, h.to) + ". There is no class.", "dashboard");
+    }
+  }
+});
+
+// 10e. Leave: a new request → the teachers of the batch (no teacher: admins); the answer → the student
+await step("leave", async () => {
+  for (const l of await newer("leaveRequests", "at")) {
+    if (l.state !== "open") continue;
+    const ts = await teachersOf(l.batchId);
+    for (const u of ts.length ? ts : await admins()) await note("lvq_" + l.id + "_" + ms(l.at) + "_" + u.id, u.id, "request", first(l.name) + " asks for leave", spanText(l.from, l.to), ts.length ? "teacherLeave" : "adminLeave");
+  }
+  for (const l of await newer("leaveRequests", "decidedAt")) {
+    if (l.state === "open") continue;
+    await note("lva_" + l.id + "_" + ms(l.decidedAt), l.uid, "answer", l.state === "approved" ? "Your leave is approved" : "Your leave is not approved", spanText(l.from, l.to) + (l.byName ? ", by " + first(l.byName) : ""), "myLeave");
   }
 });
 

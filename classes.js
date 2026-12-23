@@ -111,7 +111,9 @@ export function buildSchedule(batch, changes) {
   const total = Number(r.total) || defaultTotal(batch.ieltsModule);
   const byDate = {};
   const extras = [];
+  const hols = (changes || []).filter(c => c.type === "holiday");
   (changes || []).forEach(c => {
+    if (c.type === "holiday") return;
     if (c.type === "extra") extras.push({ date: c.date, time: c.time || r.start, extra: true, reason: c.reason || "", id: c.id });
     else byDate[c.date] = c;
   });
@@ -120,8 +122,9 @@ export function buildSchedule(batch, changes) {
   for (let i = 0; i < 500 && list.filter(x => !x.cancelled).length < total + 40; i++) {
     if (r.days.includes(d.getDay())) {
       const date = ymd(d);
-      const c = byDate[date];
-      if (c && c.type === "cancel") list.push({ date, time: r.start, cancelled: true, reason: c.reason || "", id: c.id });
+      const c = byDate[date], h = hols.find(x => x.from <= date && date <= x.to);
+      if (h) list.push({ date, time: r.start, cancelled: true, holiday: h.name || "Holiday" });
+      else if (c && c.type === "cancel") list.push({ date, time: r.start, cancelled: true, reason: c.reason || "", id: c.id });
       else if (c && c.type === "move") list.push({ date, time: c.time || r.start, moved: true, reason: c.reason || "", id: c.id });
       else list.push({ date, time: r.start });
     }
@@ -141,6 +144,22 @@ export function buildSchedule(batch, changes) {
   return { classes: out, total, minutes, done: out.filter(c => !c.cancelled && c.endMs <= Date.now()).length,
     last: out.filter(c => !c.cancelled).slice(-1)[0] || null };
 }
+
+// Holidays of the Admin (ea-days.js), read once a minute at most. Without the
+// new rules, or offline, there are simply no holidays.
+let hol = [], holAt = 0, holRun = null;
+export function loadHolidays(fresh) {
+  if (!fresh && Date.now() - holAt < 60000) return Promise.resolve(hol);
+  if (!fresh && holRun) return holRun;
+  return holRun = getDocs(collection(db, "holidays")).then(s => {
+    const a = [];
+    s.forEach(d => a.push({ id: d.id, ...d.data() }));
+    hol = a;
+  }).catch(() => {}).then(() => { holAt = Date.now(); holRun = null; return hol; });
+}
+// as "changes" for buildSchedule
+export const holidaysOf = (batchId, list) => (list || []).filter(h => h.from && h.to && (h.batchIds || ["ALL"]).some(x => x === "ALL" || x === batchId))
+  .map(h => ({ type: "holiday", name: h.name, from: h.from, to: h.to }));
 
 // =====================================
 // SYLLABUS – one topic per class, per course
@@ -167,7 +186,7 @@ function splitLesson(line) {
 }
 // schedule + topics
 async function schedFor(b, changes) {
-  const s = buildSchedule(b, changes || await loadChanges(b.id));
+  const s = buildSchedule(b, (changes || await loadChanges(b.id)).concat(holidaysOf(b.id, await loadHolidays())));
   if (!s) return null;
   const lessons = await loadSyllabus(b.ieltsModule);
   s.classes.forEach(c => {
@@ -234,7 +253,7 @@ export async function comingClasses(batches, changes, days = 8) {
 }
 
 // For the "Need help" list (ea-care.js)
-export async function batchSchedule(batch) { return buildSchedule(batch, await loadChanges(batch.id)); }
+export async function batchSchedule(batch) { return buildSchedule(batch, (await loadChanges(batch.id)).concat(holidaysOf(batch.id, await loadHolidays()))); }
 // For the Teacher home: the same list, only for the teacher's own batches
 export async function comingFor(ids, days) {
   const bs = (await Promise.all((ids || []).map(loadBatch))).filter(Boolean);
@@ -323,12 +342,16 @@ async function loadStudent() {
   if (!b || !b.routine) return null;
   const sched = await schedFor(b);
   if (!sched) return null;
-  const attended = new Set();
+  const attended = new Set(), leave = new Set();
+  try {
+    const l = await getDocs(query(collection(db, "leaveRequests"), where("uid", "==", me.uid)));
+    l.forEach(d => { const x = d.data(); if (x.state === "approved") sched.classes.forEach(c => { if (x.from <= c.date && c.date <= x.to) leave.add(c.date); }); });
+  } catch (e) { /* ignore */ }
   try {
     const s = await getDocs(query(collection(db, "classAttendance"), where("uid", "==", me.uid)));
     s.forEach(d => { const a = d.data(); if (a.batchId === b.id && a.present !== false) attended.add(a.date); });
   } catch (e) { /* ignore */ }
-  return { batch: b, sched, attended };
+  return { batch: b, sched, attended, leave };
 }
 
 async function joinClass(batch, c) {
@@ -375,7 +398,7 @@ function drawStudentHome() {
     if (next.topic) { const tp = add(box, "p", "📘 " + next.topic); tp.style.cssText = "font-weight:700;margin:2px 0 4px;font-size:14px;color:inherit"; }
     add(box, "p", t12(next.time) + " – " + t12(addMin(next.time, next.minutes)) + (next.moved ? " (time changed)" : "") + (next.extra ? " · extra class" : ""));
     if (cancelledToday) {
-      const c = add(box, "p", "❌ Today's class is cancelled" + (cancelledToday.reason ? ": " + cancelledToday.reason : "") + ".");
+      const c = add(box, "p", cancelledToday.holiday ? "No class today: " + cancelledToday.holiday + "." : "❌ Today's class is cancelled" + (cancelledToday.reason ? ": " + cancelledToday.reason : "") + ".");
       c.style.cssText = "margin-top:6px;color:#C8102E;font-weight:700";
     }
     if (live) {
@@ -406,7 +429,7 @@ async function openStudentClasses() {
   const sub = add(wrap, "p", "Loading…", "cl-sub");
   try { sData = await loadStudent(); } catch (e) { /* ignore */ }
   if (!sData) { sub.textContent = "Your class routine is not ready yet."; return; }
-  const { batch, sched, attended } = sData;
+  const { batch, sched, attended, leave } = sData;
   sub.textContent = (batch.name || "") + " · " + (COURSE[batch.ieltsModule] || "") + " · " + routineText(batch.routine);
   let notes = {};
   try {
@@ -419,12 +442,12 @@ async function openStudentClasses() {
     const r = add(card, "div", null, "cl-row");
     r.style.flexWrap = "wrap";
     const tx = add(r, "div", null, "cl-rt");
-    add(tx, "b", c.cancelled ? "Cancelled · " + niceDate(c.date) : "Class " + c.n + " · " + niceDate(c.date));
+    add(tx, "b", c.holiday ? c.holiday + " · " + niceDate(c.date) : c.cancelled ? "Cancelled · " + niceDate(c.date) : "Class " + c.n + " · " + niceDate(c.date));
     add(tx, "small", t12(c.time) + (c.reason ? " · " + c.reason : "") + (c.extra ? " · extra class" : ""));
     if (c.topic) { const tp = add(tx, "small", "📘 " + c.topic); tp.style.cssText = "color:#283593;font-weight:600;white-space:normal"; }
     const st = stateOf(c);
-    const [txt, bg, ink] = c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
-      : st === "upcoming" ? ["Upcoming", "#ECEEFB", "#283593"] : attended.has(c.date) ? ["✓ Present", "#E5F4EC", "#17724B"] : ["Absent", "#F1F3F8", "#5A6482"];
+    const [txt, bg, ink] = c.holiday ? ["Holiday", "#FFF3DD", "#8A5A00"] : c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
+      : leave.has(c.date) && !attended.has(c.date) ? ["On leave", "#ECEEFB", "#283593"] : st === "upcoming" ? ["Upcoming", "#ECEEFB", "#283593"] : attended.has(c.date) ? ["✓ Present", "#E5F4EC", "#17724B"] : ["Absent", "#F1F3F8", "#5A6482"];
     const p = add(r, "span", txt, "cl-pill");
     p.style.background = bg; p.style.color = ink;
     if (st === "live") {
@@ -478,7 +501,7 @@ export async function openClass(batchId, date, back) {
   }
   if (!b || !c) { add(wrap, "p", "This class was not found.", "cl-sub"); return; }
   const st = stateOf(c);
-  add(wrap, "h2", (c.cancelled ? "Cancelled class" : "Class " + c.n + " of " + sched.total), "cl-title");
+  add(wrap, "h2", (c.holiday || (c.cancelled ? "Cancelled class" : "Class " + c.n + " of " + sched.total)), "cl-title");
   add(wrap, "p", (b.name || "") + " · " + niceDate(c.date) + " · " + t12(c.time) + " – " + t12(addMin(c.time, c.minutes)) +
     (c.moved ? " (moved)" : "") + (c.extra ? " · extra class" : ""), "cl-sub");
   if (c.topic) {
@@ -495,6 +518,11 @@ export async function openClass(batchId, date, back) {
     go.addEventListener("click", () => joinClass(b, c));
     const l = add(wrap, "p", classLink(b), "cl-sub");
     l.style.cssText = "word-break:break-all;font-size:12.5px";
+  }
+
+  if (c.holiday) {
+    add(add(wrap, "div", null, "cl-card"), "p", "There is no class on this day. The Admin set this holiday. The course ends one class later.", "cl-sub").style.margin = "0";
+    return;
   }
 
   if (canManage(batchId)) {
@@ -596,6 +624,7 @@ export async function openClass(batchId, date, back) {
 
 async function loadAttendance(b, c, box) {
   let students = [], marks = {};
+  const leave = new Set();
   try {
     const [s, a] = await Promise.all([
       getDocs(query(collection(db, "users"), where("role", "==", "student"), where("batchId", "==", b.id))),
@@ -603,6 +632,9 @@ async function loadAttendance(b, c, box) {
     ]);
     s.forEach(d => { if (d.data().status === "active") students.push({ uid: d.id, ...d.data() }); });
     a.forEach(d => { marks[d.data().uid] = { id: d.id, ...d.data() }; });
+    // approved leave (ea-days.js)
+    await getDocs(query(collection(db, "leaveRequests"), where("batchId", "==", b.id), where("state", "==", "approved")))
+      .then(l => l.forEach(d => { const x = d.data(); if (x.from <= c.date && c.date <= x.to) leave.add(x.uid); })).catch(() => {});
   } catch (e) { box.innerHTML = ""; add(box, "p", "Could not load: " + e.message, "cl-sub"); return; }
   students.sort((x, y) => (x.name || "").localeCompare(y.name || ""));
   function draw() {
@@ -619,10 +651,11 @@ async function loadAttendance(b, c, box) {
       r.type = "button";
       const tx = add(r, "div", null, "cl-rt");
       add(tx, "b", s.name || "Student");
-      add(tx, "small", m && m.by === "join" ? "Joined " + new Date(ms(m.joinedAt) || Date.now()).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" }) : m ? "Marked by teacher" : "Not joined");
-      const p = add(r, "span", isLate ? "Late" : on ? "Present" : "Absent", "cl-pill");
-      p.style.background = isLate ? "#FFF4DB" : on ? "#E5F4EC" : "#F1F3F8";
-      p.style.color = isLate ? "#8A5A00" : on ? "#17724B" : "#5A6482";
+      add(tx, "small", m && m.by === "join" ? "Joined " + new Date(ms(m.joinedAt) || Date.now()).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" }) : m ? "Marked by teacher" : leave.has(s.uid) ? "Leave is approved" : "Not joined");
+      const away = !on && leave.has(s.uid);
+      const p = add(r, "span", isLate ? "Late" : on ? "Present" : away ? "On leave" : "Absent", "cl-pill");
+      p.style.background = isLate ? "#FFF4DB" : on ? "#E5F4EC" : away ? "#ECEEFB" : "#F1F3F8";
+      p.style.color = isLate ? "#8A5A00" : on ? "#17724B" : away ? "#283593" : "#5A6482";
       r.title = "Tap: Absent → Present → Late → Absent";
       r.addEventListener("click", async () => {
         const ref = doc(db, "classAttendance", b.id + "_" + c.date + "_" + s.uid);
@@ -665,11 +698,11 @@ export async function drawBatchRoutine(box, batchId, back) {
     const r = add(box, "button", null, "cl-row");
     r.type = "button";
     const tx = add(r, "div", null, "cl-rt");
-    add(tx, "b", (c.cancelled ? "Cancelled" : "Class " + c.n) + " · " + niceDate(c.date));
+    add(tx, "b", (c.holiday || (c.cancelled ? "Cancelled" : "Class " + c.n)) + " · " + niceDate(c.date));
     add(tx, "small", t12(c.time) + (c.moved ? " (moved)" : "") + (c.extra ? " · extra" : "") + (c.reason ? " · " + c.reason : ""));
     if (c.topic) { const tp = add(tx, "small", "📘 " + c.topic); tp.style.cssText = "color:#283593;font-weight:600"; }
     const st = stateOf(c);
-    const [txt, bg, ink] = c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
+    const [txt, bg, ink] = c.holiday ? ["Holiday", "#FFF3DD", "#8A5A00"] : c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
       : st === "done" ? ["Done", "#E5F4EC", "#17724B"] : ["Upcoming", "#ECEEFB", "#283593"];
     const p = add(r, "span", txt, "cl-pill");
     p.style.background = bg; p.style.color = ink;
@@ -756,7 +789,7 @@ async function openAdminRoutine() {
   sub.textContent = "Set each batch's 3 class days, time and number of classes. The app counts the classes and the last date.";
 
   const changesBy = {};
-  await Promise.all(batches.filter(b => b.routine).map(async b => { changesBy[b.id] = await loadChanges(b.id); }));
+  await Promise.all(batches.filter(b => b.routine).map(async b => { changesBy[b.id] = (await loadChanges(b.id)).concat(holidaysOf(b.id, await loadHolidays())); }));
   const scheds = {};
   batches.forEach(b => { scheds[b.id] = b.routine ? buildSchedule(b, changesBy[b.id]) : null; });
 
@@ -793,10 +826,10 @@ async function openAdminRoutine() {
     r.type = "button";
     const tx = add(r, "div", null, "cl-rt");
     add(tx, "b", t12(c.time) + " · " + (b.name || "Batch"));
-    add(tx, "small", (c.cancelled ? "Cancelled" : "Class " + c.n + " of " + s.total) + " · " + (teacherOf(b.id).map(t => t.name).join(", ") || "No teacher") +
+    add(tx, "small", (c.holiday || (c.cancelled ? "Cancelled" : "Class " + c.n + " of " + s.total)) + " · " + (teacherOf(b.id).map(t => t.name).join(", ") || "No teacher") +
       (c.reason ? " · " + c.reason : ""));
     const st = stateOf(c);
-    const [txt, bg, ink] = c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
+    const [txt, bg, ink] = c.holiday ? ["Holiday", "#FFF3DD", "#8A5A00"] : c.cancelled ? ["Cancelled", "#FDE8EB", "#C8102E"] : st === "live" ? ["On now", "#C8102E", "#fff"]
       : st === "done" ? ["Done", "#E5F4EC", "#17724B"] : ["Later", "#ECEEFB", "#283593"];
     const p = add(r, "span", txt, "cl-pill");
     p.style.background = bg; p.style.color = ink;

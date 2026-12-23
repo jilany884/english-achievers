@@ -1513,9 +1513,11 @@ function openAny(page) {
   }), "No batch yet. The Admin adds you to a batch.");
 
   // right side
+  const away = await import("./ea-days.js").then(m => m.openLeaves(T.ids)).catch(() => 0);
   const asked = await import("./ea-ask.js").then(m => m.openQuestions(T.ids)).catch(() => 0);
   S.rows(S.panel(L, "users", "Help my students"), [{ icon: "help", tone: "gold", title: "Questions from students", sub: asked ? many(asked, "question") + " to answer" : "No question is waiting",
-    onClick: () => window.eaShell.go("teacherAnswers") }, { icon: "users", tone: "red", title: "Students who need help", sub: "Missed classes, homework or a lower band",
+    onClick: () => window.eaShell.go("teacherAnswers") },
+    { icon: "calendar", tone: "blue", title: "Leave requests", sub: away ? many(away, "request") + " to answer" : "No request is waiting", onClick: () => window.eaShell.go("teacherLeave") }, { icon: "users", tone: "red", title: "Students who need help", sub: "Missed classes, homework or a lower band",
     onClick: () => window.eaShell.go("teacherCare") }]);
   S.actions(S.panel(R, "sparkles", "Quick actions"), [
     { icon: "check", title: "Score answers", color: S.C.green, onClick: score },

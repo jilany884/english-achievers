@@ -655,7 +655,8 @@ async function openBadges() {
 // =====================================================
 const BACKUP = ["users", "batches", "studentFees", "payments", "assignments", "submissions", "materials",
   "studyFiles", "practiceItems", "practiceAttempts", "classAttendance", "classNotes", "syllabus",
-  "announcements", "mockSessions", "mockResults", "videoLessons", "appSettings", "leaderboards"];
+  "announcements", "mockSessions", "mockResults", "videoLessons", "appSettings", "leaderboards",
+  "classChanges", "holidays", "leaveRequests", "expenses", "enquiries", "questions", "modelAnswers", "writingMarks", "studyPlans"];
 
 function plain(v) {
   if (v && typeof v.toMillis === "function") return new Date(v.toMillis()).toISOString();
