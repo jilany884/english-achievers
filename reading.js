@@ -6,6 +6,7 @@
 // Teacher (own batches) and Admin: see every result
 // =====================================================
 
+import { isRight, bandOf } from "./ea-marking.js";
 import {
   auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   collection, query, where, serverTimestamp, onAuthStateChanged
@@ -444,40 +445,8 @@ function parseQuestions(text) {
   return { questions, errors };
 }
 
-function normalise(value) {
-  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
-// are optional: "(the) station" accepts "station" and "the station"
-function gapVariants(answer) {
-  const out = [];
-  String(answer).split("/").forEach(a => {
-    out.push(a, a.replace(/\([^)]*\)/g, " "));
-  });
-  return out.map(normalise).filter(Boolean);
-}
-function gapMatch(answer, given) {
-  const g = normalise(given);
-  if (!g) return false;
-  const tight = x => x.replace(/ /g, "");
-  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
-}
-
 function isCorrect(q, given) {
-  if (given === undefined || given === null || given === "") return false;
-  if (q.answer === undefined || q.answer === null || q.answer === "") return false;
-
-  if (q.type === "GAP") {
-    return gapMatch(q.answer, given);
-  }
-
-  // Choose 2–5 letters: every question of the set shares the key "A,C,E",
-  // so each right letter counts, in any order
-  if (q.type === "MCQ" && String(q.answer).includes(",")) {
-    return String(q.answer).toLowerCase().split(",").includes(String(given).toLowerCase());
-  }
-
-  return String(given).toLowerCase() === String(q.answer).toLowerCase();
+  return isRight(q.type, q.answer, given, q.oneMark);
 }
 
 function mark(item, answers) {
@@ -534,25 +503,8 @@ function bandModuleFor(item) {
 }
 
 // Official band tables (40 questions); shorter tests are scaled.
-const BAND_TABLES = {
-  academic: [
-    [39, 9], [37, 8.5], [35, 8], [33, 7.5], [30, 7], [27, 6.5],
-    [23, 6], [19, 5.5], [15, 5], [13, 4.5], [10, 4], [8, 3.5],
-    [6, 3], [4, 2.5]
-  ],
-  general: [
-    [40, 9], [39, 8.5], [37, 8], [36, 7.5], [34, 7], [32, 6.5],
-    [30, 6], [27, 5.5], [23, 5], [19, 4.5], [15, 4], [12, 3.5],
-    [9, 3], [6, 2.5]
-  ]
-};
-
 function bandEstimate(correct, total, module = "academic") {
-  if (!total) return null;
-  const raw = Math.round((correct / total) * 40);
-  const table = BAND_TABLES[module] || BAND_TABLES.academic;
-  const row = table.find(([min]) => raw >= min);
-  return row ? row[1] : 2;
+  return bandOf(module === "general" ? "general" : "academic", correct, total);
 }
 
 function readAttempt(attempt) {

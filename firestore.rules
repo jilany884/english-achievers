@@ -854,6 +854,23 @@ service cloud.firestore {
 
     match /mockResults/{resultId} {
 
+      // Listening / Reading of the mock: handed in once. After that the answers
+      // are locked; only a missing score can be added, one time. The server
+      // marks every part again (notify-job/marks.mjs), found by updatedAt.
+      function partLocked(p) {
+        let b = resource.data.get(p, null);
+        let a = request.resource.data.get(p, null);
+        return a == b ||
+          (
+            request.resource.data.updatedAt == request.time && a is map &&
+            (
+              (b == null && resource.data.stage != 'done') ||
+              (b is map && b.get('correct', null) == null &&
+                a.diff(b).affectedKeys().hasOnly(['correct', 'total', 'band']))
+            )
+          );
+      }
+
       allow read: if isAdmin()
         || (isStudent() && resource.data.studentId == request.auth.uid)
         || teacherHasBatch(resource.data.batchId)
@@ -883,7 +900,8 @@ service cloud.firestore {
           resource.data.studentId == request.auth.uid &&
           resource.data.stage != 'done' &&
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['listening', 'reading', 'writing', 'stage', 'updatedAt'])
+            .hasOnly(['listening', 'reading', 'writing', 'stage', 'updatedAt']) &&
+          partLocked('listening') && partLocked('reading')
         )
         ||
         (
@@ -907,14 +925,7 @@ service cloud.firestore {
           resource.data.stage == 'done' &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['listening', 'reading', 'updatedAt']) &&
-          (
-            !('listening' in request.resource.data.diff(resource.data).affectedKeys()) ||
-            resource.data.listening.get('correct', 0) == null
-          ) &&
-          (
-            !('reading' in request.resource.data.diff(resource.data).affectedKeys()) ||
-            resource.data.reading.get('correct', 0) == null
-          )
+          partLocked('listening') && partLocked('reading')
         )
         ||
         (
@@ -940,7 +951,10 @@ service cloud.firestore {
         || (
           isStudent() &&
           resource.data.studentId == request.auth.uid &&
-          resource.data.stage == 'registered'
+          resource.data.stage == 'registered' &&
+          // not after handing in a part (the answers were open then)
+          resource.data.get('listening', null) == null &&
+          resource.data.get('reading', null) == null
         );
     }
 

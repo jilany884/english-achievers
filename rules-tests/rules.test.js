@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, increment, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, increment, deleteField, collection, query, where, getDocs } from 'firebase/firestore';
 
 let env;
 
@@ -782,4 +782,56 @@ test('audio jobs: the app cannot change a job; only Admin can read or delete', a
   await assertFails(getDoc(doc(as('t1'), 'audioJobs/j1')));
   await assertFails(updateDoc(doc(as('a1'), 'audioJobs/j1'), { status: 'done' }));
   await assertSucceeds(deleteDoc(doc(as('a1'), 'audioJobs/j1')));
+});
+
+// ---------------- Mock test: Listening / Reading are locked after handing in ----------------
+async function mockAt(data) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const { createdAt, ...r } = registration('s1', 'mk');
+    await setDoc(doc(ctx.firestore(), 'mockResults/mk_s1'), { ...r, batchId: 'b1', ...data });
+    await setDoc(doc(ctx.firestore(), 'mockKeys/mk_L'), { sessionId: 'mk', part: 'listening', keys: ['A', 'B'], types: ['MCQ', 'MCQ'] });
+  });
+}
+const mockSave = (data) => updateDoc(doc(as('s1'), 'mockResults/mk_s1'), { updatedAt: serverTimestamp(), ...data });
+const handed = { answers: { 0: 'A', 1: 'C' }, correct: null, total: 2, band: null };
+
+test('mock: the normal way works (hand in, open the key, add the score, go on)', async () => {
+  await mockAt({ stage: 'registered' });
+  await assertFails(getDoc(doc(as('s1'), 'mockKeys/mk_L')));
+  await assertSucceeds(mockSave({ stage: 'listening' }));
+  await assertSucceeds(mockSave({ stage: 'reading', listening: handed }));
+  await assertSucceeds(getDoc(doc(as('s1'), 'mockKeys/mk_L')));
+  await assertSucceeds(mockSave({ listening: { ...handed, correct: 1, band: 5 } }));
+  await assertSucceeds(mockSave({ stage: 'readingStarted' }));
+  await assertSucceeds(mockSave({ stage: 'writing', reading: { ...handed, field: 'readingAcademic' } }));
+  await assertSucceeds(mockSave({ reading: { ...handed, field: 'readingAcademic', correct: 2, band: 9 } }));
+  await assertSucceeds(mockSave({ stage: 'done', writing: { task1: 'x', task2: 'y' } }));
+});
+test('mock: answers cannot change after handing in', async () => {
+  await mockAt({ stage: 'reading', listening: handed });
+  await assertFails(mockSave({ listening: { ...handed, answers: { 0: 'A', 1: 'B' } } }));
+  await assertFails(mockSave({ listening: { ...handed, answers: { 0: 'A', 1: 'B' }, correct: 2, band: 9 } }));
+  await assertFails(mockSave({ 'listening.answers.1': 'B' }));
+  await assertFails(mockSave({ listening: null }));
+  await assertFails(updateDoc(doc(as('s1'), 'mockResults/mk_s1'), { listening: deleteField() }));
+});
+test('mock: a score can be added only once, and with the real time', async () => {
+  await mockAt({ stage: 'reading', listening: { ...handed, correct: 1, band: 5 } });
+  await assertFails(mockSave({ listening: { ...handed, correct: 2, band: 9 } }));
+  await mockAt({ stage: 'listening' });
+  await assertFails(updateDoc(doc(as('s1'), 'mockResults/mk_s1'), { stage: 'reading', listening: handed }));
+  await assertFails(mockSave({ stage: 'reading', listening: handed, updatedAt: new Date('2026-01-01') }));
+});
+test('mock: a score that was lost can still be added after the end', async () => {
+  await mockAt({ stage: 'done', listening: handed });
+  await assertSucceeds(mockSave({ listening: { ...handed, correct: 1, band: 5 } }));
+  await assertFails(mockSave({ listening: { ...handed, correct: 2, band: 9 } }));
+  await assertFails(mockSave({ reading: handed }));
+});
+test('mock: a student cannot go back, delete the result and take the test again', async () => {
+  await mockAt({ stage: 'reading', listening: handed });
+  await mockSave({ stage: 'registered' }).catch(() => {});
+  await assertFails(deleteDoc(doc(as('s1'), 'mockResults/mk_s1')));
+  await mockAt({ stage: 'registered' });
+  await assertSucceeds(deleteDoc(doc(as('s1'), 'mockResults/mk_s1')));
 });

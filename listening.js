@@ -7,6 +7,7 @@
 // Teacher (own batches) and Admin: see every result
 // =====================================================
 
+import { isRight, bandOf } from "./ea-marking.js";
 import {
   auth, db, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   collection, query, where, serverTimestamp, onAuthStateChanged
@@ -599,46 +600,8 @@ function parseQuestions(text) {
   return { questions, errors };
 }
 
-function normalise(value) {
-  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
-// are optional: "(the) station" accepts "station" and "the station"
-function gapVariants(answer) {
-  const out = [];
-  String(answer).split("/").forEach(a => {
-    out.push(a, a.replace(/\([^)]*\)/g, " "));
-  });
-  return out.map(normalise).filter(Boolean);
-}
-function gapMatch(answer, given) {
-  const g = normalise(given);
-  if (!g) return false;
-  const tight = x => x.replace(/ /g, "");
-  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
-}
-
 function isCorrect(q, given) {
-  if (given === undefined || given === null || given === "") return false;
-  if (q.answer === undefined || q.answer === null || q.answer === "") return false;
-
-  if (q.type === "GAP") {
-    return gapMatch(q.answer, given);
-  }
-
-  // One question, several letters to tick: right only when exactly those letters are ticked
-  if (q.oneMark) {
-    const norm = v => String(v).toUpperCase().split(",").map(x => x.trim()).filter(Boolean).sort().join(",");
-    return norm(given) === norm(q.answer);
-  }
-
-  // Choose 2–5 letters: every question of the set shares the key "A,C,E",
-  // so each right letter counts, in any order
-  if (q.type === "MCQ" && String(q.answer).includes(",")) {
-    return String(q.answer).toLowerCase().split(",").includes(String(given).toLowerCase());
-  }
-
-  return String(given).toLowerCase() === String(q.answer).toLowerCase();
+  return isRight(q.type, q.answer, given, q.oneMark);
 }
 
 function mark(item, answers) {
@@ -656,17 +619,8 @@ function sectionScores(item, answers) {
   });
 }
 
-// Official IELTS Listening band table (40 questions); shorter tests are scaled.
 function bandEstimate(correct, total) {
-  if (!total) return null;
-  const raw = Math.round((correct / total) * 40);
-  const table = [
-    [39, 9], [37, 8.5], [35, 8], [32, 7.5], [30, 7], [26, 6.5],
-    [23, 6], [18, 5.5], [16, 5], [13, 4.5], [10, 4], [8, 3.5],
-    [6, 3], [4, 2.5]
-  ];
-  const row = table.find(([min]) => raw >= min);
-  return row ? row[1] : 2;
+  return bandOf("listening", correct, total);
 }
 
 function readAttempt(attempt) {

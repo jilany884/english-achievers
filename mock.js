@@ -774,7 +774,7 @@ async function markPart(r, session, part, field, res) {
   if (typeof res.correct === "number") return res;
   const key = await mockKey(session, field);
   if (!key) return res;
-  const m = markWithKey(key, res.answers || {});
+  const m = markWithKey(key, res.answers || {}, session[field]);
   const band = part === "listening"
     ? (await import("./listening.js")).listeningBand(m.correct, m.total)
     : (await import("./reading.js")).readingBand(m.correct, m.total,

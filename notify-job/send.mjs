@@ -18,6 +18,7 @@ import { getFirestore, Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { getMessaging } from "firebase-admin/messaging";
 import { sendMails, wantsMail } from "./mail.mjs";
+import { checkMarks } from "./marks.mjs";
 
 const SITE = process.env.SITE_URL || "https://app.englishachievers.com/";
 const TZ_OFFSET = 6 * 3600 * 1000;           // Bangladesh, UTC+6 all year
@@ -153,6 +154,16 @@ await step("practice score", async () => {
     await note("prv_" + a.id + "_" + ms(a.reviewedAt), a.studentId, "feedback", "✅ " + skill + " checked" + (typeof a.score === "number" ? " · Band " + a.score : ""),
       short(a.feedback || a.teacherFeedback || a.practiceTitle || "See your teacher's feedback.", 90), "myFeedback");
   }
+});
+
+// 3b. Listening / Reading: every new test is marked again with the answer key (marks.mjs).
+//     Its own clock: a run that failed is made up later, so no test is missed.
+await step("marks", async () => {
+  const from = state.lastMarks ? ms(state.lastMarks) - 5 * 60000 : since;
+  await checkMarks({ db, since: Timestamp.fromMillis(from), ms, log, tell: async (id, title, body, page) => {
+    for (const a of await admins()) await note(id + "_" + a.id, a.id, "marks", title, short(body, 160), page);
+  } });
+  await stateRef.set({ lastMarks: Timestamp.fromMillis(now) }, { merge: true });
 });
 
 // 4. Mock test certificate published → the student
