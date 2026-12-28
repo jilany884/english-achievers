@@ -33,7 +33,7 @@ const PARTS = ["listening", "reading", "writing", "speaking"];
 export function overallOf(r) {
   const all = { listening: r.listening?.band, reading: r.reading?.band, writing: r.writingBand, speaking: r.speakingBand };
   const bands = (Array.isArray(r.parts) && r.parts.length ? r.parts : PARTS).map(p => all[p]);
-  return bands.some(b => typeof b !== "number") ? null : Math.round(bands.reduce((a, b) => a + b, 0) / 4 * 2) / 2;
+  return bands.some(b => typeof b !== "number") ? null : Math.round(bands.reduce((a, b) => a + b, 0) / bands.length * 2) / 2;
 }
 
 // since: Timestamp. tell(id, title, body, page) → a message to every Admin.

@@ -3,7 +3,8 @@
 // No touch, click, typing or scrolling for 5 minutes (also while the app
 // is in the background) → the user is logged out and must log in again.
 // Never during a running test (Listening / Reading / Writing / Speaking /
-// Mock timer) or while audio / video is playing.
+// Mock timer), in the exam room while a mock test is going on, or while
+// audio / video is playing.
 // Closing the app or the browser tab also logs out (verify.js keeps the
 // login only for this session).
 // =====================================================
@@ -29,7 +30,12 @@ const play = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function () { track(this); return play.apply(this, arguments); };
 
 // a test timer is running (set by the test pages)
-const busy = () => document.documentElement.dataset.eaTest === "1" || [...playing].some(m => !m.paused);
+// an exam room is open during a mock test (mock-room.js): the invigilator only watches
+const inRoom = () => {
+  const r = document.querySelector(".er-page[data-until]");
+  return !!r && Date.now() < Number(r.dataset.until);
+};
+const busy = () => document.documentElement.dataset.eaTest === "1" || inRoom() || [...playing].some(m => !m.paused);
 
 // a new page was opened → any old test flag is finished
 window.addEventListener("click", e => {

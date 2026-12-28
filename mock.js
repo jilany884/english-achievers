@@ -179,7 +179,12 @@ function overallOf(r) {
   const all = { listening: r.listening?.band, reading: r.reading?.band, writing: r.writingBand, speaking: r.speakingBand };
   const bands = partsOf(r).map(p => all[p]);
   if (bands.some(b => typeof b !== "number")) return null;
-  return roundBand(bands.reduce((a, b) => a + b, 0) / 4);
+  return roundBand(bands.reduce((a, b) => a + b, 0) / bands.length);
+}
+// The saved overall band; a partial mock is always worked out from its own parts
+function overallBand(r) {
+  if (partsOf(r).length < ALL_PARTS.length) return overallOf(r);
+  return typeof r.overall === "number" ? r.overall : overallOf(r);
 }
 
 function bandColour(band) {
@@ -210,15 +215,17 @@ function openLink(url) {
 // =====================================
 
 function bandGrid(parent, r) {
-  const grid = add(parent, "div", "", "display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px");
-  const overall = typeof r.overall === "number" ? r.overall : overallOf(r);
-  [
-    ["🎧", "L", r.listening?.band],
-    ["📖", "R", r.reading?.band],
-    ["✍️", "W", r.writingBand],
-    ["🎙️", "S", r.speakingBand],
-    ["⭐", "Overall", overall]
-  ].forEach(([icon, name, band], i) => {
+  // a partial mock shows only the parts it has
+  const boxes = [
+    ["🎧", "L", r.listening?.band, "listening"],
+    ["📖", "R", r.reading?.band, "reading"],
+    ["✍️", "W", r.writingBand, "writing"],
+    ["🎙️", "S", r.speakingBand, "speaking"]
+  ].filter(b => hasPart(r, b[3]));
+  boxes.push(["⭐", "Overall", overallBand(r)]);
+  const grid = add(parent, "div", "", "display:grid;grid-template-columns:repeat(" + boxes.length + ",1fr);gap:6px;margin-top:10px");
+  boxes.forEach(([icon, name, band], k) => {
+    const i = k === boxes.length - 1 ? 4 : k;
     const [bg, fg] = bandColour(band);
     const box = add(grid, "div", "",
       "padding:8px 2px;border-radius:12px;text-align:center;background:" + (i === 4 ? "#111A30" : bg));
@@ -462,7 +469,7 @@ function myCard(r, session, me, course, mine = []) {
     "padding:5px 0;font-size:14px;color:" + (done ? "#7CE0A8" : "#E6EAF3"));
   const noSpeak = !hasPart(r, "speaking");
   const written = partsOf(r).filter(p => p !== "speaking").map(p => p[0].toUpperCase() + p.slice(1));
-  if (written.length) line("🎧📖✍️", written.join(", ") + " – " + niceDate(r.examDate, r.startTime),
+  if (written.length) line(partsOf(r).map(p => ({ listening: "🎧", reading: "📖", writing: "✍️" })[p] || "").join(""), written.join(", ") + " – " + niceDate(r.examDate, r.startTime),
     stage === "done");
   const spMode = speakingModeOf(r, session);
   if (!noSpeak) line(spMode === "room" ? "👤" : "🎙️", "Speaking (" + (spMode === "room" ? "face-to-face" : "video call") + ") – " +
@@ -684,7 +691,7 @@ function cefrOf(b) {
   return "A2";
 }
 function resultDetails(res, r, me, mine) {
-  const overall = typeof r.overall === "number" ? r.overall : overallOf(r);
+  const overall = overallBand(r);
   const box = add(res, "div", "", "margin-top:10px;padding:12px;border-radius:12px;background:#FFFFFF0F;font-size:13px;line-height:1.6;color:#E4E9F5");
   if (typeof overall === "number") {
     const top = add(box, "div", "", "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px");
@@ -693,7 +700,7 @@ function resultDetails(res, r, me, mine) {
     // change since the previous finished mock
     const t = x => at(x.examDate, x.startTime);
     const prev = (mine || []).filter(x => x.id !== r.id && t(x) < t(r))
-      .map(x => ({ x, o: typeof x.overall === "number" ? x.overall : overallOf(x) }))
+      .map(x => ({ x, o: overallBand(x) }))
       .filter(y => typeof y.o === "number").sort((a, b) => t(b.x) - t(a.x))[0];
     if (prev) {
       const d = Math.round((overall - prev.o) * 10) / 10;
@@ -895,8 +902,8 @@ async function runExam(r, session, me) {
       return;
     }
     transition("🎉 You finished the Mock Test!", [
-      ["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")],
-      ["📖", "Reading band: " + (r.reading ? r.reading.band : "–")],
+      ...(hasPart(r, "listening") ? [["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")]] : []),
+      ...(hasPart(r, "reading") ? [["📖", "Reading band: " + (r.reading ? r.reading.band : "–")]] : []),
       ...(hasPart(r, "speaking") ? [["🎙️", "Speaking: at " + (r.slotTime || "your time") + "."]] : [])
     ], "Back to Mock Test", back);
     return;
@@ -1085,8 +1092,8 @@ function runWriting(r, session, me, paper = false) {
       storageSet(key, "");
       storageSet(key + "-start", "");
       transition("🎉 You finished the Mock Test!", [
-        ["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")],
-        ["📖", "Reading band: " + (r.reading ? r.reading.band : "–")],
+        ...(hasPart(r, "listening") ? [["🎧", "Listening band: " + (r.listening ? r.listening.band : "–")]] : []),
+        ...(hasPart(r, "reading") ? [["📖", "Reading band: " + (r.reading ? r.reading.band : "–")]] : []),
         ["✍️", paper ? "Writing: make sure the teacher has your paper. Your examiner will score it." : "Writing: your examiner will score it."],
         ...(hasPart(r, "speaking") ? [["🎙️", "Speaking: join the video call at " + (r.slotTime || "your time") + "."]] : [])
       ], "Back to Mock Test", () => renderStudentMock());
@@ -1318,7 +1325,7 @@ function resultCard(r, session, options = {}) {
 
   const btns = add(card, "div", "", "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px");
   const area = add(card, "div");
-  if (options.writing && r.stage === "done") {
+  if (options.writing && r.stage === "done" && hasPart(r, "writing")) {
     const b = add(btns, "button", (r.writing && r.writing.paper ? "📝 " : "✍️ ") + (typeof r.writingBand === "number" ? "Writing ✓ (edit)" : "Score Writing"), GREY_BTN + ";flex:1");
     b.type = "button";
     b.addEventListener("click", () => { area.innerHTML = ""; writingForm(area, r, options.onSaved); });
@@ -1791,14 +1798,14 @@ async function adminResults(box) {
   function draw() {
     const shown = results.filter(r => !pick.value || r.sessionId === pick.value);
     summary.innerHTML = "";
-    const done = shown.filter(r => typeof (r.overall ?? overallOf(r)) === "number");
+    const done = shown.filter(r => typeof overallBand(r) === "number");
     const avg = k => {
       const v = shown.map(k).filter(x => typeof x === "number");
       return v.length ? roundBand(v.reduce((a, b) => a + b, 0) / v.length) : "–";
     };
     const grid = add(summary, "div", "", "display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0 4px");
     [["L", r => r.listening?.band], ["R", r => r.reading?.band], ["W", r => r.writingBand], ["S", r => r.speakingBand],
-     ["All", r => r.overall ?? overallOf(r)]].forEach(([n, k]) => {
+     ["All", r => overallBand(r)]].forEach(([n, k]) => {
       const b = add(grid, "div", "", "padding:8px 2px;border-radius:10px;background:#111A30;color:white;text-align:center");
       add(b, "div", "Avg " + n, "font-size:12px;color:#E8C77E;font-weight:bold");
       add(b, "div", String(avg(k)), "font-size:17px;font-weight:bold");

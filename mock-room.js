@@ -650,6 +650,11 @@ export async function openRoom(session, opts = {}) {
   }
 
   function drawControl() {
+    // No automatic logout here from 30 minutes before the test until everyone
+    // has finished (at most 4 hours after it began) – see idle-logout.js
+    const t0 = ms(s.startedAt) || startOf(s);
+    if (!allDone(people) && Date.now() > startOf(s) - EARLY_START_MIN * 60000) wrap.dataset.until = String(t0 + 4 * 3600000);
+    else delete wrap.dataset.until;
     control.innerHTML = "";
     if (undoTimer) { clearInterval(undoTimer); undoTimer = null; }
     drawClock();
