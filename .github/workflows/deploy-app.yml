@@ -1,0 +1,58 @@
+# Sends the live app (branch "main") to the Dhaka Web Host folder app.englishachievers.com by FTP.
+# Needs the repository secrets FTP_SERVER, FTP_APP_USERNAME and FTP_APP_PASSWORD.
+name: Deploy live app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-app
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check that the hosting folder is the right one
+        env:
+          HOST: ${{ secrets.FTP_SERVER }}
+          FUSER: ${{ secrets.FTP_APP_USERNAME }}
+          FPASS: ${{ secrets.FTP_APP_PASSWORD }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$FUSER" ] || [ -z "$FPASS" ]; then echo "::error::A secret is missing"; exit 1; fi
+          # -k: same certificate setting as the upload step below
+          curl -sS -k --ssl-reqd --list-only --retry 2 --user "$FUSER:$FPASS" "ftp://$HOST/" | tr -d '\r' > /tmp/list.txt
+          # Our own upload leaves this file behind; without it the folder must be empty.
+          if grep -qx '.ftp-deploy-app.json' /tmp/list.txt; then echo "Folder is ours"; exit 0; fi
+          if grep -vxE '\.|\.\.|\.ftpquota|cgi-bin|\.well-known|' /tmp/list.txt | grep -q .; then
+            echo "::error::The folder already has other files, so nothing was uploaded. Check the Directory of the FTP account."; exit 1
+          fi
+          echo "Folder is empty: first upload"
+      - name: Upload the app by FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_APP_USERNAME }}
+          password: ${{ secrets.FTP_APP_PASSWORD }}
+          protocol: ftps
+          server-dir: ./
+          state-name: .ftp-deploy-app.json
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            rules-tests/**
+            notify-job/**
+            audio-job/**
+            backup-job/**
+            firestore.rules
+            CNAME
