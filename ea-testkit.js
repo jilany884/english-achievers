@@ -478,6 +478,7 @@ html.ea-dark .ea-qgrid .cells button.flag{background:#161C2E;color:#FF9AAA;borde
     s.id = "eaExamCss";
     s.textContent = `
 .ea-exam{position:fixed !important;inset:0;z-index:9100;display:flex !important;flex-direction:column;
+  align-items:stretch !important;
   padding:0 !important;margin:0 !important;background:#F3F5FA;
   padding-top:env(safe-area-inset-top) !important;padding-bottom:env(safe-area-inset-bottom) !important}
 html.ea-dark .ea-exam{background:#0F1424}
@@ -563,7 +564,7 @@ html.ea-dark .ea-qbox b{color:#AFC4FF}
   .ea-exam .ea-exam-pills button{min-width:72px;padding:6px 10px !important}
   .ea-exam .ea-exam-player{flex:1 1 260px;order:0;max-width:520px}
 }
-@media (min-width:960px){ .ea-exam > .ea-exam-scroll:not(.ea-exam-splitmode) > *{max-width:860px;margin-left:auto;margin-right:auto} }
+@media (min-width:960px){ .ea-exam > .ea-exam-scroll:not(.ea-exam-splitmode) > *{max-width:1100px;margin-left:auto;margin-right:auto} }
 `;
     document.head.appendChild(s);
   }
