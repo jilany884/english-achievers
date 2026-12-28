@@ -265,8 +265,16 @@ function labelsOf(q) {
 // Paragraphs of a passage with their letters. When the text already has its own letters
 // ("A. The primary reason…"), those are used and an intro without a letter gets none;
 // otherwise every paragraph gets A, B, C… in order.
+// A line with only "Paragraph A" (or "Section A", or just "A") is the letter of the
+// text under it, not a paragraph of its own: it becomes "A. text…".
+function joinLetterLines(text) {
+  const re = /^[ \t]*(?:(?:[Pp]aragraph|PARAGRAPH|[Ss]ection|SECTION)[ \t]+([A-Za-z])[ \t]*(?:[.:)][ \t]*|(?=\r?\n))|([A-Z])[ \t]*[.:)]?[ \t]*(?=\r?\n))\s*/gm;
+  const found = [...text.matchAll(re)].map(m => m[1] || m[2]);
+  if (found.length < 2 || found[0].toUpperCase() !== "A") return text;
+  return text.replace(re, (m, x, y) => "\n\n" + (x || y).toUpperCase() + ". ");
+}
 function paragraphsOf(passage) {
-  const paras = String(passage || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  const paras = joinLetterLines(String(passage || "")).split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
   const re = /^([A-Z])\s*[.):]\s+/;
   const own = paras.filter(p => re.test(p)).length >= 2;
   return paras.map((p, i) => {
