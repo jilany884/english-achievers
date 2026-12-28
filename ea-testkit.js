@@ -542,6 +542,7 @@ html.ea-dark .ea-exam .ea-exam-splitmode > .ea-split > .ea-split-left{border-rig
 .ea-numbar .side .rv.on{background:#F2C45A;color:#111A30}
 .ea-exam > .ea-exam-switch{flex:none;display:flex !important;gap:8px !important;margin:0 !important;
   padding:7px 8px !important;background:#0B1233 !important;border-radius:0 !important}
+.ea-exam > .ea-exam-splitmode ~ .ea-exam-switch{display:none !important}
 .ea-exam > .ea-exam-switch button{padding:11px 6px !important;font-size:14px !important;border-radius:10px !important}
 .ea-qbox{display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;margin:2px 3px;
   border:2px solid #1F3A93;border-radius:7px;background:#fff;overflow:hidden}
