@@ -841,7 +841,7 @@ async function runExam(r, session, me) {
       transition("Part 1 of 3: Listening", [
         ["🎧", "Put on your headphones. The recording starts as soon as you tap Start."],
         ["⛔", "You cannot pause or replay the recording.", true],
-        ["⏱", "About 40 minutes. Reading and Writing follow straight after."],
+        ["⏱", (Number(item.minutes) || 40) + " minutes. " + (hasPart(r, "reading") || hasPart(r, "writing") ? "The next part follows straight after." : "")],
         ["🚫", "Leaving the page does NOT stop the timer.", true]
       ], "▶ Start Listening", async () => {
         try { await saveResult(r, { stage: "listening" }); } catch (e) { /* will retry later */ }
