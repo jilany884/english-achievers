@@ -27,18 +27,18 @@ function style() {
 #bottomNav.ea-notch{background:transparent!important;border-top:0!important;box-shadow:none!important;overflow:visible!important;
   filter:drop-shadow(0 -4px 12px rgba(26,34,112,.12));transition:--ea-nx .26s cubic-bezier(.4,0,.2,1)}
 #bottomNav.ea-notch::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:#fff;z-index:-1;pointer-events:none;
-  -webkit-mask:radial-gradient(circle 40px at var(--ea-nx) 0,transparent 39px,#000 40px);mask:radial-gradient(circle 40px at var(--ea-nx) 0,transparent 39px,#000 40px)}
+  -webkit-mask:radial-gradient(circle 25px at var(--ea-nx) -2px,transparent 24px,#000 25px);mask:radial-gradient(circle 25px at var(--ea-nx) -2px,transparent 24px,#000 25px)}
 #bottomNav.ea-notch > *{order:var(--ea-o,9);flex:1 1 0!important;min-width:0;position:relative;background:none!important;
   transition:transform .35s cubic-bezier(.4,0,.2,1)}
 /* the circle is round from the first moment and only rises; the old button goes back at once */
-@keyframes ea-rise{from{transform:translateY(24px) scale(.6)}to{transform:none}}
+@keyframes ea-rise{from{transform:translateY(20px) scale(.6)}to{transform:none}}
 #bottomNav.ea-notch > * .ea-nav-ic{transition:none!important;box-sizing:border-box}
 #bottomNav.ea-notch > .ea-up .ea-nav-ic{animation:ea-rise .26s cubic-bezier(.2,.8,.3,1)}
 @media (prefers-reduced-motion:reduce){#bottomNav.ea-notch > .ea-up .ea-nav-ic{animation:none}#bottomNav.ea-notch{transition:none}}
 /* the raised circle sticks out above the bar without making the bar taller */
-#bottomNav.ea-notch > .ea-up .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;
-  margin:calc(var(--ea-ich,24px) - 58px - 4px) auto 4px!important;
-  background:linear-gradient(135deg,#C8102E,#E0314B);color:#fff!important;box-shadow:0 8px 18px rgba(200,16,46,.35);border:4px solid #fff}
+#bottomNav.ea-notch > .ea-up .ea-nav-ic{width:48px;height:48px;border-radius:50%;display:grid!important;place-items:center;
+  margin:calc(var(--ea-ich,24px) - 48px - 4px) auto 4px!important;
+  background:linear-gradient(135deg,#C8102E,#E0314B);color:#fff!important;box-shadow:0 6px 14px rgba(200,16,46,.32);border:3px solid #fff}
 #bottomNav.ea-notch > .ea-up .ea-nav-ic svg{stroke:#fff}
 #bottomNav.ea-notch > .ea-up small{color:#C8102E!important;font-weight:800}
 html.ea-dark #bottomNav.ea-notch::before{background:#1A2040}
@@ -47,10 +47,18 @@ body.ea-notch-on footer{padding-bottom:calc(150px + env(safe-area-inset-bottom))
 html.ea-dark #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#0E1226}
 html.ea-dark #bottomNav.ea-notch > .ea-up small{color:#FF7A8E!important}
 }
-/* "v2" look (test site): dark floating bar on phones */
+/* "v2" look: dark floating bar on phones, the same for every role; small icons and words */
+@media (max-width:599px){
+html body.ea-v2.ea-notch-on #bottomNav.ea-notch{left:12px!important;right:12px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;width:auto!important;
+  max-width:none!important;transform:none!important;padding:0 4px!important}
+html body.ea-v2 #bottomNav.ea-notch > button{padding:7px 0 6px!important}
+html body.ea-v2 #bottomNav.ea-notch > button small{font-size:11px!important;line-height:14px}
+html body.ea-v2 #bottomNav.ea-notch > button .ea-nav-ic svg{width:19px;height:19px}
+}
+@media (max-width:350px){html body.ea-v2 #bottomNav.ea-notch > button small{font-size:10px!important}}
 @media (max-width:599px){
 html body.ea-v2 #bottomNav.ea-notch{background:transparent!important;box-shadow:none!important;filter:drop-shadow(0 10px 22px rgba(12,18,56,.35));overflow:visible!important}
-html body.ea-v2 #bottomNav.ea-notch::before{background:#0F1A3D;border-radius:22px}
+html body.ea-v2 #bottomNav.ea-notch::before{background:#0F1A3D;border-radius:18px}
 html body.ea-v2 #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#F4F6FC}
 html.ea-dark body.ea-v2 #bottomNav.ea-notch > .ea-up .ea-nav-ic{border-color:#0E1226}
 html body.ea-v2 #bottomNav.ea-notch > .ea-up small{color:#F2C45A!important}
