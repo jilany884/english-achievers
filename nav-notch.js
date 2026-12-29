@@ -25,12 +25,16 @@ function style() {
 @property --ea-nx{syntax:"<length>";inherits:true;initial-value:0px}
 @media (max-width:1179px){
 #bottomNav.ea-notch{background:transparent!important;border-top:0!important;box-shadow:none!important;overflow:visible!important;
-  filter:drop-shadow(0 -4px 12px rgba(26,34,112,.12));transition:--ea-nx .35s cubic-bezier(.4,0,.2,1)}
+  filter:drop-shadow(0 -4px 12px rgba(26,34,112,.12));transition:--ea-nx .26s cubic-bezier(.4,0,.2,1)}
 #bottomNav.ea-notch::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:#fff;z-index:-1;pointer-events:none;
   -webkit-mask:radial-gradient(circle 40px at var(--ea-nx) 0,transparent 39px,#000 40px);mask:radial-gradient(circle 40px at var(--ea-nx) 0,transparent 39px,#000 40px)}
 #bottomNav.ea-notch > *{order:var(--ea-o,9);flex:1 1 0!important;min-width:0;position:relative;background:none!important;
   transition:transform .35s cubic-bezier(.4,0,.2,1)}
-#bottomNav.ea-notch > * .ea-nav-ic{transition:all .35s cubic-bezier(.4,0,.2,1);box-sizing:border-box}
+/* the circle is round from the first moment and only rises; the old button goes back at once */
+@keyframes ea-rise{from{transform:translateY(24px) scale(.6)}to{transform:none}}
+#bottomNav.ea-notch > * .ea-nav-ic{transition:none!important;box-sizing:border-box}
+#bottomNav.ea-notch > .ea-up .ea-nav-ic{animation:ea-rise .26s cubic-bezier(.2,.8,.3,1)}
+@media (prefers-reduced-motion:reduce){#bottomNav.ea-notch > .ea-up .ea-nav-ic{animation:none}#bottomNav.ea-notch{transition:none}}
 /* the raised circle sticks out above the bar without making the bar taller */
 #bottomNav.ea-notch > .ea-up .ea-nav-ic{width:58px;height:58px;border-radius:50%;display:grid!important;place-items:center;
   margin:calc(var(--ea-ich,24px) - 58px - 4px) auto 4px!important;
@@ -124,7 +128,7 @@ function place() {
   if (!up) up = lastUp && btns.includes(lastUp) ? lastUp : btns.find(b => b.dataset.page === "dashboard");
   if (!up) return;
   lastUp = up;
-  const plain = btns.find(b => b !== up && b.querySelector(".ea-nav-ic"));
+  const plain = btns.find(b => b !== up && !b.classList.contains("ea-up") && b.querySelector(".ea-nav-ic"));
   if (plain) {
     const h = Math.round(plain.querySelector(".ea-nav-ic").getBoundingClientRect().height) + "px";
     if (nav.style.getPropertyValue("--ea-ich") !== h) nav.style.setProperty("--ea-ich", h);
