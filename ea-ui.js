@@ -198,3 +198,6 @@ export function tile(box, page, label) {
   b.dataset.page = page;
   add(b, "span", label);
 }
+
+// the look is ready for every page that uses these parts, also a tab inside another page (Payments > Reminders)
+css();

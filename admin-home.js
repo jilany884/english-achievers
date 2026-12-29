@@ -144,6 +144,28 @@ body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not
 .adx-face.sm{width:28px;height:28px;font-size:10.5px;border:2px solid #fff;margin-left:-8px}
 .adx-face.sm:first-child{margin-left:0}
 .adx-face.more{background:#5A6482!important}
+.ah-cell > .ah-i{display:none}
+@media (min-width:600px){
+#adRoot .ah-cell{display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:12px;align-items:center;align-content:center;padding:12px 16px}
+#adRoot .ah-cell > .ah-i{display:grid;grid-column:1;grid-row:1/3}
+#adRoot .ah-cell > b{grid-column:2;grid-row:1;align-self:end}
+#adRoot .ah-cell > small{grid-column:2;grid-row:2;align-self:start}
+#adRoot .ah-cell > .ah-n{grid-column:3;grid-row:1/3;white-space:nowrap}
+#adRoot .ah-cell > b:last-child,#adRoot .ah-cell > b:has(+ small:empty){grid-row:1/3;align-self:center}
+}
+.ah-duo > div{display:grid;gap:12px;min-width:0;align-content:start}
+.ah-now{display:none!important}
+@media (min-width:1400px){
+.ah-duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
+.ah-now{display:grid!important;grid-template-rows:auto 1fr;align-content:stretch!important}
+#adRoot .ah-now .ah-cell > .ah-n{font-size:23px}
+#adRoot .ah-now .ah-cell > small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ah-now > .ah-g2{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:1fr}
+}
+@media (min-width:1400px) and (max-width:1559px){
+#adRoot .ah-now .ah-cell{grid-template-columns:0 minmax(0,1fr) auto;column-gap:8px;padding:12px 14px 12px 8px}
+#adRoot .ah-now .ah-cell > .ah-i{display:none}
+}
 .adx-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .adx-l,.adx-r{display:grid;gap:16px;min-width:0}
 /* ===== home (23 Dec 2026): welcome box + white cards ===== */
@@ -800,8 +822,12 @@ function draw() {
     tests.filter(i => !i.forMock).length + " practice, " + tests.filter(i => i.forMock).length + " mock", false, "adminTests");
 
   // people to call, students to talk with
-  section(L, "People to call");
-  const pc = add(L, "div", null, "ah-c ah-list");
+  // wide screens: "People to call" and the four small cards ("Right now") side by side
+  const duo = add(L, "div", null, "ah-duo");
+  const duoL = add(duo, "div"), duoR = add(duo, "div", null, "ah-now");
+  section(duoL, "People to call");
+  section(duoR, "Right now");
+  const pc = add(duoL, "div", null, "ah-c ah-list");
   const callRow = (icn, tone, title, sub, page) => {
     const b = add(pc, "button", null, "ah-row");
     b.type = "button";
@@ -908,26 +934,31 @@ function draw() {
   add(h2, "small", "Due today: " + perDay[days.indexOf(t)]);
 
   const mc = add(L, "div", null, "ah-g2 ah-wide4");
-  const cell = (label, num, sub, page, warn) => {
+  const wide = matchMedia("(min-width:1400px)");
+  const seat = () => { if (wide.matches) duoR.appendChild(mc); else hw.after(mc); };
+  seat();
+  wide.onchange = seat;
+  const cell = (label, num, sub, page, warn, icn, tone) => {
     const c = add(mc, page ? "button" : "div", null, "ah-c ah-cell");
     if (page) { c.type = "button"; c.addEventListener("click", () => open(page)); }
+    add(c, "span", null, "ah-i sm " + tone).innerHTML = ic(icn, 19);      // laptop: icon and words on the left, number on the right
     add(c, "span", num, "ah-n" + (warn ? " warn" : ""));
     add(c, "b", label);
     add(c, "small", sub);
     return c;
   };
-  cell("Waiting for feedback", String(waitN), "Writing " + waitW.length + ", Speaking " + waitS.length + ", Homework " + waitH.length + ", Mock " + waitM.length,
-    "adminTestResults", waitN > 0);
+  cell("Waiting for feedback", String(waitN), [["Writing", waitW], ["Speaking", waitS], ["Homework", waitH], ["Mock", waitM]].filter(x => x[1].length).map(x => x[0] + " " + x[1].length).join(", ") || "Nothing waiting",
+    "adminTestResults", waitN > 0, "msg", "blue");
   const who = oldestItem ? (userById[oldestItem[0].studentId] || {}).name || oldestItem[0].studentName || "A student" : "";
-  cell("Oldest unanswered", oldestItem ? (oldest ? oldest + (oldest === 1 ? " day" : " days") : "Today") : "None",
-    oldestItem ? oldestItem[1] + ", " + who + (oldest > 2 ? ". Over the 2-day target" : "") : "Nothing waiting", oldestItem ? oldestItem[2] : null, oldest > 2);
-  cell("Online now", "0", "").id = "adOnlineCard";
+  cell("Oldest waiting", oldestItem ? (oldest ? oldest + (oldest === 1 ? " day" : " days") : "Today") : "–",
+    oldestItem ? oldestItem[1] + ", " + who : "Nothing waiting", oldestItem ? oldestItem[2] : null, oldest > 2, "calendar", "gold");
+  cell("Online now", "0", "", null, false, "wifi", "green").id = "adOnlineCard";
   if (D.complaints) {                                 // complain & feedback (complaints.js)
     const cNew = D.complaints.filter(c => (c.status || "new") === "new");
     const rated = D.complaints.filter(c => c.kind === "feedback" && c.stars);
     cell("Complaints", String(cNew.length),
       (cNew.length ? cNew.filter(c => c.kind === "complain").length + " complain, " + cNew.filter(c => c.kind === "feedback").length + " feedback" : "Nothing new") +
-      (rated.length ? ". Rating " + (rated.reduce((s, c) => s + c.stars, 0) / rated.length).toFixed(1) + " ★" : ""), "adminComplaints", cNew.length > 0);
+      (rated.length ? ". Rating " + (rated.reduce((s, c) => s + c.stars, 0) / rated.length).toFixed(1) + " ★" : ""), "adminComplaints", cNew.length > 0, "megaphone", "red");
     window.eaComplaintsNew = cNew.length;
     buildSide();
   }

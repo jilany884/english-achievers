@@ -185,6 +185,23 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
   body.ea-v2.ea-v2-adside .topbar .brand{visibility:hidden}
 }
 
+/* ---------- EVERY SCREEN: boxes and tabs ---------- */
+  /* boxes: a little round, not a pill */
+  html body.ea-v2 :is(#adRoot,.hx-root,.ah-page) :is(.ah-c,.hx-mon,.hx-pb,.hx-tile,.hx-qa > button,.sh-rings,.aw-cls,.adx-search){border-radius:13px!important}
+  html body.ea-v2 :is(#adRoot,.hx-root) :is(.aw,.sh-hero){border-radius:16px!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(.ea-card,.ea-panel,.tp-card,.cl-card,.vl-box,.vl-card,.ea-nil,.ea-rows,.ea-filters,.ea-stats,.ah-c,.lms-card,.lk-s,.ea-acc-card,.tp-head,.sh-prof,.pay-found,#rpButtons,#rpSummary > div){border-radius:13px!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea,.tl-search,.ea-abtn:not(.ico),.ta-new button){border-radius:11px!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"]{border-radius:10px!important}
+  /* tabs: raised keys; the chosen one is blue, a tap presses it down */
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(.tp-tabs,.ad-tabs,.pay-tabs,.vl-tabs,.ta-tabs,.tl-chips,.ux-tabs,div:has(> button.on)){padding-bottom:7px!important;padding-top:2px}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip),html body.ea-v2 #adRoot#adRoot .ah-seg button,html:not(.ea-dark) body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"]{border-radius:10px!important;border:1px solid #A9B6DE!important;background:linear-gradient(#FFFFFF,#E4E9F8)!important;color:#1B2478!important;
+    box-shadow:inset 0 1px 0 #fff,0 3px 0 #A9B6DE,0 6px 10px rgba(26,34,112,.16)!important;transition:transform .08s,box-shadow .08s}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):hover,html body.ea-v2 #adRoot#adRoot .ah-seg button:hover{background:linear-gradient(#FFFFFF,#D5DDF5)!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip).on,html body.ea-v2 #adRoot#adRoot .ah-seg button.on,html:not(.ea-dark) body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"][style*="rgb(40, 53, 147)"]{background:linear-gradient(#3F4FCB,#1B2478)!important;border-color:#141B5C!important;color:#fff!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 0 #0D1346,0 6px 12px rgba(26,34,112,.30)!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):active,html body.ea-v2 #adRoot#adRoot .ah-seg button:active{transform:translateY(2px);box-shadow:0 1px 0 #7F8DC0!important}
+  html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):not(.on),html.ea-dark body.ea-v2 #adRoot#adRoot .ah-seg button:not(.on){background:linear-gradient(#2C366B,#1D2550)!important;border-color:#3A4680!important;color:#DDE2FF!important;box-shadow:0 3px 0 #0A0E22,0 6px 10px rgba(0,0,0,.35)!important}
+
 /* ---------- LAPTOP / DESKTOP, every role: use the width, and make each box stand out
    (old office monitors show a very light grey and white as the same colour) ---------- */
 @media (min-width:1024px){
@@ -200,6 +217,7 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
   html:not(.ea-dark) body.ea-v2 .hx-root :is(.hx-mon,.hx-pb:not(:has(> .hx-qa,> .hx-mons,> .hx-tiles)),.hx-qa > button,.hx-tile){box-shadow:0 0 0 1px #B4C0E3,0 4px 12px rgba(26,34,112,.10)}
   html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page) button.ah-c:hover{border-color:#2B3190;box-shadow:0 6px 18px rgba(26,34,112,.18)}
   html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on) footer,html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on) footer *{color:#3C4672!important;opacity:1!important}
+  html:not(.ea-dark) body.ea-v2 #contentSection :is(.ea-panel,.ah-c):not(:is(.ea-panel,.ah-c) *){box-shadow:0 0 0 1px #B4C0E3,0 4px 12px rgba(26,34,112,.10)!important}
   html:not(.ea-dark) body.ea-v2 .ah-i.blue{background:#2F3AA8;color:#fff}
   html:not(.ea-dark) body.ea-v2 .ah-i.green{background:#17724B;color:#fff}
   html:not(.ea-dark) body.ea-v2 .ah-i.gold{background:#F2B632;color:#3A2600}
