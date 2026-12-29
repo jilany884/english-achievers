@@ -184,6 +184,29 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
   body.ea-v2.ea-v2-adside .container{max-width:1280px}
   body.ea-v2.ea-v2-adside .topbar .brand{visibility:hidden}
 }
+
+/* ---------- LAPTOP / DESKTOP, every role: use the width, and make each box stand out
+   (old office monitors show a very light grey and white as the same colour) ---------- */
+@media (min-width:1024px){
+  html body.ea-v2.ea-v2-adside .container,html body.ea-v2.ea-hx-on .container{max-width:1560px!important}
+  /* home: the top row (search or title, bell, profile) sits in the blue band */
+  html body.ea-v2:is(.ea-v2-adside,.ea-hx-on):has(#dashboardSection:not(.hidden)) .container{margin-top:-82px;padding-top:17px!important;position:relative}
+  html body.ea-v2 #adRoot .adx-top,html body.ea-v2 .hx-root .hx-top{margin-top:0!important;margin-bottom:36px!important;min-height:48px}
+  html body.ea-v2 .hx-root .hx-top .hx-title b{color:#fff!important}
+  html body.ea-v2 .hx-root .hx-top .hx-title small{color:#D5DBFA!important}
+  html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on){background:#D9E0F3!important}
+  html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page,#contentSection){--mut:#3C4672;--line:#CCD5EE;--trk:#CFD7F0}
+  html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page) .ah-c{border:1px solid #B4C0E3;box-shadow:0 4px 12px rgba(26,34,112,.10)}
+  html:not(.ea-dark) body.ea-v2 .hx-root :is(.hx-mon,.hx-pb:not(:has(> .hx-qa,> .hx-mons,> .hx-tiles)),.hx-qa > button,.hx-tile){box-shadow:0 0 0 1px #B4C0E3,0 4px 12px rgba(26,34,112,.10)}
+  html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page) button.ah-c:hover{border-color:#2B3190;box-shadow:0 6px 18px rgba(26,34,112,.18)}
+  html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on) footer,html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on) footer *{color:#3C4672!important;opacity:1!important}
+  html:not(.ea-dark) body.ea-v2 .ah-i.blue{background:#2F3AA8;color:#fff}
+  html:not(.ea-dark) body.ea-v2 .ah-i.green{background:#17724B;color:#fff}
+  html:not(.ea-dark) body.ea-v2 .ah-i.gold{background:#F2B632;color:#3A2600}
+  html:not(.ea-dark) body.ea-v2 .ah-i.red{background:#C41E30;color:#fff}
+  html:not(.ea-dark) body.ea-v2 .ah-i.violet{background:#6A3DB3;color:#fff}
+  html:not(.ea-dark) body.ea-v2 .ah-i.teal{background:#0C6F84;color:#fff}
+}
 `;
 
 function injectCss() {
