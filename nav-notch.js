@@ -75,7 +75,7 @@ function arrange() {
   const real = all.filter(b => !b.classList.contains("ea-nb-x"));
   const vis = real.filter(shown);
   const pages = vis.map(b => b.dataset.page);
-  let role = pages.includes("adMenu") ? "admin" : pages.includes("teacherBatches") ? "teacher"
+  let role = pages.includes("adminReports") ? "admin" : pages.includes("teacherBatches") ? "teacher"
     : pages.includes("mock") ? "student" : "";
   const home = vis.find(b => b.dataset.page === "dashboard");
 
