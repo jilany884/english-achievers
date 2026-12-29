@@ -409,7 +409,6 @@ window.addEventListener("click", e => {
 // =====================================
 // BOTTOM BAR (phone) – Home · Students · Tests · Reports · More
 // =====================================
-const MORE_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 function topMenu() {
   const bar = document.querySelector(".topbar");
   let b = $("adTopMenu");
@@ -438,7 +437,7 @@ function adminNav() {
   [["adminStudents", "Students", icon("users", 22)],
    ["adminTests", "Tests", icon("library", 22)],
    ["adminReports", "Reports", icon("chart", 22)],
-   ["adMenu", "More", MORE_SVG]].forEach(([page, label, svg]) => {
+   ["profile", "Profile", icon("user", 22)]].forEach(([page, label, svg]) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.page = page;
