@@ -969,6 +969,19 @@ function draw() {
       b.addEventListener("click", () => open(page));
     });
 
+  // plain words in place of database names ("Created pushTokens/cghi…")
+  const PLAIN = { pushTokens: "phone notifications", practiceItems: "a practice test", practiceKeys: "an answer key", practiceAttempts: "a test answer",
+    mockSessions: "a mock day", mockResults: "a mock result", mockPapers: "a mock paper", mockKeys: "a mock answer key", mockAdmit: "an admit card",
+    users: "a profile", batches: "a batch", assignments: "homework", submissions: "a homework answer", notices: "a notice", payments: "a payment",
+    videos: "a video", courses: "a course", appSettings: "the app settings", profilePhotos: "a profile photo", notifications: "a notification" };
+  const doneText = a => {
+    const t = String(a || "did something").replace(/^./, c => c.toLowerCase());
+    const m = /^(created|updated|deleted|added|saved|changed) ([A-Za-z]+)(?:\/\S+)?$/.exec(t);
+    if (!m) return t;
+    if (m[2] === "pushTokens") return m[1] === "deleted" ? "turned off phone notifications" : "turned on phone notifications";
+    return m[1] + " " + (PLAIN[m[2]] || m[2].replace(/([A-Z])/g, " $1").toLowerCase());
+  };
+
   // ---------- RECENT ACTIVITY
   section(R, "Recent activity", "View all", "adminActivities");
   const ra = add(R, "div", null, "ah-c ah-list");
@@ -980,7 +993,7 @@ function draw() {
     add(r, "span", null, "ah-i sm " + tone).innerHTML = ic(icn, 18);
     const tx = add(r, "div", null, "ah-t wrap");
     add(tx, "b", (l.actorName || l.actorEmail || "Someone") + " ").append(add(document.createElement("i"), "span",
-      String(l.action || "did something").replace(/^./, c => c.toLowerCase())));
+      doneText(l.action)));
     add(tx, "small", ago(ms(l.createdAt)));
   });
 
