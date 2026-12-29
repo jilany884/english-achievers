@@ -71,7 +71,8 @@ function start() {
   const App = P("App");
   if (App) {
     App.addListener("backButton", e => {
-      if (e && e.canGoBack) history.back();
+      if (window.eaFp && window.eaFp.locked()) App.exitApp();
+      else if (e && e.canGoBack) history.back();
       else App.exitApp();
     });
   }
@@ -426,6 +427,8 @@ async function openAbout() {
     chk.disabled = false;
   });
 
+  if (window.eaFp) window.eaFp.card(wrap);
+
   // links
   const row = (icon, title, sub, onClick) => {
     const r = el("button", card + ";width:100%;display:flex;align-items:center;gap:14px;text-align:left;color:#fff;cursor:pointer;font-family:inherit", null, wrap);
@@ -477,6 +480,7 @@ async function addAboutEntry() {
 // "About this app" + "Logout" card, added at the end of every Profile page
 function accountCard(parent) {
   if (!parent || parent.querySelector(".ea-acc-card")) return;
+  if (window.eaFp) window.eaFp.card(parent);
   const card = document.createElement("div");
   card.className = "ea-acc-card";
   card.style.cssText = "margin:14px 0 6px;border-radius:18px;background:#fff;border:1px solid #E6EAF2;overflow:hidden;" +

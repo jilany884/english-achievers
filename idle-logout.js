@@ -43,6 +43,8 @@ window.addEventListener("click", e => {
   if (b) delete document.documentElement.dataset.eaTest;
 }, true);
 
+window.eaBusy = busy;
+
 async function logoutNow() {
   try { sessionStorage.setItem("eaIdleOut", "1"); } catch (e) { /* ignore */ }
   try { await signOut(auth); } catch (e) { /* ignore */ }
@@ -51,7 +53,9 @@ async function logoutNow() {
 function check() {
   if (!auth.currentUser) { last = Date.now(); return; }
   if (busy()) { last = Date.now(); return; }
-  if (Date.now() - last >= LIMIT) logoutNow();
+  const fp = window.eaFp && window.eaFp.on() ? window.eaFp : null;   // fingerprint on: lock the app, do not log out
+  if (fp && fp.locked()) { last = Date.now(); return; }
+  if (Date.now() - last >= (fp ? fp.limit() : LIMIT)) { if (fp) fp.lock(); else logoutNow(); }
 }
 setInterval(check, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
