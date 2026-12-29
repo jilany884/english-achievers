@@ -114,7 +114,7 @@ const SKIN = `
 #contentSection.lk > .back-btn::before{content:"";position:absolute;left:19px;top:16px;width:11px;height:11px;border-left:2.6px solid var(--ink);border-bottom:2.6px solid var(--ink);transform:rotate(45deg)}
 #contentSection.lk > #lkTitle{display:block;grid-column:2;grid-row:1;margin:0 0 14px;font-size:25px;font-weight:700;line-height:1.15;color:var(--ink)}
 #contentSection.lk .lk-hide{display:none!important}
-#contentSection > .tp-tabs,#contentSection > .ad-tabs{background:none;padding:0;gap:7px;margin:0 0 14px;border-radius:0}
+#contentSection > .tp-tabs,#contentSection > .ad-tabs{position:relative;z-index:2;background:none;padding:0;gap:7px;margin:0 0 14px;border-radius:0}
 #contentSection > .tp-tabs button,#contentSection > .ad-tabs button{height:42px;padding:0 16px;border-radius:21px;background:var(--bg);color:var(--mut);font-size:14.5px;font-family:inherit;box-shadow:none}
 #contentSection > .tp-tabs button.on,#contentSection > .ad-tabs button.on{background:#1B2478;color:#fff}
 html.ea-dark #contentSection > .tp-tabs button.on,html.ea-dark #contentSection > .ad-tabs button.on{background:#4353CF!important;color:#fff!important}
