@@ -279,14 +279,14 @@ async function loadQueue() {
     if (mocks) mocks.forEach(d => {
       const r = d.data();
       if (r.stage !== "done" || !r.writing || typeof r.writingBand === "number") return;
-      out.push({ kind: "mock", name: r.studentName || "Student", sid: r.studentId, title: "Mock Writing – " + (r.sessionTitle || "Mock Test"),
+      out.push({ kind: "writing", mock: true, name: r.studentName || "Student", sid: r.studentId, title: "Mock Writing – " + (r.sessionTitle || "Mock Test"),
         batch, t: ms(r.updatedAt || r.createdAt) });
     });
   });
   if (spk) spk.forEach(d => {
     const r = d.data();
     if (typeof r.speakingBand === "number" || !r.speakingDate || r.speakingDate > today) return;
-    out.push({ kind: "mock", name: r.studentName || "Student", sid: r.studentId, title: "Mock Speaking – " + (r.sessionTitle || "Mock Test"),
+    out.push({ kind: "speaking", mock: true, name: r.studentName || "Student", sid: r.studentId, title: "Mock Speaking – " + (r.sessionTitle || "Mock Test"),
       batch: names[r.batchId] || r.batchName || "", t: ms(r.speakingDate + "T" + (r.slotTime || "09:00")) });
   });
   out.sort((a, b) => (a.t || 9e15) - (b.t || 9e15));     // oldest first
@@ -321,8 +321,8 @@ function drawScore(body) {
   const count = k => list.filter(x => k === "all" || x.kind === k).length;
 
   const sum = add(body, "div", null, "tp-sum");
-  sum.style.gridTemplateColumns = "repeat(5,minmax(0,1fr))";
-  [["all", "All"], ["writing", "Writing"], ["speaking", "Speaking"], ["homework", "Homework"], ["mock", "Mock"]].forEach(([k, text]) => {
+  sum.style.gridTemplateColumns = "repeat(4,minmax(0,1fr))";
+  [["all", "All"], ["writing", "Writing"], ["speaking", "Speaking"], ["homework", "Homework"]].forEach(([k, text]) => {
     const b = add(sum, "button", null, filter === k ? "on" : "");
     b.type = "button";
     add(b, "b", String(count(k)));
@@ -333,7 +333,7 @@ function drawScore(body) {
   const shown = list.filter(x => filter === "all" || x.kind === filter);
   const card = add(body, "div", null, "tp-card");
   if (!shown.length) {
-    const names = { writing: "writing", speaking: "speaking", homework: "homework", mock: "mock test" };
+    const names = { writing: "writing", speaking: "speaking", homework: "homework" };
     emptyCard(card, {
       icon: "check", ok: true, small: true,
       title: filter === "all" ? "Nothing is waiting. Well done!" : "No " + names[filter] + " is waiting",
@@ -341,13 +341,13 @@ function drawScore(body) {
     });
   }
   shown.forEach(x => {
-    const [kName, , , page] = KIND[x.kind];
+    const [kName, , , page] = KIND[x.mock ? "mock" : x.kind];   // a mock answer opens the Mock page
     const r = add(card, "button", null, "tp-row");
     r.type = "button";
     avatar(r, x.name, null, 40);
     const tx = add(r, "div", null, "tp-rt");
     add(tx, "b", x.name);
-    add(tx, "small", kName + ": " + x.title + (x.batch ? ", " + x.batch : ""));
+    add(tx, "small", (x.mock ? "" : kName + ": ") + x.title + (x.batch ? ", " + x.batch : ""));
     const days = x.t ? (Date.now() - x.t) / DAY : 0;
     const w = add(r, "span", x.t ? waited(x.t) : "", "tp-wait");
     w.style.color = days > 2 ? "#C8102E" : days > 1 ? "#9A6200" : "#5A6482";
@@ -1486,17 +1486,34 @@ function openAny(page) {
   });
 
   // waiting for marks
-  const score = () => { openScore(); markNav("teacherScore"); };
+  const score = () => { filter = "all"; openScore(); markNav("teacherScore"); };
   const wait = (k, none) => {
     const l = queue.filter(x => x.kind === k), old = Math.min(...l.map(x => x.t || Infinity));
     const days = isFinite(old) ? Math.floor((Date.now() - old) / DAY) : 0;
-    return { num: l.length, detail: !l.length ? none : days ? "Oldest is " + many(days, "day") + " old" : "From today", warn: days >= 2, onClick: score };
+    const m = l.filter(x => x.mock).length;     // mock answers are in the same box
+    return { num: l.length, detail: !l.length ? none : (days ? "Oldest is " + many(days, "day") + " old" : "From today") + (m ? " · " + m + " mock" : ""),
+      warn: days >= 2, onClick: () => { filter = k; openScore(); markNav("teacherScore"); } };
+  };
+  // mock days this teacher runs: today and later
+  const rooms = await getDocs(query(collection(db, "mockSessions"), where("invigilatorIds", "array-contains", teacher.uid))).then(q => {
+    const l = [];
+    q.forEach(x => {
+      const m = x.data(), t = ms((m.examDate || "") + "T" + (m.startTime || "00:00"));
+      if (t && t > Date.now() - 5 * 36e5) l.push({ t, on: !!ms(m.startedAt) });
+    });
+    return l.sort((a, b) => a.t - b.t);
+  }).catch(() => []);
+  const roomText = () => {
+    if (!rooms.length) return "No mock test for you";
+    const d = new Date(rooms[0].t), at = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (rooms.some(x => x.on)) return "Started – open the room";
+    return (d.toDateString() === day ? "Today" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })) + ", " + at;
   };
   S.counters(S.panel(L, "check", "Waiting for your marks", { all: score }), [
     { icon: "pen", title: "Writing", color: S.C.gold, ...wait("writing", "Nothing waiting") },
     { icon: "mic", title: "Speaking", color: S.C.purple, ...wait("speaking", "Nothing waiting") },
     { icon: "clipboard", title: "Homework", color: S.C.blue, ...wait("homework", "Nothing waiting") },
-    { icon: "award", title: "Mock tests", color: S.C.green, ...wait("mock", "Nothing waiting") }
+    { icon: "award", title: "Exam room", color: S.C.red, num: rooms.length, detail: roomText(), page: "teacherMock" }
   ]);
 
   // today's work (the same list as before)
@@ -1526,7 +1543,7 @@ function openAny(page) {
     { icon: "megaphone", title: "Post notice", color: S.C.teal, page: "teacherNotices" },
     { icon: "chart", title: "Progress", color: S.C.purple, page: "teacherProgress" },
     { icon: "users", title: "Students", color: S.C.gold, page: "teacherStudents" },
-    { icon: "award", title: "Mock tests", color: S.C.red, page: "teacherMock" }
+    { icon: "book", title: "Study files", color: S.C.red, page: "studyFiles" }
   ]);
   const recent = [...T.att.map(a => ({ who: a.studentName, what: (a.skill ? a.skill[0].toUpperCase() + a.skill.slice(1) : "Test") + (a.practiceTitle ? " – " + a.practiceTitle : ""), t: ms(a.submittedAt), b: a.batchId })),
     ...T.subs.map(x => ({ who: x.studentName, what: "Homework" + (x.assignmentTitle ? " – " + x.assignmentTitle : ""), t: ms(x.submittedAt), b: x.batchId }))]
