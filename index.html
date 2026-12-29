@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com https://www.google.com https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https:; manifest-src 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script src="safe-html.js"></script>
+  <script src="ea-page.js"></script>
   <script src="dark-mode.js"></script>
   <script src="ea-dialog.js"></script>
   <script src="ea-skeleton.js"></script>
@@ -27,6 +28,10 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js" crossorigin>
+  <!-- App Check (main site only): fetch its file and Google reCAPTCHA early,
+       because the app waits for App Check before it reads anything -->
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js" crossorigin data-app-check>
+  <link rel="preconnect" href="https://www.google.com" crossorigin data-app-check>
   <link rel="modulepreload" href="native.js">
   <link rel="modulepreload" href="script.js">
   <link rel="modulepreload" href="beta.js">
@@ -50,8 +55,11 @@
   <link rel="modulepreload" href="safe-download.js">
   <link rel="modulepreload" href="open-fix.js">
   <link rel="modulepreload" href="submissions.js">
+  <link rel="modulepreload" href="ea-marking.js">
   <link rel="modulepreload" href="theme.js">
   <link rel="modulepreload" href="student-feedback.js">
+  <link rel="modulepreload" href="complaints.js">
+  <link rel="modulepreload" href="promos.js">
   <link rel="modulepreload" href="classes.js">
   <link rel="modulepreload" href="videos.js">
   <link rel="modulepreload" href="verify.js">
@@ -67,11 +75,19 @@
   <link rel="modulepreload" href="mock-room.js">
   <link rel="modulepreload" href="ea-premium.js">
   <link rel="modulepreload" href="ea-editkit.js">
+  <link rel="modulepreload" href="ea-v2.js">
+  <link rel="modulepreload" href="ea-payments.js">
+  <link rel="modulepreload" href="ea-welcome.js">
+  <link rel="modulepreload" href="ea-look.js">
+  <link rel="modulepreload" href="ea-lms.js">
+  <link rel="modulepreload" href="ea-crash.js">
+  <link rel="modulepreload" href="ea-shell.js">
+  <link rel="modulepreload" href="ea-topbar.js">
   <link rel="modulepreload" href="ea-registry.js">
   <link rel="modulepreload" href="ea-mistakes.js">
   <link rel="modulepreload" href="ea-cambridge.js">
   <link rel="modulepreload" href="ea-doing.js">
-  <!-- Admin / Teacher files: fetched here only when the last login
+  <!-- Admin / Teacher / Office files: fetched here only when the last login
        on this phone was not a student (see ea-role.js) -->
   <script src="ea-role.js" defer></script>
   <!-- Installable app (PWA / APK) -->
@@ -446,6 +462,9 @@
     </div>
 
 
+    <!-- OFFICE STAFF DASHBOARD (drawn by ea-people.js) -->
+    <div id="staffDashboard" class="hidden"></div>
+
     <!-- ADMIN DASHBOARD -->
 
     <div id="adminDashboard" class="hidden ea-admin">
@@ -525,6 +544,9 @@
           <!-- Listening, Reading, Writing and Vocabulary & Grammar
                are added here automatically. Keep this hidden anchor. -->
           <button class="tool-item" data-page="adminTestResults" hidden></button>
+          <button class="tool-item" data-page="studyFiles">
+            <span>Study Files</span> ›
+          </button>
         </div>
       </div>
 
@@ -569,6 +591,44 @@
           </button>
           <button class="tool-item" data-page="adminReports">
             📑 <span>Reports &amp; Export</span> ›
+          </button>
+          <button class="tool-item" data-page="leaderboard">
+            <span>Leaderboard</span> ›
+          </button>
+        </div>
+      </div>
+
+      <div class="ea-group ea-rose">
+        <div class="ea-group-head">
+          <h3>Settings</h3>
+        </div>
+        <div class="ea-tiles">
+          <button class="tool-item" data-page="adminEnquiries">
+            <span>Enquiries</span> ›
+          </button>
+          <button class="tool-item" data-page="adminHolidays">
+            <span>Holidays</span> ›
+          </button>
+          <button class="tool-item" data-page="adminCare">
+            <span>Need help</span> ›
+          </button>
+          <button class="tool-item" data-page="modelAnswers">
+            <span>Model answers</span> ›
+          </button>
+          <button class="tool-item" data-page="adminAnswers">
+            <span>Questions from students</span> ›
+          </button>
+          <button class="tool-item" data-page="adminCourses">
+            <span>Courses</span> ›
+          </button>
+          <button class="tool-item" data-page="adminShortCourses">
+            <span>Crash &amp; Intensive Courses</span> ›
+          </button>
+          <button class="tool-item" data-page="adminSettings">
+            <span>Institute Settings</span> ›
+          </button>
+          <button class="tool-item" data-page="adminBackup">
+            <span>Backup &amp; Monthly Report</span> ›
           </button>
         </div>
       </div>
@@ -636,9 +696,25 @@
 <script type="module" src="native.js"></script>
 <script type="module" src="script.js"></script>
 <script type="module" src="beta.js"></script>
+<script type="module" src="complaints.js"></script>
+<script type="module" src="promos.js"></script>
 <script type="module" src="health.js"></script>
 <script type="module" src="mock-only.js"></script>
 <script type="module" src="test-history.js"></script>
+<script type="module" src="ea-v2.js"></script>
+<script type="module" src="ea-payments.js"></script>
+<script type="module" src="ea-office.js"></script>
+<script type="module" src="ea-care.js"></script>
+<script type="module" src="ea-marks.js"></script>
+<script type="module" src="ea-ask.js"></script>
+<script type="module" src="ea-days.js"></script>
+<script type="module" src="ea-money.js"></script>
+<script type="module" src="ea-plan.js"></script>
+<script type="module" src="ea-lms.js"></script>
+<script type="module" src="ea-crash.js"></script>
+<script type="module" src="ea-look.js"></script>
+<script type="module" src="ea-topbar.js"></script>
+<script type="module" src="ea-shell.js"></script>
 <script type="module" src="idle-logout.js"></script>
 <script type="module" src="band-calc.js"></script>
 <script type="module" src="nav-notch.js"></script>

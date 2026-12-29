@@ -504,6 +504,52 @@ export function studentGate(box, r, session, admit, onGo, onLateCheck) {
   } catch (e) { /* offline: the Refresh button still works */ }
 }
 
+// ---------------- exam clock (invigilators + Admin) ----------------
+// Only the part that is going on now has a clock: Listening, then Reading,
+// then Writing. A student's clock begins when he opens that part (his admit
+// card keeps the part and the time), so the invigilator sees the same clock.
+
+const PART_NAMES = { listening: "Listening", reading: "Reading", writing: "Writing" };
+const PART_ICONS = { listening: "🎧", reading: "📖", writing: "✍️" };
+const RUNNING = { listening: "listening", readingStarted: "reading", writingStarted: "writing" };
+
+function partMinutes(s, part, course) {
+  const of = (item, full, parts) => !item || (item.sections || []).length >= parts ? full : Number(item.minutes) || 20;
+  // Listening: always the minutes set on the test (same as the student's clock)
+  if (part === "listening") return Number(s.listening && s.listening.minutes) || of(s.listening, 40, 4);
+  if (part === "reading") return of(course === "general" && s.readingGeneral ? s.readingGeneral : s.readingAcademic || s.readingGeneral, 60, 3);
+  return 60;
+}
+// { part, left } of one student, or null when no part is open
+function studentClock(s, p) {
+  const part = RUNNING[p.stage];
+  const from = ms(p.updatedAt);
+  if (!part || !from) return null;
+  const total = partMinutes(s, part, p.course) * 60;
+  return { part, total, from, end: from + total * 1000, left: Math.max(0, Math.min(total, Math.ceil((from + total * 1000 - Date.now()) / 1000))) };
+}
+// The part most students are in now, with the longest time left in it
+function roomClock(s, people) {
+  const by = {};
+  people.forEach(p => { const c = studentClock(s, p); if (c) (by[c.part] = by[c.part] || []).push(c); });
+  const parts = Object.keys(PART_NAMES).filter(k => by[k]);
+  if (!parts.length) return null;
+  const longest = k => by[k].reduce((a, b) => (b.end > a.end ? b : a));
+  const main = parts.reduce((a, b) => (by[b].length > by[a].length ? b : a));
+  return { ...longest(main), count: by[main].length,
+    others: parts.filter(k => k !== main).map(k => ({ ...longest(k), count: by[k].length })) };
+}
+const allDone = people => people.length > 0 && people.every(p => p.stage === "done");
+const hms = sec => {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0");
+};
+// Calls fn every second while the element is on the page
+function everySecond(el, fn) {
+  fn();
+  const t = setInterval(() => { if (!document.body.contains(el)) { clearInterval(t); return; } fn(); }, 1000);
+}
+
 // ---------------- exam room (invigilators + Admin) ----------------
 
 let roomStops = [];
@@ -572,9 +618,46 @@ export async function openRoom(session, opts = {}) {
       "margin:6px 0 0;font-size:12.5px;color:#C8D0E4");
   }
 
+  // Big clock for the person running the room: only the part going on now
+  function drawClock() {
+    const begun = people.some(p => p.stage && p.stage !== "registered");
+    if (!ms(s.startedAt) && !begun) return;
+    const box = add(control, "div", null, "margin:0 0 10px;padding:16px;border-radius:16px;background:#111A30;color:#fff;text-align:center");
+    box.className = "er-clock";
+    const lab = add(box, "div", "", "font-size:17px;font-weight:800;color:#fff");
+    const big = add(box, "div", "", "font-size:46px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0;color:#fff");
+    const track = add(box, "div", null, "height:7px;border-radius:4px;background:#FFFFFF22;overflow:hidden;margin:8px 0 10px");
+    const fill = add(track, "div", null, "height:7px;border-radius:4px;background:#35B57C;width:0");
+    const sub = add(box, "div", "", "font-size:13px;line-height:1.5;color:#C8D0E4;white-space:pre-line");
+    const n = (k, t) => k + " student" + (k === 1 ? "" : "s") + t;
+    everySecond(box, () => {
+      const c = roomClock(s, people);
+      const all = allDone(people);
+      const next = ["listening", "reading", "writing"].find(k => people.some(p => p.stage === k && k !== "listening")) ||
+        ["listening", "reading", "writing"].find(k => !Array.isArray(s.parts) || !s.parts.length || s.parts.includes(k));
+      const soon = !!c && c.left <= 300;
+      track.style.display = c ? "" : "none";
+      lab.textContent = all ? "Test finished" : c ? PART_ICONS[c.part] + " " + PART_NAMES[c.part] : "Next: " + PART_NAMES[next || "writing"];
+      big.textContent = all ? "✓" : c ? hms(c.left) : "– –";
+      big.style.color = all ? "#7CE0A8" : soon ? "#FF9C9C" : "#fff";
+      if (c) fill.style.width = Math.min(100, (1 - c.left / c.total) * 100) + "%";
+      fill.style.background = soon ? "#C8102E" : "#35B57C";
+      sub.textContent = all ? "All students have finished."
+        : !c ? "The clock begins when the students open this part."
+        : (c.left ? "Ends " + clock(c.end) : "Time is up") + "  ·  " + n(c.count, " in this part") +
+          c.others.map(o => "\n" + PART_NAMES[o.part] + ": " + n(o.count, "") + "  ·  " + hms(o.left) + " left").join("");
+    });
+  }
+
   function drawControl() {
+    // No automatic logout here from 30 minutes before the test until everyone
+    // has finished (at most 4 hours after it began) – see idle-logout.js
+    const t0 = ms(s.startedAt) || startOf(s);
+    if (!allDone(people) && Date.now() > startOf(s) - EARLY_START_MIN * 60000) wrap.dataset.until = String(t0 + 4 * 3600000);
+    else delete wrap.dataset.until;
     control.innerHTML = "";
     if (undoTimer) { clearInterval(undoTimer); undoTimer = null; }
+    drawClock();
     const card = add(control, "div", null, "padding:14px;border-radius:16px;background:#fff;border:1.5px solid #DCE3F5");
     if (!s.needStart) {
       add(card, "p", "▶ Students start on their own at " + clock(startOf(s)) + " (no Start button for this mock day).",
@@ -705,6 +788,7 @@ export async function openRoom(session, opts = {}) {
         "font-size:12px;color:" + (p.idNumber ? "#17233B" : "#A30D25") + ";margin:2px 0 4px;font-weight:600");
       const [t, bg, fg] = stageChip(p.stage);
       const chip = add(mid, "span", t);
+      if (studentClock(s, p)) everySecond(chip, () => { chip.textContent = t + " · " + hms(studentClock(s, p).left); });
       chip.className = "er-chip";
       chip.style.background = bg; chip.style.color = fg;
       if (!p.photo) {
@@ -780,7 +864,7 @@ export async function openRoom(session, opts = {}) {
   try {
     roomStops.push(onSnapshot(doc(db, "mockSessions", s.id), snap => {
       if (!snap || !snap.exists || !snap.exists()) return;
-      const d = snap.data();
+      const d = snap.data({ serverTimestamps: "estimate" });   // "Started" shows at once
       const changed = ms(d.startedAt) !== ms(s.startedAt);
       s = { ...s, ...d, id: s.id };
       if (!d.startedAt) { delete s.startedAt; }
@@ -817,9 +901,28 @@ export function invigilatorSection(box, sessions, profile, back) {
     add(card, "p", "🗓️ " + day(startOf(s)) + " · " + clock(startOf(s)) + " · 📍 " + (s.venue || VENUE_DEFAULT),
       "margin:0 0 8px;font-size:13px;color:#5A6482");
     const st = ms(s.startedAt);
-    if (st) add(card, "p", "🟢 Started at " + clock(st), "margin:0 0 8px;font-size:13px;font-weight:bold;color:#17603F");
-    const b = add(card, "button", "Open exam room →", "width:100%;padding:12px;border:0;border-radius:10px;background:#1746A2;color:#fff;font-weight:800");
+    const live = st ? add(card, "p", "🟢 Started at " + clock(st),
+      "margin:0 0 8px;font-size:14px;font-weight:bold;font-variant-numeric:tabular-nums;color:#17603F") : null;
+    const b = add(card, "button", st ? "See the running test →" : "Open exam room →", "width:100%;padding:12px;border:0;border-radius:10px;background:#1746A2;color:#fff;font-weight:800");
     b.type = "button";
     b.addEventListener("click", () => openRoom(s, { back, myName: profile.name || "Invigilator" }));
+    if (live) {
+      // the part going on now, with its clock
+      let people = [];
+      const show = () => {
+        const c = roomClock(s, people);
+        const over = allDone(people);
+        live.textContent = over ? "✓ All students have finished"
+          : c ? PART_ICONS[c.part] + " " + PART_NAMES[c.part] + " · " + hms(c.left) + " left" : "🟢 Started at " + clock(st);
+        if (over) b.textContent = "Open exam room →";
+      };
+      const stop = onSnapshot(query(collection(db, "mockAdmit"), where("invigilatorIds", "array-contains", profile.uid)), snap => {
+        if (!document.body.contains(live)) { stop(); return; }
+        people = [];
+        snap.forEach(d => { const x = d.data(); if (x.sessionId === s.id) people.push(x); });
+        show();
+      }, () => {});
+      everySecond(live, show);
+    }
   });
 }

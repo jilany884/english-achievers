@@ -294,6 +294,11 @@ async function showPdf(box, base64) {
 // POP-UP WINDOW
 // =====================================
 
+// For the new homes (ea-shell.js): the notices this person can see
+window.eaMyNotices = () => notices.filter(n => isLive(n) && isForMe(n))
+  .sort((a, b) => (b.priority === "urgent") - (a.priority === "urgent") || toMillis(b.createdAt) - toMillis(a.createdAt));
+window.eaOpenNotice = n => openNotice(n);
+
 function openNotice(n) {
   const old = $("eaNoticeModal");
   if (old) old.remove();
@@ -411,6 +416,7 @@ function addStyles() {
     #eaTicker .ea-t-label { flex:none; display:flex; align-items:center; gap:6px; padding:0 12px;
       font-size:12px; font-weight:800; letter-spacing:1px; color:#111A30;
       background:linear-gradient(90deg,#E8C77E,#C9A45C); }
+    #eaTicker .ea-t-label b { color:#fff!important; }
     #eaTicker .ea-t-label span { animation:eaPulse 1.6s infinite; }
     #eaTicker .ea-t-track { flex:1; overflow:hidden; position:relative; display:flex; align-items:center;
       -webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent); }

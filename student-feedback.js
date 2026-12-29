@@ -12,6 +12,7 @@ import {
 } from "./firebase.js";
 import { icon } from "./theme.js";
 import { emptyCard } from "./ea-premium.js";
+import { essayExtras } from "./ea-marks.js";
 
 const $ = id => document.getElementById(id);
 let me = null;
@@ -146,6 +147,7 @@ async function load() {
     if (a.skill !== "writing" && a.skill !== "speaking") return;
     const base = { kind: a.skill, title: a.practiceTitle || (a.skill === "writing" ? "Writing practice" : "Speaking practice"),
       sent: ms(a.submittedAt) };
+    if (a.skill === "writing") base.essay = { id: d.id, practiceId: a.practiceId, answerText: a.answerText, status: a.status };
     if (a.status === "reviewed") {
       done.push({ ...base, band: typeof a.score === "number" ? a.score : null, feedback: a.feedback, by: a.reviewedByName,
         t: ms(a.reviewedAt) || base.sent, answer: a.skill === "writing" ? a.answerText : "" });
@@ -339,6 +341,7 @@ function drawPage(body, seen) {
     }
     if (text) add(c, "div", text, "sf-fb");
     else add(c, "p", "No written comment.", "sf-nofb");
+    if (x.essay) essayExtras(c, x.essay).catch(() => {});
     if (x.answer) {
       const btn = add(c, "button", "Show my answer", "sf-ans");
       btn.type = "button";

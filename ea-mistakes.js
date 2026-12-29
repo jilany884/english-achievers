@@ -47,6 +47,7 @@ function style() {
 .mk-ev small{display:block;color:#8A6A12;font-weight:800;font-size:11px;letter-spacing:.3px;margin-bottom:2px}
 .mk-ins{font-size:12px;color:#5A6482;background:#F1F3F9;border-radius:8px;padding:5px 9px;margin:6px 0 2px;font-weight:600;line-height:1.4}
 .mk-opts{display:grid;gap:5px;margin:0 0 9px}.mk-opts div{font-size:13.5px;border-radius:9px;padding:7px 10px;border:1px solid #E1E6EF;background:#fff;display:flex;gap:8px;line-height:1.4}
+#pageContent .mk-opts>div{border-radius:9px!important;padding:7px 10px!important;box-shadow:none!important;margin:0!important}
 .mk-opts div b{flex:none;min-width:18px}.mk-opts .y{background:#FDECEC;border-color:#F3B8BE;color:#A3222B}.mk-opts .g{background:#E5F5EC;border-color:#A9DCC0;color:#14724A}
 .mk-why{margin-top:9px;background:#EEF1FB;border-left:3px solid #2A3A93;border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.5;color:#1C2340}
 .mk-why small{display:block;color:#2A3A93;font-weight:800;font-size:11px;letter-spacing:.3px;margin-bottom:2px}

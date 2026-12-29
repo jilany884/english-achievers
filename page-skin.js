@@ -65,6 +65,14 @@ const CSS = `
 #pageContent form button[type=submit]:not([class]){border-radius:14px!important;min-height:50px;font-size:15px!important;
   background:linear-gradient(135deg,#283593,#3949AB)!important;box-shadow:0 8px 20px rgba(40,53,147,.25)}
 #pageContent .ea-card button:not([class]){border-radius:12px!important;font-weight:700}
+html.ea-dark #pageContent input:not([class]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),
+html.ea-dark #pageContent select:not([class]),
+html.ea-dark #pageContent textarea:not([class]){background:#141936!important;border-color:#2A3158!important;color:#EEF0FA!important;
+  -webkit-text-fill-color:#EEF0FA!important;color-scheme:dark}
+html.ea-dark #pageContent input:not([class]):focus,html.ea-dark #pageContent select:not([class]):focus,
+html.ea-dark #pageContent textarea:not([class]):focus{background:#1B2150!important;border-color:#7C8BFF!important}
+html.ea-dark #pageContent input::placeholder,html.ea-dark #pageContent textarea::placeholder{color:#8A93C0!important;-webkit-text-fill-color:#8A93C0!important;opacity:1}
+html.ea-dark #pageContent label:not([class]){color:#AEB6DA}
 `;
 
 function injectCss() {

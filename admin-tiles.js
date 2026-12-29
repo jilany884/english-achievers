@@ -22,7 +22,24 @@
     adminAccountHistory: "Approvals & status",
     adminBatchProgress: "Progress by batch",
     adminReports: "Download data",
-    adminBugs: "Problems sent by users"
+    adminBugs: "Problems sent by users",
+    adminComplaints: "Complaints & feedback",
+    adminPromos: "Batch, mock & offer pop-ups",
+    adminEnquiries: "People who asked about a course",
+    modelAnswers: "Good answers for Writing questions",
+    adminAnswers: "Questions to the teachers",
+    adminHolidays: "Days with no class",
+    adminLeave: "Students who cannot come",
+    adminExpenses: "Fees, expenses & what is left",
+    adminCare: "Missed classes, homework, lower band",
+    adminPayments: "Fees, payments & receipts",
+    adminStaff: "Office staff & their jobs",
+    adminCourses: "Name, fee & length",
+    adminShortCourses: "Daily plan & enroll requests",
+    adminSettings: "Name, address & phone",
+    adminBackup: "Download data & month numbers",
+    leaderboard: "Points by batch",
+    studyFiles: "PDF, pictures & links"
   };
   var PRACTICE_ORDER = ["adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "manageMaterials"];
 
@@ -77,11 +94,15 @@
     var people = document.getElementById("eaPeopleTiles");
     var notice = admin.querySelector('#eaPracticeTiles [data-page="adminNotices"]');
     if (people && notice) people.appendChild(notice);
+    var promo = admin.querySelector('#eaPracticeTiles [data-page="adminPromos"]');
+    if (people && promo) people.appendChild(promo);
 
     // Beta problem reports sit with Reports
     var bugs = admin.querySelector('#eaPracticeTiles [data-page="adminBugs"]');
     var reports = admin.querySelector('[data-page="adminReports"]');
     if (bugs && reports && reports.parentNode) reports.parentNode.appendChild(bugs);
+    var cf = admin.querySelector('#eaPracticeTiles [data-page="adminComplaints"]');
+    if (cf && reports && reports.parentNode) reports.parentNode.appendChild(cf);
 
     // Live Online Users panel goes under the hero
     var panel = document.getElementById("adminOnlinePanel");

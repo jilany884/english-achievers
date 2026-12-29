@@ -22,16 +22,10 @@ import {
   writeBatch, deleteField, serverTimestamp
 } from "./firebase.js";
 
+import { questionsOf, isRight, markWithKey } from "./ea-marking.js";
+export { questionsOf, isRight, markWithKey };
 import { attemptRef, addUsage, isCambridge } from "./quota.js";
 // ---------- question helpers (same order as listening.js / reading.js) ----------
-
-export function questionsOf(item) {
-  if (!item) return [];
-  if (Array.isArray(item.sections) && item.sections.length) {
-    return item.sections.flatMap(s => (s && s.questions) || []);
-  }
-  return Array.isArray(item.questions) ? item.questions : [];
-}
 
 export function hasKeys(item) {
   return questionsOf(item).some(q => q && q.answer !== undefined && q.answer !== null && q.answer !== "");
@@ -52,6 +46,8 @@ export function splitKeys(item) {
   });
   const types = qs.map(q => (q && q.type) || "");
   const extra = {};
+  // "tick all the letters for one mark" questions are marked differently
+  if (qs.some(q => q && q.oneMark)) extra.one = qs.map(q => !!(q && q.oneMark));
   // "Where is the answer" lines give the answer away: kept with the keys
   if (qs.some(q => q && q.evidence)) {
     extra.evidence = qs.map(q => {
@@ -98,49 +94,6 @@ export function mergeKeys(item, keyDoc) {
     if (keyDoc.transcript && !item.transcript) item.transcript = keyDoc.transcript;
   }
   return item;
-}
-
-function normalise(value) {
-  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-// Gap answers: "1,000" = "1000", "10 am" = "10am", and words in brackets
-// are optional: "(the) station" accepts "station" and "the station"
-function gapVariants(answer) {
-  const out = [];
-  String(answer).split("/").forEach(a => {
-    out.push(a, a.replace(/\([^)]*\)/g, " "));
-  });
-  return out.map(normalise).filter(Boolean);
-}
-function gapMatch(answer, given) {
-  const g = normalise(given);
-  if (!g) return false;
-  const tight = x => x.replace(/ /g, "");
-  return gapVariants(answer).some(a => a === g || tight(a) === tight(g));
-}
-
-export function isRight(type, answer, given) {
-  if (given === undefined || given === null || given === "") return false;
-  if (answer === undefined || answer === null || answer === "") return false;
-  if (type === "GAP") return gapMatch(answer, given);
-  // One question, several letters ticked (TICK): the answer is "A,C" – right only when exactly those letters
-  if (type === "MCQ" && String(answer).includes(",") && String(given).includes(",")) {
-    const set = v => String(v).toUpperCase().split(",").map(x => x.trim()).filter(Boolean).sort().join(",");
-    return set(given) === set(answer);
-  }
-  // Choose 2–5 letters: key "A,C,E", each right letter counts
-  if (type === "MCQ" && String(answer).includes(",")) {
-    return String(answer).toLowerCase().split(",").includes(String(given).toLowerCase());
-  }
-  return String(given).toLowerCase() === String(answer).toLowerCase();
-}
-
-// Mark with a key doc only ({keys, types}) – used for Mock Tests
-export function markWithKey(key, answers) {
-  const keys = (key && key.keys) || [];
-  const types = (key && key.types) || [];
-  const correct = keys.filter((a, i) => isRight(types[i], a, answers && answers[i])).length;
-  return { correct, total: keys.length };
 }
 
 // ---------- practice tests ----------

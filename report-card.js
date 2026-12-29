@@ -11,7 +11,7 @@
 // =====================================================
 
 import { db, doc, getDoc, getDocs, collection, query, where } from "./firebase.js";
-import { buildSchedule } from "./classes.js";
+import { buildSchedule, loadHolidays, holidaysOf } from "./classes.js";
 
 const $ = id => document.getElementById(id);
 const SK = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["speaking", "Speaking"]];
@@ -67,8 +67,9 @@ async function gather(st, role) {
   // attendance in the current batch
   const att = list(attS).filter(a => !st.batchId || a.batchId === st.batchId);
   const present = new Set(att.filter(a => a.present !== false).map(a => a.date));
-  const sched = out.batch ? buildSchedule(out.batch, list(chS)) : null;
-  out.att = { present: present.size, held: sched ? sched.done : null, total: sched ? sched.total : null };
+  const sched = out.batch ? buildSchedule(out.batch, list(chS).concat(holidaysOf(st.batchId, await loadHolidays()))) : null;
+  const late = new Set(att.filter(a => a.present !== false && a.late === true).map(a => a.date));
+  out.att = { present: present.size, late: late.size, held: sched ? sched.done : null, total: sched ? sched.total : null };
 
   // homework
   const asg = list(asgS);
@@ -291,7 +292,7 @@ function render(D, back) {
           <div><b>${att.held ? Math.min(100, Math.round(att.present / att.held * 100)) + "%" : "–"}</b><small>Rate</small></div>
         </div>
         ${att.held ? '<div class="rc-meter" role="img" aria-label="Attendance ' + Math.min(100, Math.round(att.present / att.held * 100)) + ' percent"><i style="width:' + Math.min(100, Math.round(att.present / att.held * 100)) + '%"></i></div>' : ""}
-        <div class="rc-note">${att.total ? "Course: " + att.total + " classes in total." : "Counted when the student joins from the app."}</div>
+        <div class="rc-note">${att.late ? "Late " + att.late + " time" + (att.late > 1 ? "s" : "") + ". " : ""}${att.total ? "Course: " + att.total + " classes in total." : "Counted when the student joins from the app."}</div>
       </div>
       <div class="rc-box"><h3>Homework</h3>
         <div class="rc-nums">

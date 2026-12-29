@@ -18,9 +18,10 @@ const APP_PARTS = [
   "./submissions.js",
   "./ea-doing.js"
 ];
-// Admin / Teacher parts. Students skip them to open faster (ea-role.js).
-// profile.js loads admin-home, teacher-app and tests-admin.
+// Admin / Teacher / Office parts. Students skip them to open faster
+// (ea-role.js). profile.js loads admin-home, teacher-app and tests-admin.
 const STAFF_PARTS = [
+  "./ea-people.js",
   "./admin-reports.js",
   "./admin-files.js",
   "./admin-monitor.js",
@@ -54,7 +55,11 @@ function showLoadProblem() {
 }
 
 APP_PARTS.forEach(path => loadPart(path));
-if (!window.eaStudentOnly) STAFF_PARTS.forEach(path => loadPart(path));
+if (!window.eaStudentOnly) {
+  // the Office staff home (ea-people.js) may arrive after the first draw
+  Promise.all(STAFF_PARTS.map(path => loadPart(path)))
+    .then(() => { if (window.eaShell) window.eaShell.drawHome(false); });
+}
 import { callStorageFunction } from "./supabase.js";
 
 import {
@@ -62,7 +67,7 @@ import {
   doc, setDoc, getDoc, updateDoc, serverTimestamp, deleteField,
   collection, getDocs, query, where, onSnapshot,
   rtdb, rtdbRef, rtdbSet, onValue, onDisconnect,
-  rtdbServerTimestamp,
+  rtdbServerTimestamp, presenceLive,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
@@ -75,9 +80,9 @@ import * as AUI from "./ea-admin-ui.js";
 const $ = id => document.getElementById(id);
 
 // Remember who logged in on this phone (ea-role.js reads it on the next open).
-// A teacher or admin on a phone where a student logged in last: open the app
-// once more (it then fetches every part, in the usual order). If that is not
-// possible, fetch the skipped parts now.
+// A teacher, admin or office staff on a phone where a student logged in last:
+// open the app once more (it then fetches every part, in the usual order).
+// If that is not possible, fetch the skipped parts now and draw their home.
 let staffLate = null;
 onAuthStateChanged(auth, async user => {
   if (!user) return;
@@ -98,6 +103,8 @@ onAuthStateChanged(auth, async user => {
     if (saved && !again) { location.reload(); return; }
     staffLate = Promise.all([...STAFF_PARTS, "./admin-home.js", "./teacher-app.js", "./tests-admin.js"]
       .map(path => loadPart(path)));
+    await staffLate;
+    setTimeout(() => { if (window.eaShell) window.eaShell.drawHome(true); }, 300);
   } catch (e) { /* the next open fetches everything anyway */ }
 });
 
@@ -502,9 +509,23 @@ function startPresence(user) {
 
   const statusRef = rtdbRef(rtdb, "status/" + user.uid);
   const connectedRef = rtdbRef(rtdb, ".info/connected");
+  let connected = false;
 
-  presenceUnsubscribe = onValue(connectedRef, async snapshot => {
-    if (snapshot.val() !== true) return;
+  const write = state => rtdbSet(statusRef, {
+    state,
+    last_changed: rtdbServerTimestamp()
+  });
+
+  // "online" only while the app is on the screen; the "doing" line is sent
+  // again right after (admin-home.js listens for ea-presence-online)
+  const goOnline = async () => {
+    await write("online");
+    window.dispatchEvent(new Event("ea-presence-online"));
+  };
+
+  const stopWatch = onValue(connectedRef, async snapshot => {
+    connected = snapshot.val() === true;
+    if (!connected) return;
 
     try {
       await onDisconnect(statusRef).set({
@@ -512,15 +533,30 @@ function startPresence(user) {
         last_changed: rtdbServerTimestamp()
       });
 
-      await rtdbSet(statusRef, {
-        state: "online",
-        last_changed: rtdbServerTimestamp()
-      });
+      if (document.hidden) await write("offline");
+      else await goOnline();
 
     } catch (error) {
       console.error("Presence update error:", error);
     }
   });
+
+  // App sent to the background / tab hidden → offline; back → online again
+  const onHide = () => { if (connected && auth.currentUser) write("offline").catch(() => {}); };
+  const onShow = () => { if (connected && auth.currentUser && !document.hidden) goOnline().catch(() => {}); };
+  const onVis = () => (document.hidden ? onHide() : onShow());
+  document.addEventListener("visibilitychange", onVis);
+  document.addEventListener("pause", onHide);    // Android app (Capacitor)
+  document.addEventListener("resume", onShow);
+  window.addEventListener("pagehide", onHide);
+
+  presenceUnsubscribe = () => {
+    stopWatch();
+    document.removeEventListener("visibilitychange", onVis);
+    document.removeEventListener("pause", onHide);
+    document.removeEventListener("resume", onShow);
+    window.removeEventListener("pagehide", onHide);
+  };
 }
 
 async function setCurrentUserOffline() {
@@ -602,8 +638,7 @@ function renderAdminOnlineUsers() {
   if (!countElement || !list) return;
 
   const onlineUsers = adminUserProfiles.filter(user =>
-    adminPresenceData[user.uid] &&
-    adminPresenceData[user.uid].state === "online"
+    presenceLive(adminPresenceData[user.uid])
   );
 
   countElement.textContent = onlineUsers.length;
@@ -708,6 +743,7 @@ async function loadDashboard(user) {
   $("studentDashboard").classList.add("hidden");
   $("teacherDashboard").classList.add("hidden");
   $("adminDashboard").classList.add("hidden");
+  if ($("staffDashboard")) $("staffDashboard").classList.add("hidden");
   $("bottomNav").classList.add("hidden");
 
   try {
@@ -747,7 +783,7 @@ async function loadDashboard(user) {
       return;
     }
 
-    if (!["student", "teacher", "admin"].includes(data.role)) {
+    if (!["student", "teacher", "admin", "staff"].includes(data.role)) {
       $("restrictedMessage").textContent =
         "Invalid or missing role field: " + JSON.stringify(data.role);
       showSection("restrictedSection");
@@ -791,12 +827,16 @@ async function loadDashboard(user) {
 
       if (data.role === "teacher") {
         $("teacherDashboard").classList.remove("hidden");
+      } else if (data.role === "staff") {
+        // Office staff: their home is drawn by ea-people.js
+        if ($("staffDashboard")) $("staffDashboard").classList.remove("hidden");
+        $("userRole").textContent = "Office";
       } else {
         $("adminDashboard").classList.remove("hidden");
       }
     }
 
-    $("bottomNav").classList.remove("hidden");
+    if (data.role !== "staff") $("bottomNav").classList.remove("hidden");
     showSection("dashboardSection");
 
     startPresence(user);
@@ -1255,9 +1295,11 @@ function showLoggedOut() {
 
 async function logout() {
   const button = $("logoutBtn");
+  // keep the button's icon (small phones show only the icon)
+  const label = button ? [...button.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()) : null;
   if (button) {
     button.disabled = true;
-    button.textContent = "Logging out...";
+    if (label) label.textContent = "Logging out...";
   }
 
   try {
@@ -1280,7 +1322,8 @@ async function logout() {
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = "Logout";
+      if (label) label.textContent = "Logout";
+      else if (!button.querySelector(".nt-out")) button.textContent = "Logout";
     }
   }
 }
@@ -1473,6 +1516,7 @@ function decisionBox(student) {
 
 function createStudentCard(student, batches, allowStatusActions = false) {
   const card = document.createElement("div");
+  if (allowStatusActions && student.uid) card.dataset.uid = student.uid;   // ea-people.js: Edit name & phone
   const look = STATUS_LOOK[student.status] || STATUS_LOOK.active;
 
   card.style.cssText =
@@ -1646,6 +1690,78 @@ function createStudentCard(student, batches, allowStatusActions = false) {
     row.append(num, save);
     card.append(mh, row, note);
 
+    // Walk-in package: Listening / Reading / Writing tests and live Speaking
+    // bought by this student (0 = that page stays hidden). Full mocks = box above.
+    const ph = document.createElement("h4");
+    ph.textContent = "Walk-in package (tests bought)";
+    ph.style.marginTop = "18px";
+    const pgrid = document.createElement("div");
+    pgrid.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px";
+    const packNow = student.walkPack && typeof student.walkPack === "object" ? student.walkPack : null;
+    const packIn = {};
+    [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["speaking", "Speaking (live)"]].forEach(([k, t]) => {
+      const w = document.createElement("label");
+      w.style.cssText = "display:block;font-size:12px;font-weight:bold;color:#45506A";
+      w.textContent = t;
+      const i = document.createElement("input");
+      i.type = "number"; i.min = "0"; i.max = "50"; i.step = "1";
+      i.value = packNow && typeof packNow[k] === "number" ? String(packNow[k]) : "";
+      i.placeholder = "0";
+      i.style.cssText = "display:block;width:100%;box-sizing:border-box;margin:4px 0 0";
+      w.appendChild(i);
+      pgrid.appendChild(w);
+      packIn[k] = i;
+    });
+    // Cambridge IELTS tests (in the skills bought): free any time, or hidden
+    const camW = document.createElement("label");
+    camW.style.cssText = "display:block;font-size:12px;font-weight:bold;color:#45506A;grid-column:1/-1";
+    camW.textContent = "Cambridge tests";
+    const cam = document.createElement("select");
+    cam.style.cssText = "display:block;width:100%;box-sizing:border-box;margin:4px 0 0";
+    [["hidden", "Hidden"], ["free", "Free (any time, not counted)"]].forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; cam.appendChild(o);
+    });
+    cam.value = packNow && packNow.cambridge === "free" ? "free" : "hidden";
+    camW.appendChild(cam);
+    pgrid.appendChild(camW);
+    const psave = document.createElement("button");
+    psave.type = "button";
+    psave.className = "auth-submit";
+    psave.style.cssText = "margin:10px 0 0;width:auto;padding:10px 16px";
+    psave.textContent = "Save package";
+    const pnote = document.createElement("p");
+    pnote.style.cssText = "margin:6px 0 0;font-size:12px;color:#65718A";
+    pnote.textContent = "For walk-ins only. Student paid again? Raise the number. All boxes empty = no package (Mock Test only).";
+    psave.addEventListener("click", async () => {
+      const pack = {};
+      let bad = false, any = false;
+      Object.entries(packIn).forEach(([k, i]) => {
+        const v = i.value.trim();
+        if (v !== "") any = true;
+        const n = v === "" ? 0 : Number(v);
+        if (!(Number.isInteger(n) && n >= 0 && n <= 50)) bad = true;
+        pack[k] = n;
+      });
+      if (bad) { pnote.style.color = "#D34A4A"; pnote.textContent = "Whole numbers from 0 to 50."; return; }
+      if (cam.value === "free") any = true;
+      pack.cambridge = cam.value;
+      psave.disabled = true;
+      try {
+        await updateDoc(doc(db, "users", student.uid), { walkPack: any ? pack : deleteField() });
+        student.walkPack = any ? pack : undefined;
+        pnote.style.color = "#16865B";
+        pnote.textContent = any
+          ? "✓ Saved: Listening " + pack.listening + ", Reading " + pack.reading + ", Writing " + pack.writing + ", Speaking " + pack.speaking +
+            ", Cambridge " + (pack.cambridge === "free" ? "free" : "hidden")
+          : "✓ No package (Mock Test only)";
+      } catch (error) {
+        pnote.style.color = "#D34A4A";
+        pnote.textContent = "Error: " + error.message;
+      }
+      psave.disabled = false;
+    });
+    card.append(ph, pgrid, psave, pnote);
+
     // Test counters kept on the server (testUsage). Admin can reset them,
     // e.g. after cancelling a mock registration for the student.
     const uh = document.createElement("h4");
@@ -1759,6 +1875,7 @@ async function renderAdminStudents(keep) {
     ]);
 
     const list = $("studentsList");
+    if (!list || !$("studentCount")) return;   // the admin left this page while it was loading
 
     $("studentCount").textContent =
       "Total registered students: " + studentSnap.size;
@@ -1800,8 +1917,8 @@ async function renderAdminStudents(keep) {
 
   } catch (error) {
     console.error("Student loading error:", error);
-    $("studentsList").textContent =
-      "Error loading students: " + error.message;
+    const box = $("studentsList");
+    if (box) box.textContent = "Error loading students: " + error.message;
   }
 }
 
@@ -2321,6 +2438,7 @@ async function loadAdminTeachers() {
       ], findText());
 
       const card = line.more;
+      card.dataset.teacherUid = teacherId;   // ea-people.js adds the permission switches
 
       const heading = document.createElement("h4");
       heading.textContent = "Assign Batches";

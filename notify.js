@@ -52,7 +52,7 @@ function add(parent, tag, text, cls) {
 
 const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
 const KIND_IC = { cert: "🎓", homework: "📋", due: "⏰", class: "🎥", cancel: "❌", feedback: "✅", mock: "📝", notice: "📢", submit: "📥", student: "🧑‍🎓",
-  report: "⚠️", request: "🗓️", video: "🎬", summary: "📊", test: "🔔" };
+  report: "⚠️", request: "🗓️", video: "🎬", summary: "📊", test: "🔔", payment: "💳" };
 
 const CSS = `
 .nt-bell{position:relative;flex:none;margin-left:auto;margin-right:8px;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
@@ -128,7 +128,11 @@ function bell() {
     b.innerHTML = BELL;
     out.before(b);
     b.addEventListener("click", openPanel);
-    // small phones: Logout becomes an icon, so the logo, BETA, bell and Logout fit in one row
+  }
+  {
+    // small phones: Logout becomes an icon, so the logo, BETA, bell and Logout fit in one row.
+    // Checked every time: logging out rewrites the button's text and took the icon away
+    // (an empty box on the next login).
     if (!out.querySelector(".nt-out")) {
       const ic = document.createElement("span");
       ic.className = "nt-out";

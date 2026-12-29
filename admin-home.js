@@ -1,25 +1,28 @@
 // =====================================================
 // ENGLISH ACHIEVERS – ADMIN DASHBOARD (LMS)
-// Built around three jobs:
-//   01 Management – students, teachers, batches and tests
-//   02 Monitoring – assignments, submissions, feedback, live users
-//   03 Analytics  – teacher activity and batch comparison
+// Search, bell and profile on top; welcome box (ea-welcome.js), Management, Monitoring and
+// Live online users on the left; Quick actions, Recent activity and
+// Notices on the right (one column on a phone).
 // Side menu: always open on the left on a wide screen (1180px+), slides in from
 // the ☰ button on a phone.
 // =====================================================
 
+import { FEATURES } from "./ea-features.js";
 import {
-  auth, db, doc, getDoc, getDocs, updateDoc, collection, query, orderBy, limit,
-  onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork
+  auth, db, doc, getDoc, getDocs, updateDoc, collection, query, where, orderBy, limit,
+  onAuthStateChanged, rtdb, rtdbRef, rtdbSet, onValue, rtdbServerTimestamp, recentWork,
+  presenceLive, serverNow
 } from "./firebase.js";
 import { icon, iconFor } from "./theme.js";
+import { comingClasses } from "./classes.js";
+import { welcomeBox, welcomeOnline } from "./ea-welcome.js";
+import { LOOK } from "./ea-look.js";
 
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 
 let admin = null;
 let data = null;
-let period = 30;               // Analytics: 7, 30 or 90 days
 let presence = {};             // live: uid → {state, last_changed, doing}
 let presenceStop = null;
 let liveFilter = "all";
@@ -45,7 +48,7 @@ function ymd(d) {
 }
 const today = () => ymd(new Date());
 function ago(t) {
-  if (!t) return "";
+  if (!t) return "just now";             // saved a moment ago: the server time is not back yet
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return "just now";
   if (m < 60) return m + " min ago";
@@ -59,27 +62,7 @@ function since(t) {
   const m = Math.max(1, Math.round((Date.now() - t) / 60000));
   return m < 60 ? m + " min" : Math.round(m / 60) + " h";
 }
-const BANDS = {
-  listening: [[39, 9], [37, 8.5], [35, 8], [32, 7.5], [30, 7], [26, 6.5], [23, 6], [18, 5.5], [16, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5]],
-  reading: [[39, 9], [37, 8.5], [35, 8], [33, 7.5], [30, 7], [27, 6.5], [23, 6], [19, 5.5], [15, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5]],
-  general: [[40, 9], [39, 8.5], [37, 8], [36, 7.5], [34, 7], [32, 6.5], [30, 6], [27, 5.5], [23, 5], [19, 4.5], [15, 4], [12, 3.5], [9, 3], [6, 2.5]]
-};
-function band(correct, total, table) {
-  if (!total) return null;
-  const raw = Math.round(correct / total * 40);
-  const r = BANDS[table].find(([min]) => raw >= min);
-  return r ? r[1] : 2;
-}
-const half = v => Math.round(v * 2) / 2;
-const avg = list => list.length ? list.reduce((s, x) => s + x, 0) / list.length : null;
-const COURSE = { academic: "AC", general: "GT", spoken: "Spoken", mixed: "Mixed" };
-const AV = ["#283593", "#C8102E", "#3949AB", "#17724B", "#9A6200", "#141C5E"];
-function avatar(parent, name, photo) {
-  const a = add(parent, "div", photo ? "" : (name || "?").charAt(0).toUpperCase(), "ad-av");
-  if (photo) a.style.backgroundImage = "url(" + photo + ")";
-  else a.style.background = AV[(name || "?").charCodeAt(0) % AV.length];
-  return a;
-}
+const AV = ["#2B3190", "#C41E30", "#6236A8", "#17724B", "#8A5A00", "#0C6B6B", "#A3376B"];
 const batchIds = t => (Array.isArray(t.assignedBatches) ? t.assignedBatches : []).map(b => typeof b === "string" ? b : b && b.id).filter(Boolean);
 
 // =====================================
@@ -94,84 +77,7 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad{color:#10173A}
 .ad *{box-sizing:border-box}
 .ad button{-webkit-tap-highlight-color:transparent;font-family:inherit;cursor:pointer}
-.ad-top{display:flex;align-items:center;gap:12px;margin:2px 0 16px;flex-wrap:wrap}
 .ad-burger{border:0;background:#fff;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#141C5E;box-shadow:0 4px 12px rgba(26,34,112,.08);flex:none}
-.ad-top h1{margin:0;font-size:24px;line-height:1.2}
-.ad-top p{margin:3px 0 0;font-size:13px;color:#5A6482}
-.ad-me{margin-left:auto;display:flex;align-items:center;gap:10px}
-.ad-bell{position:relative;border:1px solid #E5E8F2;background:#fff;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#141C5E;flex:none}
-.ad-bell em{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#C8102E;color:#fff;font:800 11px/20px Arial,sans-serif;font-style:normal;text-align:center;padding:0 5px}
-.ad-me-av{width:44px;height:44px;border-radius:50%;background:#283593;color:#fff;display:grid;place-items:center;font-weight:800;background-size:cover;background-position:center}
-.ad-upd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-6px 0 14px;font-size:12.5px;color:#5A6482}
-.ad-upd button{border:0;border-radius:999px;padding:7px 14px;background:#ECEEFB;color:#1A2270;font:700 12.5px inherit;cursor:pointer}
-.ad-banner{border-radius:24px;padding:24px;color:#fff;background:#1A2270;display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-bottom:26px}
-.ad-banner .ad-eye{font-size:11px;letter-spacing:2px;font-weight:800;color:#FF9AA5}
-.ad-banner h2{margin:8px 0 6px;font-size:28px;color:#fff}
-.ad-banner p{margin:0;color:#C9CEF0;font-size:14px}
-.ad-pillars{flex:2 1 460px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.ad-pillars button{text-align:left;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;border-radius:16px;padding:14px}
-.ad-pillars small{display:block;font-size:12px;font-weight:800;color:#FF9AA5}
-.ad-pillars b{display:block;font-size:16px;margin:4px 0}
-.ad-pillars span{display:block;font-size:12px;color:#C9CEF0;line-height:1.4}
-.ad-sec{margin-bottom:30px;scroll-margin-top:16px}
-.ad-sh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.ad-sh i{font-style:normal;font-weight:800;color:#C8102E;font-size:14px}
-.ad-sh h2{margin:0;font-size:21px}
-.ad-sh span{color:#5A6482;font-size:13px}
-.ad-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
-.ad-kpi{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:16px;display:flex;gap:12px;align-items:center;min-width:0;text-align:left;color:#10173A}
-.ad-kpi .ad-ki{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
-.ad-kpi .ad-kl{font-size:12px;color:#5A6482;font-weight:600}
-.ad-kpi .ad-kn{font-size:26px;font-weight:800;line-height:1.15}
-.ad-kpi .ad-ks{font-size:12.5px;font-weight:700;line-height:1.4}
-.ad-kpi > div:last-child{min-width:0;flex:1}
-.ad-two{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
-.ad-card{background:#fff;border:1px solid #E5E8F2;border-radius:18px;padding:18px;min-width:0}
-.ad-ch{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.ad-ch h3{margin:0;font-size:16px}
-.ad-link{border:0;background:none;color:#283593;font-weight:700;font-size:13px;padding:4px 0;text-decoration:underline}
-.ad-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #EEF0F6}
-.ad-row:first-of-type{border-top:0}
-.ad-av{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;background-size:cover;background-position:center}
-.ad-rt{flex:1;min-width:0}
-.ad-rt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ad-rt small{display:block;font-size:12px;color:#5A6482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ad-btn{border:0;font-weight:700;font-size:13px;padding:8px 12px;border-radius:10px}
-.ad-pill{font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
-.ad-empty{color:#5A6482;font-size:13px;padding:8px 0}
-.ad-qm{display:grid;gap:9px}
-.ad-qm > button{display:flex;align-items:center;gap:10px;border:0;border-radius:12px;padding:12px 14px;color:#fff;font-weight:700;font-size:14px;text-align:left}
-.ad-sub{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ad-sub button{border:1px solid #E5E8F2;background:#F7F8FC;border-radius:10px;padding:10px;font-weight:700;font-size:13px;color:#283593;display:flex;gap:6px;align-items:center}
-.ad-tw{overflow-x:auto}
-.ad-tw table{width:100%;border-collapse:collapse;min-width:560px}
-.ad-tw th{font-size:12px;font-weight:700;color:#5A6482;text-align:left;padding:9px 8px;border-bottom:1px solid #E5E8F2}
-.ad-tw td{font-size:13.5px;padding:11px 8px;border-bottom:1px solid #F0F2F7}
-.ad-dot{width:10px;height:10px;border-radius:50%;flex:none}
-.ad-live{display:grid;grid-template-columns:1fr;column-gap:28px}
-.ad-on{position:relative;flex:none}
-.ad-on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:#1E9E57;border:2px solid #fff}
-.ad-seg{display:flex;gap:6px}
-.ad-seg button{border:1px solid #E5E8F2;background:#fff;border-radius:10px;padding:7px 12px;font-size:13px;color:#10173A}
-.ad-seg button.on{background:#141C5E;color:#fff;border-color:#141C5E;font-weight:700}
-.ad-bar{height:10px;background:#ECEEFB;border-radius:6px;margin-top:4px}
-.ad-bar i{display:block;height:10px;background:#283593;border-radius:6px}
-@media (min-width:641px){
-  /* as many cards per row as fit (4 on a wide screen, 2 on a narrow window) */
-  .ad-kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
-}
-@media (min-width:760px){
-  .ad-live{grid-template-columns:1fr 1fr}
-}
-@media (min-width:1000px){
-  .ad-two{grid-template-columns:2fr 1fr}
-}
-@media (max-width:640px){
-  .ad-pillars{grid-template-columns:1fr}
-  .ad-kpi{flex-direction:column;align-items:flex-start;gap:8px}
-  .ad-kpi .ad-kn{font-size:22px}
-}
-
 /* Side menu */
 .ad-side{position:fixed;top:0;bottom:0;left:0;width:250px;z-index:9500;background:#141C5E;color:#fff;display:flex;flex-direction:column;
   transform:translateX(-105%);transition:transform .25s ease;box-shadow:8px 0 30px rgba(0,0,0,.25)}
@@ -214,6 +120,54 @@ body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not
   body.ea-admin-on .ad-shade{display:none!important}
   body.ea-admin-on .ad-topmenu{display:none!important}
 }
+/* ===== new dashboard (Dec 2026): search on top, two columns, navy-headed panels ===== */
+@media (min-width:600px){body.ea-admin-on:has(#dashboardSection:not(.hidden)) .topbar #ntBell{display:none!important}}
+.adx-top{display:flex;align-items:center;gap:12px;margin:2px 0 18px;flex-wrap:wrap}
+.adx-search{position:relative;flex:1 1 260px;max-width:520px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #E2E6F0;
+  border-radius:14px;padding:0 14px;height:46px;color:#7A84A0;box-shadow:0 4px 12px rgba(26,34,112,.05)}
+.adx-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 14px inherit;color:#10173A;height:44px;padding:0}
+.adx-res{position:absolute;left:0;right:0;top:52px;z-index:50;background:#fff;border:1px solid #E2E6F0;border-radius:14px;padding:6px;
+  box-shadow:0 14px 34px rgba(16,23,58,.16);max-height:380px;overflow:auto}
+.adx-res button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;border-radius:10px;padding:9px 10px;text-align:left;color:#283593}
+.adx-res button:hover{background:#F2F4FB}
+.adx-res b{display:block;font-size:14px;color:#10173A}
+.adx-res small{display:block;font-size:12px;color:#6B7590}
+.adx-none{font-size:13px;color:#6B7590;padding:10px}
+.adx-me{margin-left:auto;display:flex;align-items:center;gap:10px}
+.adx-bell{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid #E2E6F0;background:#fff;color:#141C5E;display:grid;place-items:center;flex:none}
+.adx-bell em{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#C8102E;color:#fff;
+  font:800 11px/20px Arial,sans-serif;font-style:normal;text-align:center;padding:0 5px}
+.adx-prof{display:flex;align-items:center;gap:10px;border:1px solid #E2E6F0;background:#fff;border-radius:14px;padding:5px 14px 5px 6px;height:46px;text-align:left;color:#10173A}
+.adx-prof b{display:block;font-size:13.5px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adx-prof small{display:block;font-size:11.5px;color:#6B7590}
+.adx-face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font:800 12px inherit;flex:none}
+.adx-face.sm{width:28px;height:28px;font-size:10.5px;border:2px solid #fff;margin-left:-8px}
+.adx-face.sm:first-child{margin-left:0}
+.adx-face.more{background:#5A6482!important}
+.adx-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.adx-l,.adx-r{display:grid;gap:16px;min-width:0}
+/* ===== home (23 Dec 2026): welcome box + white cards ===== */
+${LOOK}
+#adRoot .adx-l,#adRoot .adx-r{gap:12px}
+#adRoot .adx-search{background:var(--bg);border:0;border-radius:16px;height:48px;color:var(--mut)}
+#adRoot .adx-search input{color:var(--ink)!important;background:transparent!important;border:0!important;font-size:15px}
+#adRoot .adx-search:focus-within{box-shadow:0 0 0 2px var(--blue)}
+@media (min-width:900px) and (max-width:1199px),(min-width:1400px){.ah-wide4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:1200px){.adx-r > .ah-h:first-child{margin-top:0}}
+@media (max-width:640px){#adRoot .adx-top{margin-bottom:14px}}
+@media (max-width:350px){.ah-hw{grid-template-columns:1fr}.ah-q{font-size:13px}}
+body.ea-admin-on footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;font-size:12px;color:#7A84A0;
+  border-top:1px solid #E2E6F0;background:transparent;padding:14px 20px}
+body.ea-admin-on footer strong{font-size:12px;font-weight:600;letter-spacing:0;color:#7A84A0}
+@media (min-width:1200px){
+  .adx-grid{grid-template-columns:minmax(0,1fr) 330px}
+}
+@media (max-width:640px){
+  .adx-top{gap:8px}
+  .adx-search{order:3;flex:1 1 100%;max-width:none}
+  .adx-prof span{display:none}
+  .adx-prof{padding:5px}
+}
 `;
 
 function style() {
@@ -238,10 +192,13 @@ const GROUPS = [
 const groupOf = page => GROUPS.find(g => g.pages.some(([p]) => p === page));
 
 const MENU = [
-  ["01 · MANAGEMENT", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminBatches", "adminClasses", "adminTests", "adminMock", "adminListening",
-    "adminReading", "adminWriting", "adminSpeaking", "manageMaterials", "videoLessons", "adminNotices", "adminNotify", "adminPartner"]],
-  ["02 · MONITORING", ["adminHomework", "adminTestResults", "adminAuditLogs", "adminBugs"]],
-  ["03 · ANALYTICS", ["adminAcademic", "adminBatchProgress", "adminReports", "bandCalc"]]
+  ["PEOPLE", ["adminStudents", "adminProfiles", "adminTeachers", "adminTeacherProfiles", "adminStaff", "adminBatches", "adminPayments", "adminExpenses", "adminEnquiries"]],
+  ["LEARNING", ["adminCourses", "adminShortCourses", "adminClasses", "adminHolidays", "adminTests", "adminMock", "adminListening", "adminReading", "adminWriting", "adminSpeaking", "modelAnswers",
+    "manageMaterials", "videoLessons", "adminHomework"]],
+  ["MONITORING", ["adminTestResults", "adminCare", "adminAnswers", "adminLeave", "adminAuditLogs", "adminBugs", "adminComplaints"]],
+  ["REPORTS", ["adminAcademic", "adminBatchProgress", "adminReports", "leaderboard", "bandCalc"]],
+  ["MESSAGES", ["adminNotices", "adminPromos", "adminNotify", "adminPartner"]],
+  ["SETTINGS", ["adminSettings", "adminBackup"]]
 ];
 
 function closeSide() {
@@ -297,7 +254,7 @@ function buildSide() {
     side.setAttribute("aria-label", "Admin menu");
   }
   const pages = tiles();
-  const sig = JSON.stringify(pages);
+  const sig = JSON.stringify(pages) + "|" + (window.eaComplaintsNew || 0) + "|" + (window.eaPromoNew || 0);
   if (side.dataset.sig === sig) return;
   side.dataset.sig = sig;
 
@@ -345,13 +302,16 @@ function buildSide() {
   });
   const rest = Object.keys(pages).filter(p => !used.has(p));
   if (rest.length) { add(nav, "h4", "MORE"); rest.forEach(item); }
+  if (window.eaComplaintsSideCount) window.eaComplaintsSideCount();   // red count on Complain & Feedback
+  if (window.eaPromoSideCount) window.eaPromoSideCount();             // red count on Pop-ups & offers (new requests)
 
   const foot = add(side, "div", null, "ad-foot");
   add(foot, "div", "Dream Big – It Will Come True");
+  // the phone header has no ⓘ button, so About is here too
   if (window.eaNative && window.eaNative.openAbout) {
     const ab = add(foot, "button");
     ab.type = "button";
-    ab.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.5"/></svg>';
+    ab.innerHTML = icon("help", 18);
     add(ab, "span", "About this app");
     ab.addEventListener("click", () => { closeSide(); window.eaNative.openAbout(); });
   }
@@ -368,7 +328,8 @@ function buildSide() {
 
 async function load() {
   const safe = p => p.catch(() => null);
-  const [users, batches, assigns, subs, attempts, items, mocks, logs] = await Promise.all([
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const [users, batches, assigns, subs, attempts, items, mocks, logs, payWait, payDone, changes, notices, complaints] = await Promise.all([
     safe(getDocs(collection(db, "users"))),
     safe(getDocs(collection(db, "batches"))),
     safe(getDocs(collection(db, "assignments"))),
@@ -376,43 +337,23 @@ async function load() {
     safe(recentWork("practiceAttempts", 92)),
     safe(getDocs(collection(db, "practiceItems"))),
     safe(getDocs(collection(db, "mockResults"))),
-    safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5))))
+    safe(getDocs(query(collection(db, "activityLogs"), orderBy("createdAt", "desc"), limit(5)))),
+    safe(getDocs(query(collection(db, "onlinePayments"), where("state", "==", "pending")))),
+    safe(getDocs(query(collection(db, "onlinePayments"), where("decidedAt", ">=", midnight)))),
+    safe(getDocs(collection(db, "classChanges"))),
+    safe(getDocs(query(collection(db, "announcements"), where("active", "==", true)))),
+    safe(getDocs(collection(db, "complaints")))      // Complain & Feedback (null until the rules are published)
   ]);
   const list = s => { const a = []; if (s) s.forEach(d => a.push({ id: d.id, ...d.data() })); return a; };
+  const bs = list(batches);
+  const classes = await comingClasses(bs.filter(b => b.status !== "inactive" && b.status !== "archived"), list(changes)).catch(() => []);
   return {
-    users: list(users), batches: list(batches), assigns: list(assigns), subs: list(subs), attempts: list(attempts),
-    items: list(items), mocks: list(mocks), logs: list(logs)
+    users: list(users), batches: bs, assigns: list(assigns), subs: list(subs), attempts: list(attempts),
+    items: list(items), mocks: list(mocks), logs: list(logs), classes, paid: list(payWait).concat(list(payDone)), notices: list(notices),
+    complaints: complaints ? list(complaints) : null
   };
 }
 
-// Reading: General Training tests use the GT table (same choice as the Reading page:
-// the test's own type first, then the student's course, then the batch's)
-let bandData = null;
-function readingTable(a) {
-  const D = bandData;
-  if (!D) return "reading";
-  const item = D.items.find(x => x.id === a.practiceId);
-  let m = item && item.module;
-  if (m !== "general" && m !== "academic") {
-    const u = D.users.find(x => x.id === a.studentId);
-    m = u && u.ieltsModule;
-    if (m !== "general" && m !== "academic") {
-      const b = D.batches.find(x => x.id === a.batchId);
-      m = b && b.ieltsModule;
-    }
-  }
-  return m === "general" ? "general" : "reading";
-}
-function attemptBand(a) {
-  if (a.skill === "listening" || a.skill === "reading") {
-    try {
-      const j = JSON.parse(a.answerText || "{}");
-      if (j.correct === null) return null;
-      return band(Number(j.correct) || 0, Number(j.total) || 0, a.skill === "reading" ? readingTable(a) : "listening");
-    } catch (e) { return null; }
-  }
-  return a.status === "reviewed" && typeof a.score === "number" ? a.score : null;
-}
 
 // =====================================
 // DRAW
@@ -430,44 +371,6 @@ function open(page) {
   ($("adminDashboard") || document.body).appendChild(b);
   b.click();
   b.remove();
-}
-
-function card(parent, title, linkText, page) {
-  const c = add(parent, "div", null, "ad-card");
-  const h = add(c, "div", null, "ad-ch");
-  add(h, "h3", title);
-  if (linkText) {
-    const l = add(h, "button", linkText + " →", "ad-link");
-    l.type = "button";
-    l.addEventListener("click", () => open(page));
-  }
-  return c;
-}
-
-function kpi(parent, ic, bg, ink, label, num, sub, subInk, page) {
-  const k = add(parent, page ? "button" : "div", null, "ad-kpi");
-  if (page) k.type = "button";
-  const i = add(k, "div", null, "ad-ki");
-  i.style.background = bg; i.style.color = ink;
-  i.innerHTML = icon(ic, 22);
-  const t = add(k, "div");
-  t.style.minWidth = "0";
-  add(t, "div", label, "ad-kl");
-  add(t, "div", num, "ad-kn");
-  const s = add(t, "div", sub, "ad-ks");
-  s.style.color = subInk || ink;
-  if (page) k.addEventListener("click", () => open(page));
-  return k;
-}
-
-function sectionHead(parent, id, n, title, sub) {
-  const s = add(parent, "section", null, "ad-sec");
-  s.id = id;
-  const h = add(s, "div", null, "ad-sh");
-  add(h, "i", n);
-  add(h, "h2", title);
-  add(h, "span", sub);
-  return s;
 }
 
 // =====================================
@@ -504,9 +407,9 @@ window.addEventListener("click", e => {
 }, true);
 
 // =====================================
-// BOTTOM BAR (phone) – Home · Students · Classes · Menu
+// BOTTOM BAR (phone) – Home · Students · Tests · Reports · More
 // =====================================
-const MENU_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+const MORE_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 function topMenu() {
   const bar = document.querySelector(".topbar");
   let b = $("adTopMenu");
@@ -533,8 +436,9 @@ function adminNav() {
   if (!home) return;
   let after = home;
   [["adminStudents", "Students", icon("users", 22)],
-   ["adminClasses", "Classes", icon("calendar", 22)],
-   ["adMenu", "Menu", MENU_SVG]].forEach(([page, label, svg]) => {
+   ["adminTests", "Tests", icon("library", 22)],
+   ["adminReports", "Reports", icon("chart", 22)],
+   ["adMenu", "More", MORE_SVG]].forEach(([page, label, svg]) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.page = page;
@@ -575,6 +479,207 @@ window.addEventListener("click", e => {
   closeSide();                         // Students / Classes open through their own modules, like the side menu
 }, true);
 
+// extra line icons (same style as theme.js)
+const XI = {
+  userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  wifi: '<path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 20h.01"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
+  dots: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>'
+};
+function ic(name, size = 20) {
+  if (!XI[name]) return icon(name, size);
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + XI[name] + "</svg>";
+}
+
+// heading of one part of the home, with an optional link on the right
+function section(parent, title, linkText, page) {
+  const h = add(parent, "div", null, "ah-h");
+  add(h, "h2", title);
+  if (linkText) {
+    const l = add(h, "button");
+    l.type = "button";
+    add(l, "span", linkText);
+    l.insertAdjacentHTML("beforeend", icon("chev", 16));
+    l.addEventListener("click", () => open(page));
+  }
+  return h;
+}
+
+const initials = s => String(s || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+function face(parent, u, cls) {
+  const a = add(parent, "span", u.photo ? "" : initials(u.name || u.email), cls || "adx-face");
+  let h = 0;
+  String(u.name || u.email || "").split("").forEach(c => { h = (h + c.charCodeAt(0)) % AV.length; });
+  a.style.background = AV[h];
+  if (u.photo) { a.style.backgroundImage = "url(" + u.photo + ")"; a.style.backgroundSize = "cover"; a.style.backgroundPosition = "center"; }
+  return a;
+}
+
+// ---------- "To check": every answer that waits for a mark, the oldest first.
+// Marking is the teachers' work; here the Admin sees whose turn it is.
+function waitingList() {
+  const D = data, by = {};
+  D.users.forEach(u => { by[u.id] = u; });
+  const bName = {}, title = {}, hw = {};
+  D.batches.forEach(b => { bName[b.id] = b.name || "Batch"; });
+  D.items.forEach(i => { title[i.id] = i.title || ""; });
+  D.assigns.forEach(a => { hw[a.id] = a.title || ""; });
+  const row = (x, kind, name) => {
+    const u = by[x.studentId] || {}, bid = x.batchId || u.batchId;
+    const t = D.users.filter(v => v.role === "teacher" && v.status === "active" && batchIds(v).includes(bid)).map(v => v.name).filter(Boolean);
+    return { kind, name, who: u.name || x.studentName || "Student", user: u, batch: bName[bid] || "", teacher: t.join(", "), at: ms(x.submittedAt) || ms(x.finishedAt) || ms(x.updatedAt) || ms(x.createdAt) };
+  };
+  const skill = k => D.attempts.filter(a => a.status === "submitted" && a.skill === k);
+  return [...skill("writing").map(a => row(a, "Writing", a.practiceTitle || title[a.practiceId])), ...skill("speaking").map(a => row(a, "Speaking", a.practiceTitle || title[a.practiceId])),
+    ...D.subs.filter(s => s.status === "submitted").map(s => row(s, "Homework", hw[s.assignmentId])),
+    ...D.mocks.filter(m => m.stage === "done" && ((m.writing && m.writingBand == null) || m.speakingBand == null)).map(m => row(m, "Mock test", m.title || m.mockTitle))
+  ].sort((a, b) => a.at - b.at);
+}
+let waitKind = "All";
+function openWaiting() {
+  const pc = $("pageContent");
+  if (!pc || !data) return;
+  ["authSection", "pendingSection", "restrictedSection", "dashboardSection"].forEach(id => { const el = $(id); if (el) el.classList.add("hidden"); });
+  $("contentSection").classList.remove("hidden");
+  window.scrollTo(0, 0);
+  pc.innerHTML = "";
+  const w = add(pc, "div", null, "ah-page");
+  w.setAttribute("data-ea-nodark", "");
+  const all = waitingList();
+  section(w, "Waiting for a mark");
+  const seg = add(w, "div", null, "ah-seg");
+  const kinds = ["All", ...new Set(all.map(x => x.kind))];
+  if (!kinds.includes(waitKind)) waitKind = "All";
+  kinds.forEach(k => {
+    const b = add(seg, "button", k + " " + (k === "All" ? all : all.filter(x => x.kind === k)).length, k === waitKind ? "on" : "");
+    b.type = "button";
+    b.addEventListener("click", () => { waitKind = k; openWaiting(); });
+  });
+  const box = add(w, "div", null, "ah-c ah-list");
+  const list = all.filter(x => waitKind === "All" || x.kind === waitKind);
+  if (!list.length) { add(box, "div", "Nothing is waiting. Every answer has a mark.", "ah-empty"); return; }
+  list.slice(0, 200).forEach(x => {
+    const r = add(box, "div", null, "ah-row");
+    face(r, { ...x.user, name: x.who }, "ah-face");
+    const t = add(r, "div", null, "ah-t wrap");
+    add(t, "b", x.who);
+    add(t, "small", x.kind + (x.name ? ": " + x.name : ""));
+    add(t, "small", (x.batch || "No batch") + ", " + (x.teacher || "no teacher"), x.teacher ? "" : "warn");
+    const d = x.at ? Math.floor((Date.now() - x.at) / DAY) : null;
+    if (d != null) add(r, "span", d < 1 ? "Today" : d + (d === 1 ? " day" : " days"), "ah-days" + (d > 2 ? " warn" : ""));
+  });
+}
+window.addEventListener("click", e => {
+  const b = admin && e.target.closest('[data-page="adminTestResults"]');
+  if (!b || !data) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeSide();
+  openWaiting();
+}, true);
+
+// ---------- search at the top: students, teachers, batches, tests
+const TEST_PAGE = { listening: "adminListening", reading: "adminReading", writing: "adminWriting", speaking: "adminSpeaking" };
+function openAndFind(page, text) {
+  open(page);
+  // put the name into the page's own search box, when it has one
+  setTimeout(() => {
+    const box = document.querySelector('#pageContent input[type="search"], #pageContent input[placeholder^="Search"]');
+    if (!box || !text) return;
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }, 450);
+}
+function search(q, res) {
+  q = q.trim().toLowerCase();
+  res.innerHTML = "";
+  if (!q || !data) { res.hidden = true; return; }
+  const hits = [];
+  data.users.forEach(u => {
+    if (u.role !== "student" && u.role !== "teacher") return;
+    if (((u.name || "") + " " + (u.email || "") + " " + (u.phone || "")).toLowerCase().includes(q))
+      hits.push([u.role === "student" ? "users" : "teacher", u.name || u.email || "User", u.role === "student" ? "Student" : "Teacher",
+        u.role === "student" ? "adminStudents" : "adminTeachers", u.name || u.email]);
+  });
+  data.batches.forEach(b => {
+    if ((b.name || "").toLowerCase().includes(q)) hits.push(["school", b.name, "Batch", "adminBatches", b.name]);
+  });
+  data.items.forEach(i => {
+    if (!TEST_PAGE[i.skill] || !(i.title || "").toLowerCase().includes(q)) return;
+    hits.push([iconName(i.skill), i.title, (i.forMock ? "Mock · " : "") + i.skill.replace(/^./, c => c.toUpperCase()), TEST_PAGE[i.skill], i.title]);
+  });
+  if (!hits.length) add(res, "div", "Nothing found for “" + q + "”.", "adx-none");
+  hits.slice(0, 8).forEach(([icn, name, kind, page, text]) => {
+    const b = add(res, "button");
+    b.type = "button";
+    b.innerHTML = ic(icn, 18);
+    const t = add(b, "span");
+    add(t, "b", name);
+    add(t, "small", kind);
+    b.addEventListener("click", () => { res.hidden = true; openAndFind(page, text); });
+  });
+  if (hits.length > 8) add(res, "div", "+ " + (hits.length - 8) + " more – type a little more", "adx-none");
+  res.hidden = false;
+}
+const iconName = skill => ({ listening: "headphones", reading: "book", writing: "pen", speaking: "mic" }[skill] || "file");
+document.addEventListener("click", e => {
+  const r = $("adxRes");
+  if (r && !r.hidden && !e.target.closest(".adx-search")) r.hidden = true;
+});
+
+// the header bell's red number, copied to the bell on the dashboard
+function copyBell(b) {
+  copyBellNow(b);
+  const src = $("ntBell");
+  if (src && !src.dataset.adx) {
+    src.dataset.adx = "1";
+    new MutationObserver(() => { const now = document.querySelector(".adx-bell"); if (now) copyBellNow(now); })
+      .observe(src, { childList: true, subtree: true, characterData: true });
+  }
+}
+function copyBellNow(b) {
+  const em = ($("ntBell") || document.createElement("i")).querySelector("em");
+  let mine = b.querySelector("em");
+  if (!em) { if (mine) mine.remove(); return; }
+  if (!mine) mine = add(b, "em");
+  mine.textContent = em.textContent;
+}
+
+function ring(parent, pct) {
+  const c = 2 * Math.PI * 46;
+  const w = add(parent, "span", null, "ah-ring");
+  w.innerHTML = '<svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="46" fill="none" style="stroke:var(--trk)" stroke-width="12"/>' +
+    (pct ? '<circle cx="52" cy="52" r="46" fill="none" style="stroke:var(--blue)" stroke-width="12" stroke-linecap="round" stroke-dasharray="' +
+    (c * pct / 100).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 52 52)"/>' : "") + "</svg>";
+  add(w, "b", pct == null ? "–" : pct + "%");
+  return w;
+}
+
+function onlineList(byId) {
+  // only entries refreshed in the last few minutes (an app left in the
+  // background or closed without a goodbye no longer counts)
+  return Object.entries(presence).filter(([id, p]) => presenceLive(p) && byId[id])
+    .sort((a, b) => ms(b[1].last_changed) - ms(a[1].last_changed));
+}
+function drawOnlineBits(byId) {
+  const on = onlineList(byId);
+  welcomeOnline(on.map(([id]) => byId[id]), face);
+  const card = $("adOnlineCard");
+  if (card) {
+    card.querySelector(".ah-n").textContent = String(on.length);
+    card.querySelector("small").textContent = "Students " + on.filter(([id]) => byId[id].role === "student").length +
+      ", Teachers " + on.filter(([id]) => byId[id].role === "teacher").length;
+  }
+}
+
 function draw() {
   const dash = $("adminDashboard");
   if (!dash || !admin) return;
@@ -588,11 +693,11 @@ function draw() {
     root = document.createElement("div");
     root.id = "adRoot";
     root.className = "ad";
+    root.setAttribute("data-ea-nodark", "");       // has its own dark colours
     dash.prepend(root);
   }
   root.innerHTML = "";
   const D = data;
-  bandData = D;
   const now = Date.now();
   const t = today();
   const students = D ? D.users.filter(u => u.role === "student") : [];
@@ -602,289 +707,348 @@ function draw() {
   const userById = {};
   if (D) D.users.forEach(u => { userById[u.id] = u; });
 
-  // ---------- top bar
-  const top = add(root, "div", null, "ad-top");
+  // ---------- top bar: search · bell · profile
+  const top = add(root, "div", null, "adx-top");
   const burger = add(top, "button", null, "ad-burger");
   burger.type = "button";
   burger.setAttribute("aria-label", "Open menu");
   burger.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
   burger.addEventListener("click", openSide);
-  const tt = add(top, "div");
-  add(tt, "h1", "Admin Dashboard");
-  add(tt, "p", "Management · Monitoring · Analytics");
-  const me = add(top, "div", null, "ad-me");
-  // (the bell is now in the header for everyone – notify.js; waiting students show on the Students button)
-  const av = add(me, "div", admin.photo ? "" : (admin.name || "A").split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase(), "ad-me-av");
-  if (admin.photo) av.style.backgroundImage = "url(" + admin.photo + ")";
-
-  // ---------- when the numbers were read + Refresh
-  const upd = add(root, "div", null, "ad-upd");
-  const updT = add(upd, "span", updatedText());
-  const rb = add(upd, "button", "↻ Refresh");
-  rb.type = "button";
-  rb.addEventListener("click", async () => { rb.disabled = true; rb.textContent = "Refreshing…"; await refresh(true); });
-  clearInterval(window.__adUpdTimer);
-  window.__adUpdTimer = setInterval(() => { if (updT.isConnected) updT.textContent = updatedText(); }, 30000);
-
-  // ---------- banner
-  const ban = add(root, "div", null, "ad-banner");
-  const bl = add(ban, "div");
-  bl.style.flex = "1 1 300px";
-  add(bl, "h2", "Welcome back, " + (admin.name || "Admin").split(" ")[0]);
-
-  if (!D) { add(root, "p", "Loading the dashboard…", "ad-empty"); return; }
-
-  // =========================== 01 MANAGEMENT
-  const m = sectionHead(root, "adSecM", "01", "Management", "Students, teachers, batches and tests");
-  const k1 = add(m, "div", null, "ad-kpis");
-  const activeBatches = D.batches.filter(b => b.status !== "inactive" && b.status !== "archived");
-  const mix = {};
-  const COURSE_FULL = { academic: "Academic", general: "General Training", spoken: "Spoken English", mixed: "Mixed" };
-  activeBatches.forEach(b => { const c = COURSE_FULL[b.ieltsModule] || "Other"; mix[c] = (mix[c] || 0) + 1; });
-  const tests = D.items.filter(i => ["listening", "reading", "writing", "speaking"].includes(i.skill));
-  kpi(k1, "users", "#ECEEFB", "#283593", "Students", String(students.filter(u => u.status !== "rejected").length),
-    pending.length ? pending.length + " waiting for approval" : "All approved", pending.length ? "#C8102E" : "#17724B", "adminStudents");
-  const noBatch = activeTeachers.filter(x => !batchIds(x).length).length;
-  kpi(k1, "teacher", "#E5F4EC", "#17724B", "Teachers", String(activeTeachers.length),
-    noBatch ? noBatch + " without a batch" : "All have batches", noBatch ? "#C8102E" : "#17724B", "adminTeachers");
-  kpi(k1, "school", "#FFF3DD", "#9A6200", "Batches", String(activeBatches.length),
-    Object.entries(mix).map(([c, n]) => c + " " + n).join(" · ") || "No batches yet", "#9A6200", "adminBatches");
-  kpi(k1, "book", "#FDE8EB", "#C8102E", "IELTS & Mock Tests", String(tests.length),
-    "Practice " + tests.filter(i => !i.forMock).length + " · Mock " + tests.filter(i => i.forMock).length, "#C8102E", "adminTests");
-
-  const m2 = add(m, "div", null, "ad-two");
-  const ap = card(m2, "Students waiting for approval", "Open Students", "adminStudents");
-  if (!pending.length) add(ap, "div", "🎉 No one is waiting. New registrations will appear here.", "ad-empty");
-  pending.slice(0, 4).forEach(u => {
-    const r = add(ap, "div", null, "ad-row");
-    avatar(r, u.name, u.photo);
-    const tx = add(r, "div", null, "ad-rt");
-    add(tx, "b", u.name || u.email || "Student");
-    add(tx, "small", ({ academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" }[u.ieltsModule] || "Course not chosen") + " · " + ago(ms(u.createdAt)));
-    const ev = add(tx, "small", u.emailVerified ? "✓ Email verified" : "✗ Email not verified yet");
-    ev.style.cssText = "font-weight:700;color:" + (u.emailVerified ? "#17724B" : "#C8102E");
-    const ok = add(r, "button", "Approve", "ad-btn");
-    ok.type = "button"; ok.style.background = "#E5F4EC"; ok.style.color = "#17724B";
-    const no = add(r, "button", "Reject", "ad-btn");
-    no.type = "button"; no.style.background = "#FDE8EB"; no.style.color = "#C8102E";
-    const set = async (status, btn) => {
-      if (status === "rejected" && !(await eaConfirm("Reject " + (u.name || "this student") + "?"))) return;
-      if (status === "active" && !u.emailVerified &&
-        !(await eaConfirm((u.name || "This student") + " has not verified the email yet (" + (u.email || "") + ").\nApprove anyway?"))) return;
-      btn.disabled = true;
-      btn.textContent = "…";
-      try {
-        await updateDoc(doc(db, "users", u.id), { status });
-        u.status = status;
-        draw();
-      } catch (e) { alert("Could not save: " + e.message); btn.disabled = false; btn.textContent = status === "active" ? "Approve" : "Reject"; }
-    };
-    ok.addEventListener("click", () => set("active", ok));
-    no.addEventListener("click", () => set("rejected", no));
+  const sw = add(top, "div", null, "adx-search");
+  sw.innerHTML = ic("search", 18);
+  const inp = add(sw, "input");
+  inp.type = "search";
+  inp.placeholder = "Search students, teachers, batches, tests…";
+  inp.setAttribute("aria-label", "Search students, teachers, batches and tests");
+  const res = add(sw, "div", null, "adx-res");
+  res.id = "adxRes";
+  res.hidden = true;
+  inp.addEventListener("input", () => search(inp.value, res));
+  inp.addEventListener("focus", () => { if (inp.value) search(inp.value, res); });
+  inp.addEventListener("keydown", e => {
+    if (e.key === "Escape") { inp.value = ""; res.hidden = true; }
+    if (e.key === "Enter") { const first = res.querySelector("button"); if (first) first.click(); }
   });
-  if (pending.length > 4) add(ap, "div", "+ " + (pending.length - 4) + " more in Students", "ad-empty");
+  const me = add(top, "div", null, "adx-me");
+  const bellB = add(me, "button", null, "adx-bell");
+  bellB.type = "button";
+  bellB.setAttribute("aria-label", "Notifications");
+  bellB.innerHTML = ic("bell", 20);
+  bellB.addEventListener("click", () => { const b = $("ntBell"); if (b) b.click(); });
+  copyBell(bellB);
+  const prof = add(me, "button", null, "adx-prof");
+  prof.type = "button";
+  face(prof, { name: admin.name || "Admin", photo: admin.photo }, "adx-face");
+  const pt = add(prof, "span");
+  add(pt, "b", admin.name || "Admin");
+  add(pt, "small", "Admin");
+  prof.addEventListener("click", () => { const p = document.querySelector('[data-page="profile"]'); if (p) p.click(); else openSide(); });
 
-  const qm = card(m2, "Quick management");
-  const q = add(qm, "div", null, "ad-qm");
-  const qb = (ic, text, bg, fn) => {
-    const b = add(q, "button");
-    b.type = "button"; b.style.background = bg;
-    b.innerHTML = icon(ic, 20);
-    add(b, "span", text);
-    b.addEventListener("click", fn);
-    return b;
-  };
-  qb("school", "Create a batch", "#283593", () => open("adminBatches"));
-  qb("teacher", "Add a teacher", "#17724B", () => open("adminTeachers"));
-  const sub = document.createElement("div");
-  sub.className = "ad-sub";
-  sub.style.display = "none";
-  qb("book", "Create an IELTS test", "#9A6200", () => { sub.style.display = sub.style.display === "none" ? "grid" : "none"; });
-  q.appendChild(sub);
-  [["adminListening", "Listening"], ["adminReading", "Reading"], ["adminWriting", "Writing"], ["adminSpeaking", "Speaking"]]
-    .forEach(([page, text]) => {
-      const b = add(sub, "button");
-      b.type = "button";
-      b.innerHTML = iconFor(page, 16);
-      add(b, "span", text);
-      b.addEventListener("click", () => open(page));
-    });
-  qb("award", "Schedule a Mock day", "#C8102E", () => open("adminMock"));
-  qb("megaphone", "Post a notice", "#141C5E", () => open("adminNotices"));
+  const grid = add(root, "div", null, "adx-grid");
+  const L = add(grid, "div", null, "adx-l");
+  const R = add(grid, "div", null, "adx-r");
 
-  // =========================== 02 MONITORING
-  const mo = sectionHead(root, "adSecMo", "02", "Monitoring", "Assignments, submissions, feedback and academic activity");
+  // ---------- welcome box (ea-welcome.js): clock, jobs left, next class
+  const first = (admin.name || "Admin").split(" ")[0];
+  if (!D) {
+    welcomeBox(L, { name: first, jobs: null, classes: null, open });
+    add(L, "p", "Loading the dashboard…", "ah-empty");
+    return;
+  }
   const waitW = D.attempts.filter(a => a.status === "submitted" && a.skill === "writing");
   const waitS = D.attempts.filter(a => a.status === "submitted" && a.skill === "speaking");
   const waitH = D.subs.filter(s => s.status === "submitted");
   const waitM = D.mocks.filter(r => r.stage === "done" && ((r.writing && r.writingBand == null) || r.speakingBand == null));
-  const waiting = [...waitW, ...waitS, ...waitH].map(a => ms(a.submittedAt)).filter(Boolean);
-  const oldest = waiting.length ? Math.floor((now - Math.min(...waiting)) / DAY) : 0;
-  const weekStart = ymd(new Date(now - 7 * DAY)), weekEnd = ymd(new Date(now + 7 * DAY));
-  const weekAssigns = D.assigns.filter(a => typeof a.dueDate === "string" && a.dueDate >= weekStart && a.dueDate <= weekEnd);
+  const waitN = waitW.length + waitS.length + waitH.length + waitM.length;
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const doneToday = D.attempts.concat(D.subs).filter(a => a.status !== "submitted" && ms(a.reviewedAt) >= day0.getTime()).length +
+    D.paid.filter(o => o.state !== "pending" && ms(o.decidedAt) >= day0.getTime()).length + approvedToday();
+  const payWait = D.paid.filter(o => o.state === "pending").length;
+  welcomeBox(L, {
+    name: first, open, doneToday,
+    jobs: [{ n: pending.length, label: "to approve", page: "adminStudents" },
+      { n: waitN, label: "to check", page: "adminTestResults" }]
+      .concat(payWait ? [{ n: payWait, label: "to verify", page: "adminPayments" }] : []),
+    classes: D.classes.map(c => ({ ...c, teacher: activeTeachers.filter(x => batchIds(x).includes(c.batchId)).map(x => (x.name || "").split(" ")[0]).filter(Boolean).join(" and ") }))
+  });
+
+  // ---------- MANAGEMENT
+  section(L, "Management");
+  const tl = add(L, "div", null, "ah-g2 ah-wide4");
+  const activeBatches = D.batches.filter(b => b.status !== "inactive" && b.status !== "archived");
+  const mix = {};
+  const COURSE_SHORT = { academic: "Academic", general: "General", spoken: "Spoken", mixed: "Mixed" };
+  activeBatches.forEach(b => { const c = COURSE_SHORT[b.ieltsModule] || "Other"; mix[c] = (mix[c] || 0) + 1; });
+  const tests = D.items.filter(i => ["listening", "reading", "writing", "speaking"].includes(i.skill));
+  const noBatch = activeTeachers.filter(x => !batchIds(x).length).length;
+  const tile = (icn, tone, title, num, sub, warn, page) => {
+    const b = add(tl, "button", null, "ah-c ah-tile");
+    b.type = "button";
+    const t = add(b, "span", null, "ah-tt");
+    add(t, "span", null, "ah-i " + tone).innerHTML = ic(icn, 23);
+    add(t, "span", num, "ah-n");
+    add(b, "b", title);
+    add(b, "small", sub, warn ? "warn" : "");
+    b.addEventListener("click", () => open(page));
+  };
+  tile("users", "blue", "Students", String(students.filter(u => u.status !== "rejected").length),
+    pending.length ? pending.length + " waiting" : "All approved", pending.length > 0, "adminStudents");
+  tile("teacher", "green", "Teachers", String(activeTeachers.length),
+    noBatch ? noBatch + " without a batch" : "All have batches", noBatch > 0, "adminTeachers");
+  tile("school", "gold", "Batches", String(activeBatches.length),
+    Object.entries(mix).map(([c, n]) => c + " " + n).join(", ") || "No batches yet", false, "adminBatches");
+  tile("library", "violet", "IELTS and Mock", String(tests.length),
+    tests.filter(i => !i.forMock).length + " practice, " + tests.filter(i => i.forMock).length + " mock", false, "adminTests");
+
+  // people to call, students to talk with
+  section(L, "People to call");
+  const pc = add(L, "div", null, "ah-c ah-list");
+  const callRow = (icn, tone, title, sub, page) => {
+    const b = add(pc, "button", null, "ah-row");
+    b.type = "button";
+    add(b, "span", null, "ah-i sm " + tone).innerHTML = ic(icn, 20);
+    const tx = add(b, "div", null, "ah-t wrap");
+    add(tx, "b", title);
+    const small = add(tx, "small", sub);
+    b.insertAdjacentHTML("beforeend", ic("chev", 18));
+    b.addEventListener("click", () => open(page));
+    return small;
+  };
+  const eq = callRow("phone", "blue", "Enquiries", "People who asked about a course", "adminEnquiries");
+  import("./ea-office.js").then(m => m.enquiryCount()).then(n => {
+    eq.textContent = n.today ? n.today + " to call today" : n.open ? "Nobody to call today" : "No enquiry yet";
+    eq.classList.toggle("warn", n.today > 0);
+  }).catch(() => {});
+  const qn = callRow("help", "gold", "Questions from students", "Teachers answer these", "adminAnswers");
+  import("./ea-ask.js").then(m => m.openQuestions()).then(n => { qn.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
+  const lv = FEATURES.leave && callRow("calendar", "violet", "Leave requests", "Students who cannot come to class", "adminLeave");
+  if (lv) import("./ea-days.js").then(m => m.openLeaves()).then(n => { lv.textContent = n ? n + " waiting for an answer" : "None is waiting"; }).catch(() => {});
+  callRow("users", "red", "Students who need help", "Missed classes, homework or a lower band", "adminCare");
+
+  // students waiting for approval (only when someone waits)
+  if (pending.length) {
+    section(L, "Waiting for approval", "Open Students", "adminStudents");
+    const box = add(L, "div", null, "ah-c ah-list");
+    pending.slice(0, 4).forEach(u => {
+      const r = add(box, "div", null, "ah-ap");
+      const p = add(r, "div", null, "ah-row");
+      face(p, u, "ah-face big");
+      const tx = add(p, "div", null, "ah-t");
+      add(tx, "b", u.name || u.email || "Student");
+      add(tx, "small", ({ academic: "IELTS Academic", general: "IELTS General Training", spoken: "Spoken English" }[u.ieltsModule] || "Course not chosen") + ", " + ago(ms(u.createdAt)));
+      add(tx, "small", u.emailVerified ? "Email verified" : "Email not verified yet", u.emailVerified ? "good" : "warn");
+      const bts = add(r, "div", null, "ah-bts");
+      const ok = add(bts, "button", "Approve", "ah-btn red");
+      ok.type = "button";
+      const no = add(bts, "button", "Reject", "ah-btn");
+      no.type = "button";
+      const set = async (status, btn) => {
+        if (status === "rejected" && !(await eaConfirm("Reject " + (u.name || "this student") + "?"))) return;
+        if (status === "active" && !u.emailVerified &&
+          !(await eaConfirm((u.name || "This student") + " has not verified the email yet (" + (u.email || "") + ").\nApprove anyway?"))) return;
+        btn.disabled = true;
+        btn.textContent = "…";
+        try {
+          await updateDoc(doc(db, "users", u.id), { status });
+          u.status = status;
+          approvedToday(1);
+          draw();
+        } catch (e) { alert("Could not save: " + e.message); btn.disabled = false; btn.textContent = status === "active" ? "Approve" : "Reject"; }
+      };
+      ok.addEventListener("click", () => set("active", ok));
+      no.addEventListener("click", () => set("rejected", no));
+    });
+    if (pending.length > 4) add(box, "div", (pending.length - 4) + " more in Students", "ah-empty");
+  }
+
+  // ---------- MONITORING
+  const mh = section(L, "Monitoring");
+  const upd = add(mh, "div", null, "ah-upd");
+  const updT = add(upd, "span", updatedText());
+  const rb = add(upd, "button");
+  rb.type = "button";
+  rb.setAttribute("aria-label", "Refresh");
+  rb.innerHTML = ic("refresh", 18);
+  rb.addEventListener("click", async () => { rb.disabled = true; updT.textContent = "Refreshing…"; await refresh(true); });
+  clearInterval(window.__adUpdTimer);
+  window.__adUpdTimer = setInterval(() => { if (updT.isConnected) updT.textContent = updatedText(); }, 30000);
+
+  const waitAll = [...waitW.map(a => [a, "Writing", "adminTestResults"]), ...waitS.map(a => [a, "Speaking", "adminTestResults"]),
+    ...waitH.map(a => [a, "Homework", "adminHomework"])].filter(([a]) => ms(a.submittedAt));
+  waitAll.sort((a, b) => ms(a[0].submittedAt) - ms(b[0].submittedAt));
+  const oldestItem = waitAll[0];
+  const oldest = oldestItem ? Math.floor((now - ms(oldestItem[0].submittedAt)) / DAY) : 0;
+  const weekStart = ymd(new Date(now - 7 * DAY));
   const studentsIn = id => students.filter(s => s.batchId === id && s.status === "active").length;
   const handedFor = id => new Set(D.subs.filter(s => s.assignmentId === id).map(s => s.studentId || s.id)).size;
   let expected = 0, handed = 0;
-  weekAssigns.filter(a => a.dueDate <= t).forEach(a => { expected += studentsIn(a.batchId); handed += handedFor(a.id); });
-  const online = Object.entries(presence).filter(([id, p]) => p && p.state === "online" && userById[id]);
-  const k2 = add(mo, "div", null, "ad-kpis");
-  kpi(k2, "check", "#FFF3DD", "#9A6200", "Waiting for feedback", String(waitW.length + waitS.length + waitH.length + waitM.length),
-    "Writing " + waitW.length + " · Speaking " + waitS.length + " · Homework " + waitH.length + " · Mock " + waitM.length, "#5A6482", "adminTestResults");
-  kpi(k2, "clock", "#FDE8EB", "#C8102E", "Oldest unscored answer", waiting.length ? oldest + (oldest === 1 ? " day" : " days") : "—",
-    waiting.length ? (oldest > 2 ? "Over the 2-day target" : "Within the 2-day target") : "Nothing waiting", oldest > 2 ? "#C8102E" : "#17724B");
-  kpi(k2, "clipboard", "#ECEEFB", "#283593", "Homework handed in", expected ? Math.min(100, Math.round(handed / expected * 100)) + "%" : "—",
-    expected ? handed + " of " + expected + " this week" : "No homework due this week", "#5A6482", "adminHomework");
-  const onK = kpi(k2, "online", "#E5F4EC", "#17724B", "Online now", String(online.length),
-    "Students " + online.filter(([id]) => userById[id].role === "student").length + " · Teachers " +
-    online.filter(([id]) => userById[id].role === "teacher").length, "#5A6482");
-  onK.id = "adOnlineKpi";
+  D.assigns.filter(a => typeof a.dueDate === "string" && a.dueDate >= weekStart && a.dueDate <= t)
+    .forEach(a => { expected += studentsIn(a.batchId); handed += handedFor(a.id); });
+  const pct = expected ? Math.min(100, Math.round(handed / expected * 100)) : null;
 
-  const mo2 = add(mo, "div", null, "ad-two");
-  const at = card(mo2, "Assignments this week", "Homework Monitoring", "adminHomework");
-  if (!weekAssigns.length) add(at, "div", "No homework due in the last or next 7 days.", "ad-empty");
-  else {
-    const tw = add(at, "div", null, "ad-tw");
-    const tbl = add(tw, "table");
-    const hr = add(add(tbl, "thead"), "tr");
-    ["Assignment", "Batch", "Teacher", "Handed in", "Due", "Status"].forEach(h => add(hr, "th", h));
-    const tbody = add(tbl, "tbody");
-    weekAssigns.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 8).forEach(a => {
-      const tr = add(tbody, "tr");
-      const n = handedFor(a.id), of = studentsIn(a.batchId);
-      const b = D.batches.find(x => x.id === a.batchId);
-      add(tr, "td", a.title || "Homework").style.fontWeight = "700";
-      add(tr, "td", a.batchName || (b && b.name) || "–");
-      add(tr, "td", a.teacherName || (userById[a.teacherId] || {}).name || "–");
-      add(tr, "td", n + " / " + of);
-      add(tr, "td", new Date(a.dueDate + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
-      const st = add(tr, "td");
-      const [txt, bg, ink] = of && n >= of ? ["Complete", "#E5F4EC", "#17724B"] : a.dueDate === t ? ["Due today", "#FFF3DD", "#9A6200"]
-        : a.dueDate < t ? ["Overdue", "#FDE8EB", "#C8102E"] : ["Open", "#ECEEFB", "#283593"];
-      const p = add(st, "span", txt, "ad-pill");
-      p.style.background = bg; p.style.color = ink;
-    });
+  // homework: how much came in (ring) and how much is due each day of this week (bars)
+  const hw = add(L, "button", null, "ah-c ah-hw");
+  hw.type = "button";
+  hw.addEventListener("click", () => open("adminHomework"));
+  const h1 = add(hw, "span", null, "ah-hw1");
+  ring(h1, pct);
+  add(h1, "b", "Homework completion");
+  add(h1, "small", expected ? handed + " of " + expected + " handed in" : "None due in the last 7 days");
+  const mon = new Date(day0); mon.setDate(day0.getDate() - ((day0.getDay() + 6) % 7));
+  const days = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return ymd(d); });
+  const perDay = days.map(d => D.assigns.filter(a => a.dueDate === d).length);
+  const h2 = add(hw, "span", null, "ah-hw2");
+  const bars = add(h2, "span", null, "ah-bars");
+  const max = Math.max(1, ...perDay);
+  perDay.forEach((n, i) => {
+    const c = add(bars, "span", null, days[i] === t ? "on" : "");
+    add(c, "i").style.height = Math.max(5, Math.round(n / max * 46)) + "px";
+    add(c, "span", "MTWTFSS"[i]);
+  });
+  add(h2, "b", "Homework this week: " + perDay.reduce((s, x) => s + x, 0));
+  add(h2, "small", "Due today: " + perDay[days.indexOf(t)]);
+
+  const mc = add(L, "div", null, "ah-g2 ah-wide4");
+  const cell = (label, num, sub, page, warn) => {
+    const c = add(mc, page ? "button" : "div", null, "ah-c ah-cell");
+    if (page) { c.type = "button"; c.addEventListener("click", () => open(page)); }
+    add(c, "span", num, "ah-n" + (warn ? " warn" : ""));
+    add(c, "b", label);
+    add(c, "small", sub);
+    return c;
+  };
+  cell("Waiting for feedback", String(waitN), "Writing " + waitW.length + ", Speaking " + waitS.length + ", Homework " + waitH.length + ", Mock " + waitM.length,
+    "adminTestResults", waitN > 0);
+  const who = oldestItem ? (userById[oldestItem[0].studentId] || {}).name || oldestItem[0].studentName || "A student" : "";
+  cell("Oldest unanswered", oldestItem ? (oldest ? oldest + (oldest === 1 ? " day" : " days") : "Today") : "None",
+    oldestItem ? oldestItem[1] + ", " + who + (oldest > 2 ? ". Over the 2-day target" : "") : "Nothing waiting", oldestItem ? oldestItem[2] : null, oldest > 2);
+  cell("Online now", "0", "").id = "adOnlineCard";
+  if (D.complaints) {                                 // complain & feedback (complaints.js)
+    const cNew = D.complaints.filter(c => (c.status || "new") === "new");
+    const rated = D.complaints.filter(c => c.kind === "feedback" && c.stars);
+    cell("Complaints", String(cNew.length),
+      (cNew.length ? cNew.filter(c => c.kind === "complain").length + " complain, " + cNew.filter(c => c.kind === "feedback").length + " feedback" : "Nothing new") +
+      (rated.length ? ". Rating " + (rated.reduce((s, c) => s + c.stars, 0) / rated.length).toFixed(1) + " ★" : ""), "adminComplaints", cNew.length > 0);
+    window.eaComplaintsNew = cNew.length;
+    buildSide();
   }
-  const la = card(mo2, "Live activity", "View all", "adminActivities");
-  if (!D.logs.length) add(la, "div", "No activity yet.", "ad-empty");
-  const CAT = { session: "#283593", create: "#17724B", update: "#9A6200", delete: "#C8102E" };
+
+  // ---------- LIVE ONLINE USERS
+  const lu = add(L, "section", null, "ah-live");
+  lu.id = "adLiveUsers";
+  drawLive(lu, userById);
+  drawOnlineBits(userById);
+
+  // ---------- QUICK ACTIONS
+  section(R, "Quick actions");
+  const qg = add(R, "div", null, "ah-g3");
+  const have = tiles();
+  const sub = document.createElement("div");
+  sub.className = "ah-c ah-sub";
+  sub.hidden = true;
+  [["school", "Create batch", "blue", () => open("adminBatches"), "adminBatches"],
+   ["userPlus", "Add teacher", "green", () => open("adminTeachers"), "adminTeachers"],
+   ["file", "New test", "gold", () => { sub.hidden = !sub.hidden; }, "adminTests"],
+   ["calendar", "Mock day", "violet", () => open("adminMock"), "adminMock"],
+   ["megaphone", "Post notice", "teal", () => open("adminNotices"), "adminNotices"],
+   ["wallet", "Take payment", "red", () => open("adminPayments"), "adminPayments"]
+  ].forEach(([icn, text, tone, fn, page]) => {
+    if (!have[page] && page !== "adminTests") return;
+    const b = add(qg, "button", null, "ah-c ah-q");
+    b.type = "button";
+    add(b, "span", null, "ah-i " + tone).innerHTML = ic(icn, 24);
+    add(b, "span", text);
+    b.addEventListener("click", fn);
+  });
+  R.appendChild(sub);
+  [["adminListening", "Listening"], ["adminReading", "Reading"], ["adminWriting", "Writing"], ["adminSpeaking", "Speaking"]]
+    .forEach(([page, text]) => {
+      const b = add(sub, "button", null, "ah-btn");
+      b.type = "button";
+      b.innerHTML = iconFor(page, 17);
+      add(b, "span", text);
+      b.addEventListener("click", () => open(page));
+    });
+
+  // ---------- RECENT ACTIVITY
+  section(R, "Recent activity", "View all", "adminActivities");
+  const ra = add(R, "div", null, "ah-c ah-list");
+  if (!D.logs.length) add(ra, "div", "No activity yet.", "ah-empty");
+  const CAT = { session: ["login", "blue"], create: ["plus", "green"], update: ["edit", "gold"], delete: ["trash", "red"] };
   D.logs.forEach(l => {
-    const r = add(la, "div", null, "ad-row");
-    const dot = add(r, "span", null, "ad-dot");
-    dot.style.background = CAT[l.category] || "#3949AB";
-    const tx = add(r, "div", null, "ad-rt");
-    const b = add(tx, "b", "");
-    b.style.whiteSpace = "normal";
-    b.style.fontWeight = "500";
-    const nm = add(b, "strong", (l.actorName || l.actorEmail || "Someone") + " ");
-    nm.style.fontWeight = "800";
-    b.appendChild(document.createTextNode(String(l.action || "did something").replace(/^./, c => c.toLowerCase())));
+    const r = add(ra, "div", null, "ah-row");
+    const [icn, tone] = CAT[l.category] || ["activity", "blue"];
+    add(r, "span", null, "ah-i sm " + tone).innerHTML = ic(icn, 18);
+    const tx = add(r, "div", null, "ah-t wrap");
+    add(tx, "b", (l.actorName || l.actorEmail || "Someone") + " ").append(add(document.createElement("i"), "span",
+      String(l.action || "did something").replace(/^./, c => c.toLowerCase())));
     add(tx, "small", ago(ms(l.createdAt)));
   });
 
-  // Live online users
-  const lu = add(mo, "div", null, "ad-card");
-  lu.id = "adLiveUsers";
-  drawLive(lu, userById);
-
-  // =========================== 03 ANALYTICS
-  const an = sectionHead(root, "adSecA", "03", "Analytics", "Teacher activity and batch comparison");
-  const seg = add(an.querySelector(".ad-sh"), "div", null, "ad-seg");
-  seg.style.marginLeft = "auto";
-  [[7, "7 days"], [30, "30 days"], [90, "This term"]].forEach(([d, text]) => {
-    const b = add(seg, "button", text, d === period ? "on" : "");
-    b.type = "button";
-    b.addEventListener("click", () => { period = d; draw(); const s = $("adSecA"); if (s) s.scrollIntoView(); });
-  });
-  const from = now - period * DAY;
-  const inP = a => ms(a.submittedAt) >= from;
-  const an2 = add(an, "div", null, "ad-two");
-  const ta = card(an2, "Teacher activity", "Teacher Activities", "adminTeacherActivities");
-  if (!activeTeachers.length) add(ta, "div", "No teachers yet.", "ad-empty");
-  else {
-    const tw = add(ta, "div", null, "ad-tw");
-    const tbl = add(tw, "table");
-    const hr = add(add(tbl, "thead"), "tr");
-    ["Teacher", "Batches", "Answers scored", "Avg. feedback time", "Homework set", "Students' avg band"].forEach(h => add(hr, "th", h));
-    const tbody = add(tbl, "tbody");
-    activeTeachers.forEach(x => {
-      const ids = batchIds(x);
-      const scored = [...D.attempts, ...D.subs].filter(a => a.reviewedBy === x.id && ms(a.reviewedAt || a.submittedAt) >= from);
-      const mockScored = D.mocks.filter(r => ([x.id, x.name].includes(r.writingBy) || [x.id, x.name].includes(r.speakingBy)) && ms(r.scoredAt || r.updatedAt) >= from).length;
-      const times = scored.map(a => (ms(a.reviewedAt) - ms(a.submittedAt)) / DAY).filter(d => d >= 0 && isFinite(d) && d < 365);
-      const fb = avg(times);
-      const hw = D.assigns.filter(a => a.teacherId === x.id && ms(a.createdAt) >= from).length;
-      const bands = D.attempts.filter(a => ids.includes(a.batchId) && inP(a)).map(attemptBand).filter(b => b != null);
-      const tr = add(tbody, "tr");
-      add(tr, "td", x.name || x.email || "Teacher").style.fontWeight = "700";
-      add(tr, "td", String(ids.length));
-      add(tr, "td", String(scored.length + mockScored));
-      const ft = add(tr, "td");
-      if (fb == null) ft.textContent = "–";
-      else {
-        const p = add(ft, "span", (fb < 1 ? Math.max(1, Math.round(fb * 24)) + " h" : fb.toFixed(1) + " days"), "ad-pill");
-        p.style.background = fb <= 2 ? "#E5F4EC" : "#FFF3DD"; p.style.color = fb <= 2 ? "#17724B" : "#9A6200";
-      }
-      add(tr, "td", String(hw));
-      const ab = avg(bands);
-      add(tr, "td", ab == null ? "–" : half(ab).toFixed(1));
-    });
-  }
-  const bc = card(an2, "Batch comparison – avg band", "Reports", "adminReports");
-  const rows = activeBatches.map(b => {
-    const bands = D.attempts.filter(a => a.batchId === b.id && inP(a)).map(attemptBand).filter(x => x != null);
-    return { name: b.name || "Batch", v: avg(bands), n: bands.length };
-  }).filter(r => r.v != null).sort((a, b) => b.v - a.v);
-  if (!rows.length) add(bc, "div", "No scored practice in this period yet.", "ad-empty");
-  rows.slice(0, 8).forEach(r => {
-    const w = add(bc, "div");
-    w.style.margin = "10px 0";
-    w.title = r.name + ": band " + half(r.v).toFixed(1) + " from " + r.n + " answers";
-    const top2 = add(w, "div");
-    top2.style.cssText = "display:flex;justify-content:space-between;font-size:13px;gap:8px";
-    add(top2, "span", r.name);
-    add(top2, "b", half(r.v).toFixed(1));
-    const bar = add(w, "div", null, "ad-bar");
-    const fill = add(bar, "i");
-    fill.style.width = Math.round(r.v / 9 * 100) + "%";
-    add(w, "small", r.n + " scored answers").style.cssText = "font-size:12px;color:#5A6482";
+  // ---------- NOTICES
+  section(R, "Notices", "View all", "adminNotices");
+  const nt = add(R, "div", null, "ah-c ah-list");
+  const LOOK = { urgent: ["Important", "red"], good: ["Good news", "green"], info: ["Notice", "blue"] };
+  const notes = (D.notices || []).slice().sort((a, b) => (b.priority === "urgent") - (a.priority === "urgent") || ms(b.createdAt) - ms(a.createdAt));
+  if (!notes.length) add(nt, "div", "No notices right now.", "ah-empty");
+  notes.slice(0, 3).forEach(n => {
+    const r = add(nt, "button", null, "ah-row");
+    r.type = "button";
+    const [label, tone] = LOOK[n.priority] || LOOK.info;
+    add(r, "span", null, "ah-i sm " + tone).innerHTML = ic("megaphone", 18);
+    const tx = add(r, "span", null, "ah-t");
+    add(tx, "b", n.title || "Notice");
+    add(tx, "small", n.message ? String(n.message).split("\n")[0] : label);
+    if (n.priority === "urgent") add(r, "span", label, "ah-tag");
+    r.addEventListener("click", () => open("adminNotices"));
   });
 }
 
+// how many students the Admin approved or rejected today on this device (for the ring)
+function approvedToday(more) {
+  const key = "ea-admin-approved";
+  let x = null;
+  try { x = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { /* ignore */ }
+  let n = x && x.day === today() ? Number(x.n) || 0 : 0;
+  if (more) { n += more; try { localStorage.setItem(key, JSON.stringify({ day: today(), n })); } catch (e) { /* ignore */ } }
+  return n;
+}
+
+let livePick = "";             // the person tapped in "Live online users"
 function drawLive(lu, userById) {
   lu.innerHTML = "";
-  const h = add(lu, "div", null, "ad-ch");
-  const left = add(h, "div");
-  left.style.cssText = "display:flex;align-items:center;gap:10px;flex-wrap:wrap";
-  add(left, "h3", "Live online users");
-  const onl = Object.entries(presence).filter(([id, p]) => p && p.state === "online" && userById[id]);
-  const pill = add(left, "span", "● " + onl.length + " online now", "ad-pill");
-  pill.style.background = "#E5F4EC"; pill.style.color = "#17724B";
-  const seg = add(h, "div", null, "ad-seg");
+  const h = section(lu, "Live online users");
+  const onl = onlineList(userById);
+  add(h, "span", onl.length + " online", "ah-cnt");
+  const body = add(lu, "div", null, "ah-c ah-lb");
+  const seg = add(body, "div", null, "ah-seg");
   [["all", "All"], ["student", "Students"], ["teacher", "Teachers"]].forEach(([k, text]) => {
     const b = add(seg, "button", text, liveFilter === k ? "on" : "");
     b.type = "button";
+    b.setAttribute("aria-pressed", String(liveFilter === k));
     b.addEventListener("click", () => { liveFilter = k; drawLive(lu, userById); });
   });
-  const shown = onl.filter(([id]) => liveFilter === "all" || userById[id].role === liveFilter)
-    .sort((a, b) => ms(b[1].last_changed) - ms(a[1].last_changed));
-  if (!shown.length) { add(lu, "div", "Nobody is online right now.", "ad-empty"); return; }
-  const grid = add(lu, "div", null, "ad-live");
-  const ROLE = { student: ["Student", "#ECEEFB", "#283593"], teacher: ["Teacher", "#E5F4EC", "#17724B"], admin: ["Admin", "#FDE8EB", "#C8102E"] };
+  const shown = onl.filter(([id]) => liveFilter === "all" || userById[id].role === liveFilter);
+  if (!shown.length) { add(body, "div", "Nobody is online right now.", "ah-empty"); return; }
+  const doing = p => { const d = p.doing && p.doing.text; return d ? (d === "Dashboard" ? "Home page" : d) : "Online"; };
+  const grid = add(body, "div", null, "ah-people");
   shown.forEach(([id, p]) => {
     const u = userById[id];
-    const r = add(grid, "div", null, "ad-row");
-    r.style.borderTop = "1px solid #EEF0F6";
-    const wrap = add(r, "div", null, "ad-on");
-    avatar(wrap, u.name, u.photo);
-    const tx = add(r, "div", null, "ad-rt");
-    add(tx, "b", u.name || u.email || "User");
-    const doing = p.doing && p.doing.text;
-    add(tx, "small", doing ? (doing === "Dashboard" ? "On the dashboard" : "Doing: " + doing) : "Online");
-    const [rt, bg, ink] = ROLE[u.role] || ["User", "#F1F3F8", "#3A4560"];
-    const rp = add(r, "span", rt, "ad-pill");
-    rp.style.background = bg; rp.style.color = ink;
-    add(r, "small", since(ms(p.last_changed))).style.cssText = "font-size:12px;color:#5A6482;min-width:46px;text-align:right";
+    const b = add(grid, "button", null, livePick === id ? "on" : "");
+    b.type = "button";
+    b.setAttribute("aria-label", (u.name || u.email || "User") + ", " + doing(p));
+    face(b, u, "ah-face big live");
+    add(b, "b", String(u.name || u.email || "User").split(/[\s@]/)[0]);
+    add(b, "small", doing(p));
+    b.addEventListener("click", () => { livePick = livePick === id ? "" : id; drawLive(lu, userById); });
   });
+  const pick = shown.find(([id]) => id === livePick);
+  if (pick) {
+    const u = userById[pick[0]], ROLE = { teacher: "Teacher", admin: "Admin", staff: "Office staff", student: "Student" };
+    const d = add(body, "div", null, "ah-pick");
+    add(d, "b", u.name || u.email || "User");
+    add(d, "small", (ROLE[u.role] || "User") + ". " + doing(pick[1]) + ", " + since(ms(pick[1].last_changed) - (serverNow() - Date.now())));
+  }
 }
 
 // The dashboard keeps its numbers for 15 minutes, so going back and forth
@@ -893,7 +1057,7 @@ function drawLive(lu, userById) {
 const KEEP_MS = 15 * 60000;   // 15 minutes
 let loadedAt = 0;
 let stale = false;
-const SHOWN = ["users", "batches", "assignments", "submissions", "practiceAttempts", "practiceItems", "mockResults"];
+const SHOWN = ["users", "batches", "assignments", "submissions", "practiceAttempts", "practiceItems", "mockResults", "classChanges", "onlinePayments", "complaints", "announcements"];
 window.addEventListener("ea-wrote", e => { if (SHOWN.includes(e.detail && e.detail.col)) stale = true; });
 async function refresh(force) {
   if (!admin) return;
@@ -907,23 +1071,23 @@ function updatedText() {
   return "Updated " + (m < 1 ? "just now" : m + " min ago");
 }
 
+function redrawLive() {
+  if (!data || !$("adLiveUsers")) return;
+  const byId = {};
+  data.users.forEach(u => { byId[u.id] = u; });
+  drawLive($("adLiveUsers"), byId);
+  drawOnlineBits(byId);
+}
 function startPresenceWatch() {
   if (presenceStop) return;
   try {
-    presenceStop = onValue(rtdbRef(rtdb, "status"), snap => {
+    const stop = onValue(rtdbRef(rtdb, "status"), snap => {
       presence = (snap && snap.val && snap.val()) || {};
-      if (!data || !$("adLiveUsers")) return;
-      const byId = {};
-      data.users.forEach(u => { byId[u.id] = u; });
-      drawLive($("adLiveUsers"), byId);
-      const k = $("adOnlineKpi");
-      if (k) {
-        const on = Object.entries(presence).filter(([id, p]) => p && p.state === "online" && byId[id]);
-        k.querySelector(".ad-kn").textContent = String(on.length);
-        k.querySelector(".ad-ks").textContent = "Students " + on.filter(([id]) => byId[id].role === "student").length +
-          " · Teachers " + on.filter(([id]) => byId[id].role === "teacher").length;
-      }
+      redrawLive();
     }, () => {});
+    // entries that stop being refreshed drop out even when nothing changes
+    const tick = setInterval(redrawLive, 30000);
+    presenceStop = () => { clearInterval(tick); stop(); };
   } catch (e) { /* ignore */ }
 }
 
@@ -931,6 +1095,7 @@ onAuthStateChanged(auth, async user => {
   admin = null;
   data = null;
   document.body.classList.remove("ea-admin-on");
+  if (window.eaTopbar) window.eaTopbar.clear();
   adminNav();
   showTabs(null);
   closeSide();
@@ -946,6 +1111,11 @@ onAuthStateChanged(auth, async user => {
     if (!p || p.role !== "admin") return;
     admin = { ...p, uid: user.uid };
     if (side) side.style.display = "";
+    if (window.eaTopbar) window.eaTopbar.set({
+      name: admin.name || "Admin", photo: admin.photo,
+      menu: openSide,
+      profile: () => { const pr = document.querySelector('[data-page="profile"]'); if (pr) pr.click(); else openSide(); }
+    });
     draw();
     startPresenceWatch();
     refresh();

@@ -45,17 +45,18 @@ function toMillis(value) {
   return Number.isNaN(t) ? 0 : t;
 }
 
+const nice = d => d.toLocaleString("en-GB", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true });
 function fmtDate(value) {
   if (!value) return "Not specified";
-  if (value.toDate) return value.toDate().toLocaleString();
+  if (value.toDate) return nice(value.toDate());
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? String(value) : nice(d);
 }
 
 function fmtDue(value) {
   if (!value || typeof value !== "string") return "No due date";
   const d = new Date(value + "T00:00:00");
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
 }
 
 function isOverdue(value) {
@@ -338,7 +339,7 @@ function buildAssignmentCard(assignment, existing, profile, reload) {
         "margin-top:12px;padding:12px;background:#F5F7FB;" +
         "border-radius:10px";
 
-      add(result, "strong", "Score: " + existing.score);
+      add(result, "strong", "Score: " + (existing.score != null ? existing.score : "not given"));
       if (existing.feedback) {
         add(result, "p", "Teacher feedback: " + existing.feedback,
           "white-space:pre-wrap;line-height:1.6;margin-top:8px");
@@ -541,7 +542,7 @@ async function renderStudentResults() {
 
         if (item.status === "reviewed") {
           badge(card, "✓ Reviewed", "#E7F8EF", "#16865B");
-          add(card, "p", "Score: " + item.score,
+          add(card, "p", "Score: " + (item.score != null ? item.score : "not given"),
             "font-size:20px;font-weight:bold;margin:8px 0");
           if (item.feedback) {
             add(card, "p", "Feedback: " + item.feedback,

@@ -21,12 +21,17 @@ const $ = id => document.getElementById(id);
   async function send(force) {
     const user = auth.currentUser;
     if (!user) { last = ""; return; }
+    if (document.hidden) return;
     const text = current();
     if (text === last && !force) return;
     last = text;
     try {
       await rtdbSet(rtdbRef(rtdb, "status/" + user.uid + "/doing"), { text, at: rtdbServerTimestamp() });
-    } catch (e) { /* the database may not allow it – then the list just says "Online" */ }
+    } catch (e) {
+      // the database may not allow "doing" – then refresh the online mark
+      // itself, so the Admin list still knows this app is open
+      try { await rtdbSet(rtdbRef(rtdb, "status/" + user.uid), { state: "online", last_changed: rtdbServerTimestamp() }); } catch (e2) { /* ignore */ }
+    }
   }
   let timer = null;
   const later = () => { clearTimeout(timer); timer = setTimeout(() => send(false), 800); };
@@ -39,6 +44,8 @@ const $ = id => document.getElementById(id);
     } else setTimeout(watch, 500);
   })();
   onAuthStateChanged(auth, user => { last = ""; if (user) setTimeout(() => send(true), 2500); });
-  // the online status is rewritten on reconnect, so repeat now and then
-  setInterval(() => send(true), 120000);
+  // the online status is rewritten on reconnect / coming back to the app
+  window.addEventListener("ea-presence-online", () => setTimeout(() => send(true), 600));
+  // heartbeat: every minute while the app is on the screen
+  setInterval(() => send(true), 60000);
 })();

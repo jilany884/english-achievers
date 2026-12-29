@@ -1,0 +1,40 @@
+name: Backup check
+
+# Proves that the newest nightly backup can really be put back: it is written into
+# an empty test database inside this GitHub computer (the Firestore emulator) and
+# every document is compared. The real database is not touched, and the test
+# database disappears when the job ends. The log shows only numbers.
+on:
+  push:
+    paths:
+      - "backup-job/**"
+      - ".github/workflows/backup-check.yml"
+  schedule:
+    - cron: "0 3 1 * *"        # on the 1st of every month
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the newest backup into an empty test database and compare
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          (cd backup-job && npm install --no-audit --no-fund)
+          cd rules-tests
+          npm install --no-audit --no-fund
+          echo 'rules_version = "2"; service cloud.firestore { match /databases/{d}/documents { match /{x=**} { allow read, write: if false; } } }' > firestore.rules
+          npx firebase emulators:exec --only firestore --project ea-restore-check "node ../backup-job/restore.mjs"

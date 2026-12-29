@@ -16,7 +16,8 @@ import { cambridgePicker } from "./ea-cambridge.js";
 import { serialSort } from "./ea-order.js";
 import { emptyCard, criteriaPicker, criteriaTags, readCriteria, LOOK, withIcon, iconOnly, heroTitle, metaRow, startLabel, examIntro as premiumIntro } from "./ea-premium.js";
 
-import { practiceAllowed, attemptRef, addUsage, isCambridge } from "./quota.js";
+import { markPanel, essayExtras, usualMistakes, openModels } from "./ea-marks.js";
+import { practiceAllowed, attemptRef, addUsage, isCambridge, walkInOn, walkInBanner, walkInHides } from "./quota.js";
 const $ = id => document.getElementById(id);
 
 const CARD =
@@ -293,14 +294,16 @@ async function renderStudentWriting() {
         return;
       }
 
+      // walk-ins may read only the skill they bought (the server checks it)
+      const walkInSkill = walkInOn() ? [where("skill", "==", "writing")] : [];
       const queries = [
         fetchList(query(collection(db, "practiceItems"),
-          where("batchIds", "array-contains", "ALL")))
+          where("batchIds", "array-contains", "ALL"), ...walkInSkill))
       ];
 
       if (me.batchId) {
         queries.push(fetchList(query(collection(db, "practiceItems"),
-          where("batchIds", "array-contains", me.batchId))));
+          where("batchIds", "array-contains", me.batchId), ...walkInSkill)));
       }
 
       const [results, attempts] = await Promise.all([
@@ -308,10 +311,11 @@ async function renderStudentWriting() {
         fetchList(query(collection(db, "practiceAttempts"),
           where("studentId", "==", me.uid)))
       ]);
+      walkInBanner(me, "writing");   // walk-ins: tests left of the package
 
       const map = new Map();
       results.flat().forEach(item => {
-        if (item.skill === "writing") map.set(item.id, item);
+        if (item.skill === "writing" && !walkInHides(item)) map.set(item.id, item);   // walk-in: Cambridge may be hidden
       });
 
       const module = await myModule(me);
@@ -808,6 +812,7 @@ function renderAttemptList(box, attempts, options) {
     return;
   }
 
+  if (options.mode === "student") usualMistakes(add(box, "div"), sorted).catch(() => {});
   sorted.forEach(attempt => {
     box.appendChild(buildAttemptCard(attempt, options));
   });
@@ -895,7 +900,25 @@ function buildAttemptCard(a, options) {
     }
   }
 
+  if (options.mode === "student" && !paper) essayExtras(card, a).catch(e => console.error("Marks:", e));
+
   if (options.mode === "review") {
+    if (!paper && a.answerText) {
+      const holder = add(card, "div");
+      const open = add(card, "button", "Mark mistakes in the answer", BTN + ";width:100%;margin:8px 0 0");
+      open.type = "button";
+      open.addEventListener("click", () => {
+        if (holder.firstChild) {
+          holder.textContent = "";
+          open.style.cssText = BTN + ";width:100%;margin:8px 0 0";
+          open.textContent = "Mark mistakes in the answer";
+        } else {
+          open.textContent = "Close marking";
+          open.style.cssText = GREY_BTN + ";width:100%;margin:8px 0 0";
+          markPanel(holder, a);
+        }
+      });
+    }
     addReviewForm(card, a);
   }
 
@@ -991,9 +1014,11 @@ async function renderReviews(container) {
       <option value="reviewed">Scored</option>
       <option value="">All</option>
     </select>
+    <button id="wrModels" type="button" style="${GREY_BTN};width:100%">Model answers</button>
     <div id="wrCount" style="margin:8px 0;font-weight:bold"></div>
     <div id="wrList">Loading attempts...</div>
   `;
+  $("wrModels").addEventListener("click", () => openModels());
 
   const batchSelect = $("wrBatch");
   const statusSelect = $("wrStatus");
@@ -1725,7 +1750,7 @@ document.addEventListener("click", event => {
     handler = renderStudentWriting;
   } else if (page === "teacherWriting" && profile.role === "teacher") {
     handler = renderTeacherWriting;
-  } else if (page === "adminWriting" && profile.role === "admin") {
+  } else if (page === "adminWriting" && (profile.role === "admin" || (profile.role === "teacher" && Array.isArray(profile.permissions) && profile.permissions.includes("tests")))) {
     handler = () => renderAdminWriting("questions");
   }
 

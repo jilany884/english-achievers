@@ -38,7 +38,7 @@ onAuthStateChanged(auth, async user => {
 
 // Answer boxes: every text area, plus inputs marked as answers
 function isAnswerField(target) {
-  return target instanceof HTMLTextAreaElement ||
+  return (target instanceof HTMLTextAreaElement && !target.closest(".ux"))   /* not the pages of ea-ui.js, such as Ask my teacher */ ||
     (target instanceof HTMLInputElement && target.dataset.answer === "1");
 }
 

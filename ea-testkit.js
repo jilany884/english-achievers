@@ -507,8 +507,12 @@ body.ea-exam-on{overflow:hidden}
 .ea-exam .ea-exam-pct{color:#fff;font-weight:bold;font-size:12px;min-width:40px;text-align:center;align-self:center;
 border-left:1px solid #FFFFFF33;border-right:1px solid #FFFFFF33;padding:6px 2px}
 .ea-exam .ea-allq{padding:5px 9px}
+@media (max-width:430px){.ea-exam .ea-exam-top{gap:5px !important}.ea-exam .ea-exam-pct{min-width:32px;font-size:11px;padding:6px 0}
+.ea-exam .ea-exam-size button{padding:6px 7px !important}.ea-exam .ea-allq{padding:5px 6px}.ea-exam .ea-exam-gap{min-width:0}}
 .ea-exam .ea-exam-sub{flex:none;border:0;border-radius:9px;background:#16865B;color:#fff;font-weight:bold;
   font-size:13px;padding:7px 12px;cursor:pointer}
+@media (max-width:430px){.ea-exam .ea-exam-sub{padding:7px 9px}}
+@media (max-width:380px){.ea-exam .ea-allq span:first-child:not(:last-child){display:none}.ea-exam .ea-exam-top > strong{font-size:15px !important}.ea-exam .ea-exam-size button{padding:6px 5px !important}}
 .ea-exam .ea-allq span:last-child{font-size:13px !important}
 .ea-exam > .ea-exam-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
   -webkit-overflow-scrolling:touch;padding:12px 12px 20px;margin:0 !important;box-sizing:border-box}

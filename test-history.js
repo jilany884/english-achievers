@@ -74,6 +74,15 @@ async function load(force) {
   return info;
 }
 
+// { kind: tests left } for the rings on the Student home; null = no limit
+export async function testsLeft() {
+  for (let i = 0; i < 20 && !me; i++) await new Promise(r => setTimeout(r, 150));
+  const info = await load(false);
+  const out = {};
+  if (info) Object.keys(info).forEach(k => { out[k] = { limit: isFinite(info[k].limit) ? info[k].limit : null, left: isFinite(info[k].limit) ? Math.max(0, info[k].limit - info[k].used) : null }; });
+  return out;
+}
+
 function leftText(x) {
   if (!isFinite(x.limit)) return x.used + " taken · no limit";
   const left = Math.max(0, x.limit - x.used);

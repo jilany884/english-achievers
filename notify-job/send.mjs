@@ -18,6 +18,7 @@ import { getFirestore, Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { getMessaging } from "firebase-admin/messaging";
 import { sendMails, wantsMail } from "./mail.mjs";
+import { checkMarks } from "./marks.mjs";
 
 const SITE = process.env.SITE_URL || "https://app.englishachievers.com/";
 const TZ_OFFSET = 6 * 3600 * 1000;           // Bangladesh, UTC+6 all year
@@ -107,7 +108,8 @@ await step("delete accounts", async () => {
     catch (e) { if (e.code !== "auth/user-not-found") throw e; }
     let n = 0;
     for (const [col, field] of [["submissions", "studentId"], ["practiceAttempts", "studentId"], ["mockResults", "studentId"],
-      ["speakingAudio", "studentId"], ["classAttendance", "uid"], ["videoWatch", "uid"], ["notifications", "uid"], ["pushTokens", "uid"]]) {
+      ["speakingAudio", "studentId"], ["classAttendance", "uid"], ["videoWatch", "uid"], ["notifications", "uid"], ["pushTokens", "uid"],
+      ["questions", "uid"], ["leaveRequests", "uid"], ["writingMarks", "studentId"]]) {
       n += await wipe(col, field, uid).catch(() => 0);
     }
     if (prof.role === "teacher") {                       // take the name off the batches
@@ -154,6 +156,16 @@ await step("practice score", async () => {
   }
 });
 
+// 3b. Listening / Reading: every new test is marked again with the answer key (marks.mjs).
+//     Its own clock: a run that failed is made up later, so no test is missed.
+await step("marks", async () => {
+  const from = state.lastMarks ? ms(state.lastMarks) - 5 * 60000 : since;
+  await checkMarks({ db, since: Timestamp.fromMillis(from), ms, log, tell: async (id, title, body, page) => {
+    for (const a of await admins()) await note(id + "_" + a.id, a.id, "marks", title, short(body, 160), page);
+  } });
+  await stateRef.set({ lastMarks: Timestamp.fromMillis(now) }, { merge: true });
+});
+
 // 4. Mock test certificate published → the student
 await step("mock", async () => {
   for (const r of await newer("mockResults", "publishedAt")) {
@@ -183,6 +195,68 @@ await step("notice", async () => {
       if (seen.has(p.id) || p.id === n.createdBy) continue;
       seen.add(p.id);
       await note("ntc_" + n.id + "_" + p.id, p.id, "notice", "📢 " + short(n.title || "New notice", 70), short(n.message, 100), "dashboard");
+    }
+  }
+});
+
+// 5b. Pop-ups & offers (promos.js): "Also send a phone notification" → once, on the
+//     "Show from" day, to the students the pop-up is for; a new request → the Admins
+await step("promo", async () => {
+  const today = ymd(dhaka(now));
+  const todo = list(await db.collection("promos").where("notify", "==", true).where("notified", "==", false).get());
+  if (todo.length) {
+    const students = list(await db.collection("users").where("role", "==", "student").get());
+    for (const p of todo) {
+      if (p.active === false || (p.from && p.from > today)) continue;
+      if (!(p.until && p.until < today)) {
+        const a = p.audience || {};
+        const ids = Array.isArray(p.batchIds) ? p.batchIds : [];
+        const people = students.filter(u => {
+          if (p.service === "batch" && p.batchId && u.batchId === p.batchId) return false;
+          if (u.status === "pending") return !!a.pending;
+          if (u.status !== "active") return false;
+          return !!a.active || (a.noBatch && !u.batchId) || (a.batches && u.batchId && ids.includes(u.batchId));
+        });
+        for (const u of people) {
+          await note("promo_" + p.id + "_" + u.id, u.id, "promo", "📣 " + short(p.title || "New offer", 70),
+            short([p.subtitle, p.date ? "Starts " + p.date : "", p.offer].filter(Boolean).join(" · ") || "Open the app to see it", 100), "dashboard");
+        }
+      }
+      await db.collection("promos").doc(p.id).update({ notified: true });
+    }
+  }
+  for (const r of await newer("promoRequests", "createdAt")) {
+    for (const a of await admins()) {
+      await note("prq_" + r.id + "_" + a.id, a.id, "promo", "🙋 New request: " + short(r.title || "Pop-up", 60),
+        short((r.name || "A student") + (r.slot ? " · " + r.slot : ""), 100), "adminPromos");
+    }
+  }
+});
+
+// 5c. Online payment (ea-payments.js): a new TrxID → Admins + Payments staff;
+//     approved / not approved → the student
+const OP_NAMES = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", mcash: "mCash", bank: "Bank" };
+await step("online pay", async () => {
+  const fresh = await newer("onlinePayments", "createdAt");
+  if (fresh.length) {
+    const staff = list(await db.collection("users").where("role", "==", "staff").get())
+      .filter(u => u.status === "active" && Array.isArray(u.permissions) && u.permissions.includes("payments"));
+    const to = [...(await admins()), ...staff];
+    for (const o of fresh) {
+      if (o.state !== "pending") continue;
+      for (const a of to) {
+        await note("opn_" + o.id + "_" + ms(o.createdAt) + "_" + a.id, a.id, "payment", "💳 Online payment to check",
+          short((o.name || "A student") + " · ৳" + (o.amount || 0) + " · " + (OP_NAMES[o.method] || o.method || "") + " · TrxID " + (o.trxId || ""), 100), "adminPayments");
+      }
+    }
+  }
+  for (const o of await newer("onlinePayments", "decidedAt")) {
+    if (o.state === "approved") {
+      await note("opd_" + o.id + "_" + ms(o.decidedAt), o.uid, "payment", "✅ Payment approved",
+        short("৳" + (o.approvedAmount || o.amount || 0) + " is added. Your money receipt is in Payments.", 100), "myPayments");
+    } else if (o.state === "rejected") {
+      await note("opd_" + o.id + "_" + ms(o.decidedAt), o.uid, "payment", "❌ Payment not approved",
+        short(o.reason || "Please check the TrxID and send again.", 100), "myPayments");
     }
   }
 });
@@ -225,13 +299,15 @@ function schedule(b, changes) {           // same rules as classes.js buildSched
   if (!r || !Array.isArray(r.days) || !r.days.length || !r.startDate || !r.start) return [];
   const total = Number(r.total) || (b.ieltsModule === "spoken" ? 28 : 32);
   const byDate = {}, extras = [];
-  changes.forEach(c => { if (c.type === "extra") extras.push({ date: c.date, time: c.time || r.start }); else byDate[c.date] = c; });
+  changes.forEach(c => { if (c.type === "holiday") return; if (c.type === "extra") extras.push({ date: c.date, time: c.time || r.start }); else byDate[c.date] = c; });
+  const hols = changes.filter(c => c.type === "holiday");
   const out = [];
   const d = new Date(r.startDate + "T00:00:00Z");
   for (let i = 0; i < 500 && out.filter(x => !x.cancelled).length < total + 40; i++) {
     if (r.days.includes(d.getUTCDay())) {
       const date = ymd(d), c = byDate[date];
-      if (c && c.type === "cancel") out.push({ date, time: r.start, cancelled: true });
+      if (hols.some(h => h.from <= date && date <= h.to)) out.push({ date, time: r.start, cancelled: true });
+      else if (c && c.type === "cancel") out.push({ date, time: r.start, cancelled: true });
       else if (c && c.type === "move") out.push({ date, time: c.time || r.start });
       else out.push({ date, time: r.start });
     }
@@ -245,13 +321,15 @@ function schedule(b, changes) {           // same rules as classes.js buildSched
   return res;
 }
 const startOf = (date, time) => Date.parse(date + "T" + time + ":00Z") - TZ_OFFSET;
+const inHoliday = (h, batchId) => (h.batchIds || ["ALL"]).some(x => x === "ALL" || x === batchId);
 await step("class", async () => {
   const today = ymd(dhaka(now));
   const batches = list(await db.collection("batches").get()).filter(b => b.routine && b.status !== "inactive" && b.status !== "completed");
   if (!batches.length) return;
   const changes = list(await db.collection("classChanges").where("date", "==", today).get());
+  const hols = list(await db.collection("holidays").get()).map(h => ({ ...h, type: "holiday" }));
   for (const b of batches) {
-    const c = schedule(b, changes.filter(x => x.batchId === b.id)).find(x => x.date === today && startOf(x.date, x.time) - now > 0 &&
+    const c = schedule(b, changes.filter(x => x.batchId === b.id).concat(hols.filter(h => inHoliday(h, b.id)))).find(x => x.date === today && startOf(x.date, x.time) - now > 0 &&
       startOf(x.date, x.time) - now <= REMIND_MIN * 60000);
     if (!c) continue;
     const mins = Math.max(1, Math.round((startOf(c.date, c.time) - now) / 60000));
@@ -279,6 +357,86 @@ await step("due", async () => {
       if (done.has(s.id)) continue;
       await note("due_" + a.id + "_" + s.id, s.id, "due", "⏰ Homework due tomorrow", short(a.title, 70) + " – please submit it", "assignments");
     }
+  }
+});
+
+// 10b. Fee reminders (Payments > Reminders). By itself 10 am - 12 noon: 3 days
+//      before the Pay by date, on the day, and 1, 4, 7 and 10 days late.
+//      "Send now" is sent at the next run. A paid fee is never reminded.
+await step("fee reminder", async () => {
+  const tellFee = async (uid, fee, days, id) => {
+    const u = (await db.collection("users").doc(uid).get()).data();
+    if (!u || u.role !== "student" || u.status !== "active") return;
+    const paid = list(await db.collection("payments").where("studentId", "==", uid).get()).reduce((n, p) => n + (Number(p.amount) || 0), 0);
+    const due = (Number(fee.courseFee) || 0) - (Number(fee.discount) || 0) - paid;
+    if (!(due > 0)) return;
+    const sum = "৳" + due.toLocaleString("en-IN");
+    const day = fee.dueDate ? new Date(fee.dueDate + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "") : "";
+    const [title, body] = days === null ? ["Course fee", sum + " is left to pay."]
+      : days > 0 ? ["Fee due in " + days + (days === 1 ? " day" : " days"), sum + " is left. Pay by " + day + "."]
+      : days === 0 ? ["Your fee is due today", sum + " is left. Pay at the office or online."]
+      : ["Your fee is late", sum + " was due on " + day + ". Please pay soon."];
+    const before = made;
+    await note(id, uid, "payment", title, body, "myPayments");
+    if (made > before) await db.collection("feeReminders").doc(uid).set({ uid, lastAt: Timestamp.fromMillis(now), lastKind: days === null ? "asked" : days > 0 ? "before" : days === 0 ? "day" : "late" }, { merge: true });
+  };
+  const today = ymd(dhaka(now));
+  const daysTo = d => Math.round((new Date(d + "T00:00:00Z") - new Date(today + "T00:00:00Z")) / 864e5);
+  const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+  const set = (await db.collection("appSettings").doc("feeReminder").get()).data() || {};
+  const h = dhaka(now).getUTCHours();
+  if (h >= 10 && h < 12 && (set.before || set.day || set.late)) {
+    const on = n => ymd(new Date(dhaka(now).getTime() + n * 864e5));
+    const dates = [...(set.before ? [on(3)] : []), ...(set.day ? [on(0)] : []), ...(set.late ? [on(-1), on(-4), on(-7), on(-10)] : [])];
+    for (const f of list(await db.collection("studentFees").where("dueDate", "in", dates).get())) {
+      await tellFee(f.id, f, daysTo(f.dueDate), "fee_" + f.id + "_" + f.dueDate + "_" + today);
+    }
+  }
+  for (const r of await newer("feeReminders", "askedAt")) {
+    const f = (await db.collection("studentFees").doc(r.id).get()).data();
+    if (f) await tellFee(r.id, f, isDay(f.dueDate) ? daysTo(f.dueDate) : null, "feeask_" + r.id + "_" + ms(r.askedAt));
+  }
+});
+
+// 10c. Ask the teacher (ea-ask.js): a new question → the teachers of the batch;
+//      an answer → the student; an answer for the whole batch → the others
+await step("questions", async () => {
+  for (const q of await newer("questions", "at")) {
+    if (q.state !== "open") continue;
+    for (const t of await teachersOf(q.batchId)) await note("qst_" + q.id + "_" + t.id, t.id, "question", "Question from " + first(q.name), short(q.text, 100), "teacherAnswers");
+  }
+  for (const q of await newer("questions", "answeredAt")) {
+    if (q.state === "answered") await note("qan_" + q.id, q.uid, "answer", (q.answeredByName || "Your teacher") + " answered your question", short(q.answer, 100), "askTeacher");
+  }
+  for (const b of await newer("batchAnswers", "at")) {
+    for (const s of await studentsOf(b.batchId)) {
+      if (!b.id.startsWith(s.id + "_")) await note("qba_" + b.id + "_" + s.id, s.id, "answer", "Your teacher answered a question", short(b.text, 100), "askTeacher");
+    }
+  }
+});
+
+// 10d. Holiday (ea-days.js) → students and teachers of the batches, once
+const dayText = (d, w) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { ...(w ? { weekday: "long" } : {}), day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "");
+const spanText = (a, b) => a === b ? dayText(a, true) : a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) + " to " + dayText(b) : dayText(a) + " to " + dayText(b);
+await step("holiday", async () => {
+  for (const h of await newer("holidays", "createdAt")) {
+    const ids = (h.batchIds || ["ALL"]).includes("ALL") ? list(await db.collection("batches").get()).filter(b => b.status !== "inactive" && b.status !== "archived" && !b.mockOnly).map(b => b.id) : h.batchIds;
+    for (const id of ids) for (const u of [...await studentsOf(id), ...await teachersOf(id)]) {
+      await note("hol_" + h.id + "_" + u.id, u.id, "cancel", "Holiday: " + short(h.name, 50), spanText(h.from, h.to) + ". There is no class.", "dashboard");
+    }
+  }
+});
+
+// 10e. Leave: a new request → the teachers of the batch (no teacher: admins); the answer → the student
+await step("leave", async () => {
+  for (const l of await newer("leaveRequests", "at")) {
+    if (l.state !== "open") continue;
+    const ts = await teachersOf(l.batchId);
+    for (const u of ts.length ? ts : await admins()) await note("lvq_" + l.id + "_" + ms(l.at) + "_" + u.id, u.id, "request", first(l.name) + " asks for leave", spanText(l.from, l.to), ts.length ? "teacherLeave" : "adminLeave");
+  }
+  for (const l of await newer("leaveRequests", "decidedAt")) {
+    if (l.state === "open") continue;
+    await note("lva_" + l.id + "_" + ms(l.decidedAt), l.uid, "answer", l.state === "approved" ? "Your leave is approved" : "Your leave is not approved", spanText(l.from, l.to) + (l.byName ? ", by " + first(l.byName) : ""), "myLeave");
   }
 });
 

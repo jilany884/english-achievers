@@ -70,7 +70,7 @@ function toMillis(value) {
 function fmtDue(value) {
   if (!value || typeof value !== "string") return "No due date";
   const d = new Date(value + "T00:00:00");
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 function withTimeout(promise, ms = 15000) {
