@@ -627,8 +627,17 @@ await step("health", async () => {
 
 // Is the website up? Two failed checks in a row (10 minutes apart) → tell the admins.
 // When it works again → one more note.
+// The hosting sometimes shows its own "are you a robot?" page to this checker.
+// The server is up then, so it is only written in the log, not mailed – unless
+// it goes on for an hour.
+function otherPage(text) {
+  const t = String(text || "");
+  const title = ((t.match(/<title[^>]*>([^<]*)/i) || [])[1] || "").replace(/[^\p{L}\p{N} .,:'!?-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const robot = /captcha|imunify|one moment, please|checking your browser|verify(ing)? (that )?you are|not a robot|bot (protection|verification)|security check|wsidchk|cf-chl/i.test(t);
+  return { robot, why: !t.trim() ? "page is empty" : "another page: " + (title || "no title") + ", " + t.length + " letters" };
+}
 await step("site up", async () => {
-  let ok = false, why = "";
+  let ok = false, why = "", robot = false;
   for (let i = 0; i < 2 && !ok; i++) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 15000);
@@ -636,18 +645,35 @@ await step("site up", async () => {
       const r = await fetch(SITE + "?uptime=" + now, { signal: ctl.signal, headers: { "Cache-Control": "no-cache" } });
       const text = r.ok ? await r.text() : "";
       ok = r.ok && /English Achievers/i.test(text);
-      if (!ok) why = r.ok ? "page is empty" : "HTTP " + r.status;
-    } catch (e) { why = e.name === "AbortError" ? "no answer in 15 s" : String(e.message || e); }
+      robot = false;
+      if (!ok && r.ok) ({ robot, why } = otherPage(text));
+      else if (!ok) why = "HTTP " + r.status;
+    } catch (e) { robot = false; why = e.name === "AbortError" ? "no answer in 15 s" : String(e.message || e); }
     finally { clearTimeout(t); }
     if (!ok && i === 0) await new Promise(res => setTimeout(res, 5000));
   }
+  const robots = robot ? (Number(health.siteRobots) || 0) + 1 : 0;
+  if (robot) {
+    // the site is not down: the hosting only stopped this checker. One note after an hour, at most once a day
+    const upd = { siteRobots: robots, siteCheckedAt: Timestamp.fromMillis(now) };
+    if (robots >= 6 && now - ms(health.siteRobotNoted) > 24 * 36e5) {
+      upd.siteRobotNoted = Timestamp.fromMillis(now);
+      for (const a of await admins()) {
+        await note("siterobot_" + now + "_" + a.id, a.id, "summary", "Hosting is showing a robot check",
+          "The website is not down. The hosting has shown its \"One moment, please\" page to our checker for an hour. Some people may see it for a few seconds. Tell the hosting company if it comes often.", "dashboard");
+      }
+    }
+    await healthRef.set(upd, { merge: true });
+    log("site: robot check page of the hosting (" + why + ", " + robots + " in a row)");
+    return;
+  }
   const fails = ok ? 0 : (Number(health.siteFails) || 0) + 1;
-  const upd = { siteOk: ok, siteFails: fails, siteCheckedAt: Timestamp.fromMillis(now), siteError: ok ? "" : why };
+  const upd = { siteRobots: 0, siteOk: ok, siteFails: fails, siteCheckedAt: Timestamp.fromMillis(now), siteError: ok ? "" : why };
   if (!ok && fails >= 2 && !health.siteDownSince) {
     upd.siteDownSince = Timestamp.fromMillis(now);
     for (const a of await admins()) {
       await note("sitedown_" + now + "_" + a.id, a.id, "summary", "⚠️ The website is down",
-        "app.englishachievers.com is not opening (" + why + "). Checked twice, 10 minutes apart.", "dashboard");
+        "app.englishachievers.com is not opening (" + why + "). " + "Checked twice, 10 minutes apart.", "dashboard");
     }
   }
   if (ok && health.siteDownSince) {
