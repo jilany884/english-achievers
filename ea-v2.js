@@ -202,6 +202,18 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
   html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):active,html body.ea-v2 #adRoot#adRoot .ah-seg button:active{transform:translateY(2px);box-shadow:0 1px 0 #7F8DC0!important}
   html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):not(.on),html.ea-dark body.ea-v2 #adRoot#adRoot .ah-seg button:not(.on){background:linear-gradient(#2C366B,#1D2550)!important;border-color:#3A4680!important;color:#DDE2FF!important;box-shadow:0 3px 0 #0A0E22,0 6px 10px rgba(0,0,0,.35)!important}
 
+/* the parts of one page (Teachers: Manage, Profiles) are headings on a line, not buttons */
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs){gap:26px!important;padding:0!important;margin:0 0 16px!important;border-bottom:2px solid #B4C0E3!important;border-radius:0!important;background:none!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button{height:44px!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;transform:none!important;
+  color:#4A5480!important;font-size:18px!important;font-weight:700!important;box-shadow:none!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button:hover{color:#1B2478!important;background:none!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button.on{color:#141C5E!important;background:none!important;box-shadow:inset 0 -4px 0 #C41E30!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button:focus-visible{outline:2px solid #2B3190;outline-offset:-2px}
+html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs){border-bottom-color:#2F3966!important}
+html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button{color:#A8B1D8!important;background:none!important;box-shadow:none!important}
+html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button.on{color:#F1F3FF!important;box-shadow:inset 0 -4px 0 #FF6B80!important}
+@media (max-width:599px){html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs){gap:20px!important}html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button{font-size:16.5px!important}}
+
 /* ---------- LAPTOP / DESKTOP, every role: use the width, and make each box stand out
    (old office monitors show a very light grey and white as the same colour) ---------- */
 @media (min-width:1024px){
