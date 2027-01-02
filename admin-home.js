@@ -77,125 +77,125 @@ body.ea-admin-on #dashboardSection > .dashboard-heading{display:none}
 .ad{color:#10173A}
 .ad *{box-sizing:border-box}
 .ad button{-webkit-tap-highlight-color:transparent;font-family:inherit;cursor:pointer}
-.ad-burger{border:0;background:#fff;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#141C5E;box-shadow:0 4px 12px rgba(26,34,112,.08);flex:none}
+.eam-burger{border:0;background:#fff;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#141C5E;box-shadow:0 4px 12px rgba(26,34,112,.08);flex:none}
 /* Side menu */
-.ad-side{position:fixed;top:0;bottom:0;left:0;width:250px;z-index:9500;background:#141C5E;color:#fff;display:flex;flex-direction:column;
+.eam-side{position:fixed;top:0;bottom:0;left:0;width:250px;z-index:9500;background:#141C5E;color:#fff;display:flex;flex-direction:column;
   transform:translateX(-105%);transition:transform .25s ease;box-shadow:8px 0 30px rgba(0,0,0,.25)}
-.ad-side.open{transform:none}
-.ad-shade{position:fixed;inset:0;z-index:9400;background:rgba(10,15,40,.3);display:none}
-.ad-shade.open{display:block}
-.ad-brand{padding:16px 16px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
-.ad-logo{background:#fff;border-radius:12px;padding:8px 10px}
-.ad-logo img{display:block;width:100%;height:auto}
-.ad-brand small{display:block;color:#FF9AA5;font-weight:700;font-size:12.5px;margin-top:8px;text-align:center;letter-spacing:.3px}
-.ad-nav{flex:1;overflow:auto;padding:10px}
-.ad-nav h4{margin:14px 10px 4px;font-size:10.5px;letter-spacing:1.6px;color:#FF9AA5;font-weight:800}
-.ad-nav button{width:100%;display:flex;align-items:center;gap:12px;border:0;background:none;color:#D9DDF5;padding:9px 12px;border-radius:12px;font-size:14px;text-align:left;cursor:pointer}
-.ad-nav button:hover{background:rgba(255,255,255,.08);color:#fff}
-.ad-nav button.on{background:#C8102E;color:#fff;font-weight:700}
-.ad-foot{padding:12px;border-top:1px solid rgba(255,255,255,.1)}
-.ad-foot div{border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px;text-align:center;font-weight:700;color:#FFB3BC;font-size:13px;margin-bottom:6px}
-.ad-foot button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;color:#FF9AA5;padding:9px 12px;border-radius:12px;font-size:14px;cursor:pointer}
-.ad-tabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:4px;background:#ECEEFB;border-radius:14px;scrollbar-width:none}
-.ad-tabs::-webkit-scrollbar{display:none}
-.ad-tabs button{flex:none;border:0;background:none;color:#283593;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
-.ad-tabs button.on{background:#283593;color:#fff;box-shadow:0 4px 12px rgba(26,34,112,.2)}
-body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not(.ad-nb){display:none!important}
-#bottomNav .ad-nb{position:relative}
-#bottomNav .ad-nb em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#C8102E;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:18px;padding:0 5px;box-sizing:border-box}
+.eam-side.open{transform:none}
+.eam-shade{position:fixed;inset:0;z-index:9400;background:rgba(10,15,40,.3);display:none}
+.eam-shade.open{display:block}
+.eam-brand{padding:16px 16px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
+.eam-logo{background:#fff;border-radius:12px;padding:8px 10px}
+.eam-logo img{display:block;width:100%;height:auto}
+.eam-brand small{display:block;color:#FF9AA5;font-weight:700;font-size:12.5px;margin-top:8px;text-align:center;letter-spacing:.3px}
+.eam-nav{flex:1;overflow:auto;padding:10px}
+.eam-nav h4{margin:14px 10px 4px;font-size:10.5px;letter-spacing:1.6px;color:#FF9AA5;font-weight:800}
+.eam-nav button{width:100%;display:flex;align-items:center;gap:12px;border:0;background:none;color:#D9DDF5;padding:9px 12px;border-radius:12px;font-size:14px;text-align:left;cursor:pointer}
+.eam-nav button:hover{background:rgba(255,255,255,.08);color:#fff}
+.eam-nav button.on{background:#C8102E;color:#fff;font-weight:700}
+.eam-foot{padding:12px;border-top:1px solid rgba(255,255,255,.1)}
+.eam-foot div{border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px;text-align:center;font-weight:700;color:#FFB3BC;font-size:13px;margin-bottom:6px}
+.eam-foot button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;color:#FF9AA5;padding:9px 12px;border-radius:12px;font-size:14px;cursor:pointer}
+.eam-tabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:4px;background:#ECEEFB;border-radius:14px;scrollbar-width:none}
+.eam-tabs::-webkit-scrollbar{display:none}
+.eam-tabs button{flex:none;border:0;background:none;color:#283593;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.eam-tabs button.on{background:#283593;color:#fff;box-shadow:0 4px 12px rgba(26,34,112,.2)}
+body.ea-admin-on #bottomNav > button[data-page]:not([data-page="dashboard"]):not(.eam-nb){display:none!important}
+#bottomNav .eam-nb{position:relative}
+#bottomNav .eam-nb em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:#C8102E;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:18px;padding:0 5px;box-sizing:border-box}
 /* menu button in the header (computer); on phones the bottom bar has "Menu" */
-.ad-topmenu{display:none;flex:none;margin-left:auto;margin-right:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
+.eam-topmenu{display:none;flex:none;margin-left:auto;margin-right:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
   background:rgba(255,255,255,.1);color:#fff;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer}
-.ad-topmenu + #ntBell{margin-left:0}
+.eam-topmenu + #ntBell{margin-left:0}
 @media (min-width:1100px){
   body.ea-admin-on .container{max-width:1280px}
   body.ea-admin-on #bottomNav{display:none!important}
-  body.ea-admin-on .ad-topmenu{display:flex}
-  body.ea-admin-on .ad-burger{display:none}
+  body.ea-admin-on .eam-topmenu{display:flex}
+  body.ea-admin-on .eam-burger{display:none}
 }
 /* wide screen: the side menu stays open on the left */
 @media (min-width:1180px){
   body.ea-admin-on{padding-left:250px}
-  body.ea-admin-on .ad-side{transform:none;box-shadow:none;z-index:900}
-  body.ea-admin-on .ad-shade{display:none!important}
-  body.ea-admin-on .ad-topmenu{display:none!important}
+  body.ea-admin-on .eam-side{transform:none;box-shadow:none;z-index:900}
+  body.ea-admin-on .eam-shade{display:none!important}
+  body.ea-admin-on .eam-topmenu{display:none!important}
 }
 /* ===== new dashboard (Dec 2026): search on top, two columns, navy-headed panels ===== */
 @media (min-width:600px){body.ea-admin-on:has(#dashboardSection:not(.hidden)) .topbar #ntBell{display:none!important}}
-.adx-top{display:flex;align-items:center;gap:12px;margin:2px 0 18px;flex-wrap:wrap}
-.adx-search{position:relative;flex:1 1 260px;max-width:520px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #E2E6F0;
+.eamx-top{display:flex;align-items:center;gap:12px;margin:2px 0 18px;flex-wrap:wrap}
+.eamx-search{position:relative;flex:1 1 260px;max-width:520px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #E2E6F0;
   border-radius:14px;padding:0 14px;height:46px;color:#7A84A0;box-shadow:0 4px 12px rgba(26,34,112,.05)}
-.adx-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 14px inherit;color:#10173A;height:44px;padding:0}
-.adx-res{position:absolute;left:0;right:0;top:52px;z-index:50;background:#fff;border:1px solid #E2E6F0;border-radius:14px;padding:6px;
+.eamx-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 14px inherit;color:#10173A;height:44px;padding:0}
+.eamx-res{position:absolute;left:0;right:0;top:52px;z-index:50;background:#fff;border:1px solid #E2E6F0;border-radius:14px;padding:6px;
   box-shadow:0 14px 34px rgba(16,23,58,.16);max-height:380px;overflow:auto}
-.adx-res button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;border-radius:10px;padding:9px 10px;text-align:left;color:#283593}
-.adx-res button:hover{background:#F2F4FB}
-.adx-res b{display:block;font-size:14px;color:#10173A}
-.adx-res small{display:block;font-size:12px;color:#6B7590}
-.adx-none{font-size:13px;color:#6B7590;padding:10px}
-.adx-me{margin-left:auto;display:flex;align-items:center;gap:10px}
-.adx-bell{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid #E2E6F0;background:#fff;color:#141C5E;display:grid;place-items:center;flex:none}
-.adx-bell em{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#C8102E;color:#fff;
+.eamx-res button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;border-radius:10px;padding:9px 10px;text-align:left;color:#283593}
+.eamx-res button:hover{background:#F2F4FB}
+.eamx-res b{display:block;font-size:14px;color:#10173A}
+.eamx-res small{display:block;font-size:12px;color:#6B7590}
+.eamx-none{font-size:13px;color:#6B7590;padding:10px}
+.eamx-me{margin-left:auto;display:flex;align-items:center;gap:10px}
+.eamx-bell{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid #E2E6F0;background:#fff;color:#141C5E;display:grid;place-items:center;flex:none}
+.eamx-bell em{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#C8102E;color:#fff;
   font:800 11px/20px Arial,sans-serif;font-style:normal;text-align:center;padding:0 5px}
-.adx-prof{display:flex;align-items:center;gap:10px;border:1px solid #E2E6F0;background:#fff;border-radius:14px;padding:5px 14px 5px 6px;height:46px;text-align:left;color:#10173A}
-.adx-prof b{display:block;font-size:13.5px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.adx-prof small{display:block;font-size:11.5px;color:#6B7590}
-.adx-face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font:800 12px inherit;flex:none}
-.adx-face.sm{width:28px;height:28px;font-size:10.5px;border:2px solid #fff;margin-left:-8px}
-.adx-face.sm:first-child{margin-left:0}
-.adx-face.more{background:#5A6482!important}
+.eamx-prof{display:flex;align-items:center;gap:10px;border:1px solid #E2E6F0;background:#fff;border-radius:14px;padding:5px 14px 5px 6px;height:46px;text-align:left;color:#10173A}
+.eamx-prof b{display:block;font-size:13.5px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eamx-prof small{display:block;font-size:11.5px;color:#6B7590}
+.eamx-face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font:800 12px inherit;flex:none}
+.eamx-face.sm{width:28px;height:28px;font-size:10.5px;border:2px solid #fff;margin-left:-8px}
+.eamx-face.sm:first-child{margin-left:0}
+.eamx-face.more{background:#5A6482!important}
 .ah-cell > .ah-i{display:none}
 @media (min-width:600px){
-#adRoot .ah-cell{display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:12px;align-items:center;align-content:center;padding:12px 16px}
-#adRoot .ah-cell > .ah-i{display:grid;grid-column:1;grid-row:1/3}
-#adRoot .ah-cell > b{grid-column:2;grid-row:1;align-self:end}
-#adRoot .ah-cell > small{grid-column:2;grid-row:2;align-self:start}
-#adRoot .ah-cell > .ah-n{grid-column:3;grid-row:1/3;white-space:nowrap}
-#adRoot .ah-cell > b:last-child,#adRoot .ah-cell > b:has(+ small:empty){grid-row:1/3;align-self:center}
+#eamRoot .ah-cell{display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:12px;align-items:center;align-content:center;padding:12px 16px}
+#eamRoot .ah-cell > .ah-i{display:grid;grid-column:1;grid-row:1/3}
+#eamRoot .ah-cell > b{grid-column:2;grid-row:1;align-self:end}
+#eamRoot .ah-cell > small{grid-column:2;grid-row:2;align-self:start}
+#eamRoot .ah-cell > .ah-n{grid-column:3;grid-row:1/3;white-space:nowrap}
+#eamRoot .ah-cell > b:last-child,#eamRoot .ah-cell > b:has(+ small:empty){grid-row:1/3;align-self:center}
 }
 .ah-duo > div{display:grid;gap:12px;min-width:0;align-content:start}
 .ah-now{display:none!important}
 @media (min-width:1400px){
 .ah-duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
 .ah-now{display:grid!important;grid-template-rows:auto 1fr;align-content:stretch!important}
-#adRoot .ah-now .ah-cell > .ah-n{font-size:23px}
-#adRoot .ah-now .ah-cell > small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#eamRoot .ah-now .ah-cell > .ah-n{font-size:23px}
+#eamRoot .ah-now .ah-cell > small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ah-now > .ah-g2{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:1fr}
 }
 @media (min-width:1400px) and (max-width:1559px){
-#adRoot .ah-now .ah-cell{grid-template-columns:0 minmax(0,1fr) auto;column-gap:8px;padding:12px 14px 12px 8px}
-#adRoot .ah-now .ah-cell > .ah-i{display:none}
+#eamRoot .ah-now .ah-cell{grid-template-columns:0 minmax(0,1fr) auto;column-gap:8px;padding:12px 14px 12px 8px}
+#eamRoot .ah-now .ah-cell > .ah-i{display:none}
 }
-.adx-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.adx-l,.adx-r{display:grid;gap:16px;min-width:0}
+.eamx-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.eamx-l,.eamx-r{display:grid;gap:16px;min-width:0}
 /* ===== home (23 Dec 2026): welcome box + white cards ===== */
 ${LOOK}
-#adRoot .adx-l,#adRoot .adx-r{gap:12px}
-#adRoot .adx-search{background:var(--bg);border:0;border-radius:16px;height:48px;color:var(--mut)}
-#adRoot .adx-search input{color:var(--ink)!important;background:transparent!important;border:0!important;font-size:15px}
-#adRoot .adx-search:focus-within{box-shadow:0 0 0 2px var(--blue)}
+#eamRoot .eamx-l,#eamRoot .eamx-r{gap:12px}
+#eamRoot .eamx-search{background:var(--bg);border:0;border-radius:16px;height:48px;color:var(--mut)}
+#eamRoot .eamx-search input{color:var(--ink)!important;background:transparent!important;border:0!important;font-size:15px}
+#eamRoot .eamx-search:focus-within{box-shadow:0 0 0 2px var(--blue)}
 @media (min-width:900px) and (max-width:1199px),(min-width:1400px){.ah-wide4{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media (min-width:1200px){.adx-r > .ah-h:first-child{margin-top:0}}
-@media (max-width:640px){#adRoot .adx-top{margin-bottom:14px}}
+@media (min-width:1200px){.eamx-r > .ah-h:first-child{margin-top:0}}
+@media (max-width:640px){#eamRoot .eamx-top{margin-bottom:14px}}
 @media (max-width:350px){.ah-hw{grid-template-columns:1fr}.ah-q{font-size:13px}}
 body.ea-admin-on footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;font-size:12px;color:#7A84A0;
   border-top:1px solid #E2E6F0;background:transparent;padding:14px 20px}
 body.ea-admin-on footer strong{font-size:12px;font-weight:600;letter-spacing:0;color:#7A84A0}
 @media (min-width:1200px){
-  .adx-grid{grid-template-columns:minmax(0,1fr) 330px}
+  .eamx-grid{grid-template-columns:minmax(0,1fr) 330px}
 }
 @media (max-width:640px){
-  .adx-top{gap:8px}
-  .adx-search{order:3;flex:1 1 100%;max-width:none}
-  .adx-prof span{display:none}
-  .adx-prof{padding:5px}
+  .eamx-top{gap:8px}
+  .eamx-search{order:3;flex:1 1 100%;max-width:none}
+  .eamx-prof span{display:none}
+  .eamx-prof{padding:5px}
 }
 `;
 
 function style() {
-  if ($("adCss")) return;
+  if ($("eamCss")) return;
   const s = document.createElement("style");
-  s.id = "adCss";
+  s.id = "eamCss";
   s.textContent = CSS;
   document.head.appendChild(s);
 }
@@ -224,22 +224,22 @@ const MENU = [
 ];
 
 function closeSide() {
-  const s = $("adSide"), sh = $("adShade");
+  const s = $("eamSide"), sh = $("eamShade");
   if (s) s.classList.remove("open");
   if (sh) sh.classList.remove("open");
 }
 function openSide() {
   buildSide();
-  $("adSide").classList.add("open");
-  $("adShade").classList.add("open");
+  $("eamSide").classList.add("open");
+  $("eamShade").classList.add("open");
 }
 // light up the menu item of the page that is open (Overview when none)
 function markSide(page) {
-  const side = $("adSide");
+  const side = $("eamSide");
   if (!side) return;
   const g = page ? groupOf(page) : null;
   const pages = g ? g.pages.map(([p]) => p) : [page];
-  side.querySelectorAll(".ad-nav button").forEach(b => {
+  side.querySelectorAll(".eam-nav button").forEach(b => {
     b.classList.toggle("on", page ? pages.includes(b.dataset.page) : !b.dataset.page);
   });
 }
@@ -266,13 +266,13 @@ function tiles() {
 }
 
 function buildSide() {
-  let side = $("adSide");
+  let side = $("eamSide");
   if (!side) {
-    const shade = add(document.body, "div", null, "ad-shade");
-    shade.id = "adShade";
+    const shade = add(document.body, "div", null, "eam-shade");
+    shade.id = "eamShade";
     shade.addEventListener("click", closeSide);
-    side = add(document.body, "aside", null, "ad-side");
-    side.id = "adSide";
+    side = add(document.body, "aside", null, "eam-side");
+    side.id = "eamSide";
     side.setAttribute("aria-label", "Admin menu");
   }
   const pages = tiles();
@@ -281,14 +281,14 @@ function buildSide() {
   side.dataset.sig = sig;
 
   side.innerHTML = "";
-  const brand = add(side, "div", null, "ad-brand");
-  const logo = add(brand, "div", null, "ad-logo");
+  const brand = add(side, "div", null, "eam-brand");
+  const logo = add(brand, "div", null, "eam-logo");
   const img = add(logo, "img");
   img.src = "icons/logo-full.png";
   img.alt = "English Achievers – An IELTS Coaching Centre";
   add(brand, "small", "IELTS Learning Management");
 
-  const nav = add(side, "nav", null, "ad-nav");
+  const nav = add(side, "nav", null, "eam-nav");
   const home = add(nav, "button", null, "on");
   home.type = "button";
   home.innerHTML = icon("home", 20);
@@ -327,7 +327,7 @@ function buildSide() {
   if (window.eaComplaintsSideCount) window.eaComplaintsSideCount();   // red count on Complain & Feedback
   if (window.eaPromoSideCount) window.eaPromoSideCount();             // red count on Pop-ups & offers (new requests)
 
-  const foot = add(side, "div", null, "ad-foot");
+  const foot = add(side, "div", null, "eam-foot");
   add(foot, "div", "Dream Big – It Will Come True");
   // the phone header has no ⓘ button, so About is here too
   if (window.eaNative && window.eaNative.openAbout) {
@@ -401,13 +401,13 @@ function open(page) {
 function showTabs(page) {
   const sec = $("contentSection"), pc = $("pageContent");
   if (!sec || !pc) return;
-  let bar = $("adTabs");
+  let bar = $("eamTabs");
   const g = admin ? groupOf(page) : null;
   if (!g) { if (bar) bar.style.display = "none"; return; }
   const pages = tiles();
   const list = g.pages.filter(([p]) => pages[p]);
   if (list.length < 2) { if (bar) bar.style.display = "none"; return; }
-  if (!bar) { bar = document.createElement("div"); bar.id = "adTabs"; bar.className = "ad-tabs"; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "eamTabs"; bar.className = "eam-tabs"; }
   if (bar.nextElementSibling !== pc) pc.before(bar);
   bar.style.display = "";
   bar.innerHTML = "";
@@ -423,7 +423,7 @@ window.addEventListener("click", e => {
   if (!admin) return;
   if (e.target.closest("#backBtn") || e.target.closest('#bottomNav [data-page="dashboard"]')) { showTabs(null); markSide(null); return; }
   const b = e.target.closest("[data-page]");
-  if (!b || b.dataset.page === "adMenu") return;
+  if (!b || b.dataset.page === "eamMenu") return;
   const page = b.dataset.page;
   setTimeout(() => { showTabs(page); markSide(page === "dashboard" ? null : page); }, 0);
 }, true);
@@ -433,13 +433,13 @@ window.addEventListener("click", e => {
 // =====================================
 function topMenu() {
   const bar = document.querySelector(".topbar");
-  let b = $("adTopMenu");
+  let b = $("eamTopMenu");
   if (!admin) { if (b) b.remove(); return; }
   if (!bar || b) return;
   b = document.createElement("button");
-  b.id = "adTopMenu";
+  b.id = "eamTopMenu";
   b.type = "button";
-  b.className = "ad-topmenu";
+  b.className = "eam-topmenu";
   b.setAttribute("aria-label", "Open menu");
   b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg><span>Menu</span>';
   const before = $("ntBell") || $("logoutBtn");
@@ -451,8 +451,8 @@ function adminNav() {
   topMenu();
   const nav = $("bottomNav");
   if (!nav) return;
-  if (!admin) { nav.querySelectorAll(".ad-nb").forEach(b => b.remove()); return; }
-  if (nav.querySelector(".ad-nb")) { navBadge(); return; }
+  if (!admin) { nav.querySelectorAll(".eam-nb").forEach(b => b.remove()); return; }
+  if (nav.querySelector(".eam-nb")) { navBadge(); return; }
   const home = nav.querySelector('[data-page="dashboard"]');
   if (!home) return;
   let after = home;
@@ -464,7 +464,7 @@ function adminNav() {
     b.type = "button";
     b.dataset.page = page;
     b.dataset.eaIc = "1";
-    b.className = "ad-nb";
+    b.className = "eam-nb";
     const sp = add(b, "span", null, "ea-nav-ic");
     sp.innerHTML = svg;
     add(b, "small", label);
@@ -484,14 +484,14 @@ function navBadge() {
 }
 (function watchNav() {
   const nav = $("bottomNav");
-  if (nav) new MutationObserver(() => { if (admin && !nav.querySelector(".ad-nb")) adminNav(); }).observe(nav, { childList: true });
+  if (nav) new MutationObserver(() => { if (admin && !nav.querySelector(".eam-nb")) adminNav(); }).observe(nav, { childList: true });
   else setTimeout(watchNav, 500);
 })();
 window.addEventListener("click", e => {
   if (!admin) return;
-  const b = e.target.closest("#bottomNav .ad-nb");
+  const b = e.target.closest("#bottomNav .eam-nb");
   if (!b) return;
-  if (b.dataset.page === "adMenu") {
+  if (b.dataset.page === "eamMenu") {
     e.preventDefault();
     e.stopImmediatePropagation();
     openSide();
@@ -536,7 +536,7 @@ function section(parent, title, linkText, page) {
 
 const initials = s => String(s || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase() || "?";
 function face(parent, u, cls) {
-  const a = add(parent, "span", u.photo ? "" : initials(u.name || u.email), cls || "adx-face");
+  const a = add(parent, "span", u.photo ? "" : initials(u.name || u.email), cls || "eamx-face");
   let h = 0;
   String(u.name || u.email || "").split("").forEach(c => { h = (h + c.charCodeAt(0)) % AV.length; });
   a.style.background = AV[h];
@@ -637,7 +637,7 @@ function search(q, res) {
     if (!TEST_PAGE[i.skill] || !(i.title || "").toLowerCase().includes(q)) return;
     hits.push([iconName(i.skill), i.title, (i.forMock ? "Mock · " : "") + i.skill.replace(/^./, c => c.toUpperCase()), TEST_PAGE[i.skill], i.title]);
   });
-  if (!hits.length) add(res, "div", "Nothing found for “" + q + "”.", "adx-none");
+  if (!hits.length) add(res, "div", "Nothing found for “" + q + "”.", "eamx-none");
   hits.slice(0, 8).forEach(([icn, name, kind, page, text]) => {
     const b = add(res, "button");
     b.type = "button";
@@ -647,13 +647,13 @@ function search(q, res) {
     add(t, "small", kind);
     b.addEventListener("click", () => { res.hidden = true; openAndFind(page, text); });
   });
-  if (hits.length > 8) add(res, "div", "+ " + (hits.length - 8) + " more – type a little more", "adx-none");
+  if (hits.length > 8) add(res, "div", "+ " + (hits.length - 8) + " more – type a little more", "eamx-none");
   res.hidden = false;
 }
 const iconName = skill => ({ listening: "headphones", reading: "book", writing: "pen", speaking: "mic" }[skill] || "file");
 document.addEventListener("click", e => {
   const r = $("adxRes");
-  if (r && !r.hidden && !e.target.closest(".adx-search")) r.hidden = true;
+  if (r && !r.hidden && !e.target.closest(".eamx-search")) r.hidden = true;
 });
 
 // the header bell's red number, copied to the bell on the dashboard
@@ -662,7 +662,7 @@ function copyBell(b) {
   const src = $("ntBell");
   if (src && !src.dataset.adx) {
     src.dataset.adx = "1";
-    new MutationObserver(() => { const now = document.querySelector(".adx-bell"); if (now) copyBellNow(now); })
+    new MutationObserver(() => { const now = document.querySelector(".eamx-bell"); if (now) copyBellNow(now); })
       .observe(src, { childList: true, subtree: true, characterData: true });
   }
 }
@@ -693,7 +693,7 @@ function onlineList(byId) {
 function drawOnlineBits(byId) {
   const on = onlineList(byId);
   welcomeOnline(on.map(([id]) => byId[id]), face);
-  const card = $("adOnlineCard");
+  const card = $("eamOnlineCard");
   if (card) {
     card.querySelector(".ah-n").textContent = String(on.length);
     card.querySelector("small").textContent = "Students " + on.filter(([id]) => byId[id].role === "student").length +
@@ -709,10 +709,10 @@ function draw() {
   buildSide();
   adminNav();
 
-  let root = $("adRoot");
+  let root = $("eamRoot");
   if (!root) {
     root = document.createElement("div");
-    root.id = "adRoot";
+    root.id = "eamRoot";
     root.className = "ad";
     root.setAttribute("data-ea-nodark", "");       // has its own dark colours
     dash.prepend(root);
@@ -729,19 +729,19 @@ function draw() {
   if (D) D.users.forEach(u => { userById[u.id] = u; });
 
   // ---------- top bar: search · bell · profile
-  const top = add(root, "div", null, "adx-top");
-  const burger = add(top, "button", null, "ad-burger");
+  const top = add(root, "div", null, "eamx-top");
+  const burger = add(top, "button", null, "eam-burger");
   burger.type = "button";
   burger.setAttribute("aria-label", "Open menu");
   burger.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
   burger.addEventListener("click", openSide);
-  const sw = add(top, "div", null, "adx-search");
+  const sw = add(top, "div", null, "eamx-search");
   sw.innerHTML = ic("search", 18);
   const inp = add(sw, "input");
   inp.type = "search";
   inp.placeholder = "Search students, teachers, batches, tests…";
   inp.setAttribute("aria-label", "Search students, teachers, batches and tests");
-  const res = add(sw, "div", null, "adx-res");
+  const res = add(sw, "div", null, "eamx-res");
   res.id = "adxRes";
   res.hidden = true;
   inp.addEventListener("input", () => search(inp.value, res));
@@ -750,24 +750,24 @@ function draw() {
     if (e.key === "Escape") { inp.value = ""; res.hidden = true; }
     if (e.key === "Enter") { const first = res.querySelector("button"); if (first) first.click(); }
   });
-  const me = add(top, "div", null, "adx-me");
-  const bellB = add(me, "button", null, "adx-bell");
+  const me = add(top, "div", null, "eamx-me");
+  const bellB = add(me, "button", null, "eamx-bell");
   bellB.type = "button";
   bellB.setAttribute("aria-label", "Notifications");
   bellB.innerHTML = ic("bell", 20);
   bellB.addEventListener("click", () => { const b = $("ntBell"); if (b) b.click(); });
   copyBell(bellB);
-  const prof = add(me, "button", null, "adx-prof");
+  const prof = add(me, "button", null, "eamx-prof");
   prof.type = "button";
-  face(prof, { name: admin.name || "Admin", photo: admin.photo }, "adx-face");
+  face(prof, { name: admin.name || "Admin", photo: admin.photo }, "eamx-face");
   const pt = add(prof, "span");
   add(pt, "b", admin.name || "Admin");
   add(pt, "small", "Admin");
   prof.addEventListener("click", () => { const p = document.querySelector('[data-page="profile"]'); if (p) p.click(); else openSide(); });
 
-  const grid = add(root, "div", null, "adx-grid");
-  const L = add(grid, "div", null, "adx-l");
-  const R = add(grid, "div", null, "adx-r");
+  const grid = add(root, "div", null, "eamx-grid");
+  const L = add(grid, "div", null, "eamx-l");
+  const R = add(grid, "div", null, "eamx-r");
 
   // ---------- welcome box (ea-welcome.js): clock, jobs left, next class
   const first = (admin.name || "Admin").split(" ")[0];
@@ -952,7 +952,7 @@ function draw() {
   const who = oldestItem ? (userById[oldestItem[0].studentId] || {}).name || oldestItem[0].studentName || "A student" : "";
   cell("Oldest waiting", oldestItem ? (oldest ? oldest + (oldest === 1 ? " day" : " days") : "Today") : "–",
     oldestItem ? oldestItem[1] + ", " + who : "Nothing waiting", oldestItem ? oldestItem[2] : null, oldest > 2, "calendar", "gold");
-  cell("Online now", "0", "", null, false, "wifi", "green").id = "adOnlineCard";
+  cell("Online now", "0", "", null, false, "wifi", "green").id = "eamOnlineCard";
   if (D.complaints) {                                 // complain & feedback (complaints.js)
     const cNew = D.complaints.filter(c => (c.status || "new") === "new");
     const rated = D.complaints.filter(c => c.kind === "feedback" && c.stars);
@@ -965,7 +965,7 @@ function draw() {
 
   // ---------- LIVE ONLINE USERS
   const lu = add(L, "section", null, "ah-live");
-  lu.id = "adLiveUsers";
+  lu.id = "eamLiveUsers";
   drawLive(lu, userById);
   drawOnlineBits(userById);
 
@@ -1115,10 +1115,10 @@ function updatedText() {
 }
 
 function redrawLive() {
-  if (!data || !$("adLiveUsers")) return;
+  if (!data || !$("eamLiveUsers")) return;
   const byId = {};
   data.users.forEach(u => { byId[u.id] = u; });
-  drawLive($("adLiveUsers"), byId);
+  drawLive($("eamLiveUsers"), byId);
   drawOnlineBits(byId);
 }
 function startPresenceWatch() {
@@ -1146,7 +1146,7 @@ onAuthStateChanged(auth, async user => {
   if (typeof presenceStop === "function") { try { presenceStop(); } catch (e) { /* ignore */ } }
   presenceStop = null;
   presence = {};
-  const side = $("adSide");
+  const side = $("eamSide");
   if (side) side.style.display = "none";
   if (!user) return;
   try {
@@ -1169,18 +1169,18 @@ onAuthStateChanged(auth, async user => {
 });
 
 // Keep the side menu up to date when modules add pages; close it after a choice
-const obs = new MutationObserver(() => { if (admin && $("adSide")) buildSide(); });
+const obs = new MutationObserver(() => { if (admin && $("eamSide")) buildSide(); });
 (function watch() {
   const d = $("adminDashboard");
   if (d) obs.observe(d, { childList: true, subtree: true });
   else setTimeout(watch, 500);
 })();
 document.addEventListener("click", e => {
-  if (e.target.closest("#adSide [data-page]")) setTimeout(closeSide, 0);
+  if (e.target.closest("#eamSide [data-page]")) setTimeout(closeSide, 0);
   if (admin && (e.target.closest("#backBtn") || e.target.closest('#bottomNav [data-page="dashboard"]'))) setTimeout(refresh, 300);
 }, true);
 document.addEventListener("pointerup", e => {
-  if (e.target.closest("#adSide [data-page]")) setTimeout(closeSide, 120);
+  if (e.target.closest("#eamSide [data-page]")) setTimeout(closeSide, 120);
 }, true);
 
 // "What am I doing" for the Live users list is now in ea-doing.js

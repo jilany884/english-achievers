@@ -105,7 +105,7 @@ function arrange() {
     const [page, label, ic] = EXTRA[role];
     extra = document.createElement("button");
     extra.type = "button";
-    extra.className = "ea-nb-x" + (role === "admin" ? " ad-nb" : "");   // admin-home.js shows only .ad-nb buttons
+    extra.className = "ea-nb-x" + (role === "admin" ? " eam-nb" : "");   // admin-home.js shows only .eam-nb buttons
     extra.dataset.role = role;
     extra.dataset.page = page;
     extra.dataset.eaIc = "1";                 // theme.js: icon already added
@@ -157,7 +157,7 @@ function light(page) {
 // Admin page tabs (e.g. "All tests · Mock tests") belong to one group of pages:
 // hide them when a page outside that group is opened.
 function tabsFor(page) {
-  const bar = document.getElementById("adTabs");
+  const bar = document.getElementById("eamTabs");
   if (!bar || bar.style.display === "none") return;
   const pages = [...bar.querySelectorAll("[data-page]")].map(x => x.dataset.page);
   if (!pages.includes(page)) bar.style.display = "none";
@@ -165,14 +165,14 @@ function tabsFor(page) {
 document.addEventListener("pointerdown", e => {
   if (e.target.closest("#backBtn")) { light("dashboard"); return; }
   const b = e.target.closest("[data-page]");
-  if (!b || b.dataset.page === "adMenu") return;
+  if (!b || b.dataset.page === "eamMenu") return;
   light(b.dataset.page);
   tabsFor(b.dataset.page);
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" && e.key !== " ") return;
   const b = e.target.closest && e.target.closest("[data-page]");
-  if (b && b.dataset.page !== "adMenu") light(b.dataset.page);
+  if (b && b.dataset.page !== "eamMenu") light(b.dataset.page);
 }, true);
 
 style();
