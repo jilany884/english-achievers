@@ -13,7 +13,7 @@
 // without a verified email.
 // =====================================================
 
-import { keeps as fpKeeps } from "./fingerprint.js";
+import { keeps as fpKeeps } from "./phone-unlock.js";
 import { auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, onAuthStateChanged } from "./firebase.js";
 
 const AUTH_CDN = "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
@@ -430,7 +430,7 @@ onAuthStateChanged(auth, async user => {
     const remEmail = row("Remember my email", get("eaRememberEmail") !== "0");
     // Security: the login is kept only while the app / browser tab is open.
     // Closing the app (or removing it from recent apps) logs out,
-    // unless this phone opens the app with the fingerprint (fingerprint.js).
+    // unless this phone opens the app with the fingerprint (phone-unlock.js).
     submit.before(box);                          // after "Forgot password?"
 
     // fill the saved email
