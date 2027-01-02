@@ -14,18 +14,18 @@ export const LOOK = `
 @font-face{font-family:"National Park";src:url(fonts/NationalPark-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"National Park";src:url(fonts/NationalPark-Bold.woff2) format("woff2");font-weight:600 800;font-display:swap}
 #contentSection{--bg:#fff;--ink:#141C5E;--mut:#56608A;--line:#E1E6F6;--soft:#E7EAFD;--blue:#2B3190;--red:#C41E30;--ok:#17724B;--bar:#B9C3F2;--trk:#E3E8F7;}
-#adRoot,.ah-page,.hx-root{--bg:#fff;--ink:#141C5E;--mut:#56608A;--line:#E1E6F6;--soft:#E7EAFD;--blue:#2B3190;--red:#C41E30;--ok:#17724B;--bar:#B9C3F2;--trk:#E3E8F7;
+#eamRoot,.ah-page,.hx-root{--bg:#fff;--ink:#141C5E;--mut:#56608A;--line:#E1E6F6;--soft:#E7EAFD;--blue:#2B3190;--red:#C41E30;--ok:#17724B;--bar:#B9C3F2;--trk:#E3E8F7;
   font-family:"National Park","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);letter-spacing:0}
-html.ea-dark #adRoot,html.ea-dark .ah-page,html.ea-dark .hx-root,html.ea-dark #contentSection{--bg:#1A2142;--ink:#F1F3FF;--mut:#A8B1D8;--line:#2F3966;--soft:#2C366B;--blue:#A3ACFF;--red:#FF8FA0;--ok:#6CD6A2;--bar:#4A569C;--trk:#2F3966}
+html.ea-dark #eamRoot,html.ea-dark .ah-page,html.ea-dark .hx-root,html.ea-dark #contentSection{--bg:#1A2142;--ink:#F1F3FF;--mut:#A8B1D8;--line:#2F3966;--soft:#2C366B;--blue:#A3ACFF;--red:#FF8FA0;--ok:#6CD6A2;--bar:#4A569C;--trk:#2F3966}
 .ah-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;min-height:44px;margin:6px 4px -6px}
 .ah-h h2{margin:0!important;font-size:20px!important;font-weight:700;line-height:1.2;color:var(--ink)!important;letter-spacing:0}
 .ah-h > button{border:0;background:none;color:var(--blue);font-weight:700;font-size:14px;min-height:44px;padding:0;display:flex;align-items:center;gap:3px}
 .ah-c{background:var(--bg);border:0;border-radius:24px;color:var(--ink);text-align:left;min-width:0;font-size:14.5px;line-height:1.35}
 .ah-c b{font-weight:700}
 .ah-c small{display:block;font-size:13px;color:var(--mut)}
-#adRoot small.warn,.ah-page small.warn,.hx-root small.warn{color:var(--red);font-weight:700}
-#adRoot small.good{color:var(--ok);font-weight:700}
-#adRoot button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#eamRoot small.warn,.ah-page small.warn,.hx-root small.warn{color:var(--red);font-weight:700}
+#eamRoot small.good{color:var(--ok);font-weight:700}
+#eamRoot button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ah-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .ah-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .ah-i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none}
@@ -91,10 +91,10 @@ html.ea-dark .ah-seg button.on{background:#4353CF;color:#fff}
 .ah-page button{font-family:inherit;cursor:pointer}
 .ah-days{flex:none;text-align:right;font-weight:700;font-size:15px}.ah-days.warn{color:var(--red)}
 .ah-live{min-width:0}.ah-live .ah-h{margin-bottom:6px}
-html.ea-dark #adRoot .adx-bell,html.ea-dark #adRoot .adx-prof,html.ea-dark #adRoot .ad-burger,html.ea-dark #adRoot .adx-res{background:var(--bg);border-color:var(--line);color:var(--ink)}
-html.ea-dark #adRoot .adx-prof small,html.ea-dark #adRoot .adx-res small,html.ea-dark #adRoot .adx-none{color:var(--mut)}
-html.ea-dark #adRoot .adx-res b{color:var(--ink)}html.ea-dark #adRoot .adx-res button{color:var(--blue)}
-html.ea-dark #adRoot .adx-res button:hover{background:var(--soft)}
+html.ea-dark #eamRoot .eamx-bell,html.ea-dark #eamRoot .eamx-prof,html.ea-dark #eamRoot .eam-burger,html.ea-dark #eamRoot .eamx-res{background:var(--bg);border-color:var(--line);color:var(--ink)}
+html.ea-dark #eamRoot .eamx-prof small,html.ea-dark #eamRoot .eamx-res small,html.ea-dark #eamRoot .eamx-none{color:var(--mut)}
+html.ea-dark #eamRoot .eamx-res b{color:var(--ink)}html.ea-dark #eamRoot .eamx-res button{color:var(--blue)}
+html.ea-dark #eamRoot .eamx-res button:hover{background:var(--soft)}
 `;
 
 const FONT = '"National Park","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
@@ -114,10 +114,10 @@ const SKIN = `
 #contentSection.lk > .back-btn::before{content:"";position:absolute;left:19px;top:16px;width:11px;height:11px;border-left:2.6px solid var(--ink);border-bottom:2.6px solid var(--ink);transform:rotate(45deg)}
 #contentSection.lk > #lkTitle{display:block;grid-column:2;grid-row:1;margin:0 0 14px;font-size:25px;font-weight:700;line-height:1.15;color:var(--ink)}
 #contentSection.lk .lk-hide{display:none!important}
-#contentSection > .tp-tabs,#contentSection > .ad-tabs{position:relative;z-index:2;background:none;padding:0;gap:7px;margin:0 0 14px;border-radius:0}
-#contentSection > .tp-tabs button,#contentSection > .ad-tabs button{height:42px;padding:0 16px;border-radius:21px;background:var(--bg);color:var(--mut);font-size:14.5px;font-family:inherit;box-shadow:none}
-#contentSection > .tp-tabs button.on,#contentSection > .ad-tabs button.on{background:#1B2478;color:#fff}
-html.ea-dark #contentSection > .tp-tabs button.on,html.ea-dark #contentSection > .ad-tabs button.on{background:#4353CF!important;color:#fff!important}
+#contentSection > .tp-tabs,#contentSection > .eam-tabs{position:relative;z-index:2;background:none;padding:0;gap:7px;margin:0 0 14px;border-radius:0}
+#contentSection > .tp-tabs button,#contentSection > .eam-tabs button{height:42px;padding:0 16px;border-radius:21px;background:var(--bg);color:var(--mut);font-size:14.5px;font-family:inherit;box-shadow:none}
+#contentSection > .tp-tabs button.on,#contentSection > .eam-tabs button.on{background:#1B2478;color:#fff}
+html.ea-dark #contentSection > .tp-tabs button.on,html.ea-dark #contentSection > .eam-tabs button.on{background:#4353CF!important;color:#fff!important}
 #contentSection.lk button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 /* buttons of the page beside its name, when there is room */
 ${P}.lk-up{margin:calc(-60px - var(--tabs,0px)) 0 calc(14px + var(--tabs,0px)) auto!important;width:fit-content;height:46px;display:flex;align-items:center;position:relative;z-index:1}

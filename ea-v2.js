@@ -54,8 +54,8 @@ html:not(.ea-dark) body.ea-v2 #eaMyTests,
 html:not(.ea-dark) body.ea-v2 .ea-box,
 html:not(.ea-dark) body.ea-v2 .ea-tcard,
 html:not(.ea-dark) body.ea-v2 .tp-card,
-html:not(.ea-dark) body.ea-v2 .ad-card,
-html:not(.ea-dark) body.ea-v2 .ad-kpi{background:#fff!important;border:1px solid #E7EBF3!important;border-bottom:3px solid #DDE3EE!important;
+html:not(.ea-dark) body.ea-v2 .eam-card,
+html:not(.ea-dark) body.ea-v2 .eam-kpi{background:#fff!important;border:1px solid #E7EBF3!important;border-bottom:3px solid #DDE3EE!important;
   box-shadow:0 8px 22px rgba(15,26,61,.06)!important;border-radius:18px!important}
 body.ea-v2 #studentDashboard .skill-card .ea-band{background:${GOLD}!important;color:#3A2600!important;font-weight:800}
 body.ea-v2 #studentDashboard .skill-card strong{font-weight:700}
@@ -84,14 +84,14 @@ html:not(.ea-dark) body.ea-v2 .ux-q i,html:not(.ea-dark) body.ea-v2 #studentDash
   border:1px solid #E7EBF3;border-bottom:3px solid #DDE3EE;box-shadow:0 6px 16px rgba(15,26,61,.07)}
 
 /* admin */
-html:not(.ea-dark) body.ea-v2 .ad-kpi .ad-kn{color:#0F1A3D}
-body.ea-v2 .ad-side{background:linear-gradient(180deg,#151D57,#0C1238)!important}
-body.ea-v2 .ad-nav h4{color:#8F99C9!important}
-body.ea-v2 .ad-nav button.on{background:rgba(242,196,90,.14)!important;color:#F2C45A!important;box-shadow:inset 3px 0 0 #F2C45A}
-body.ea-v2 .ad-foot div{color:#F2C45A!important;border-color:rgba(242,196,90,.25)!important;background:rgba(242,196,90,.08)}
-body.ea-v2 .ad-foot button{color:#AEB7E6!important}
-body.ea-v2 .ad-brand small{color:#F2C45A!important}
-body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!important;border-color:#151D57!important}
+html:not(.ea-dark) body.ea-v2 .eam-kpi .eam-kn{color:#0F1A3D}
+body.ea-v2 .eam-side{background:linear-gradient(180deg,#151D57,#0C1238)!important}
+body.ea-v2 .eam-nav h4{color:#8F99C9!important}
+body.ea-v2 .eam-nav button.on{background:rgba(242,196,90,.14)!important;color:#F2C45A!important;box-shadow:inset 3px 0 0 #F2C45A}
+body.ea-v2 .eam-foot div{color:#F2C45A!important;border-color:rgba(242,196,90,.25)!important;background:rgba(242,196,90,.08)}
+body.ea-v2 .eam-foot button{color:#AEB7E6!important}
+body.ea-v2 .eam-brand small{color:#F2C45A!important}
+body.ea-v2 .eam-seg button.on,body.ea-v2 .eam-tabs button.on{background:#151D57!important;border-color:#151D57!important}
 
 /* ---------- PHONE: floating dark menu at the bottom ---------- */
 @media (max-width:599px){
@@ -159,25 +159,25 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
 /* ---------- ADMIN on tablet and laptop: its own side menu stays open ---------- */
 @media (min-width:600px){
   body.ea-v2.ea-v2-adside #bottomNav{display:none!important}
-  body.ea-v2.ea-v2-adside .ad-side{transform:none!important;box-shadow:none!important;z-index:900!important}
-  body.ea-v2.ea-v2-adside .ad-shade{display:none!important}
-  body.ea-v2.ea-v2-adside .ad-topmenu,body.ea-v2.ea-v2-adside .ad-burger{display:none!important}
+  body.ea-v2.ea-v2-adside .eam-side{transform:none!important;box-shadow:none!important;z-index:900!important}
+  body.ea-v2.ea-v2-adside .eam-shade{display:none!important}
+  body.ea-v2.ea-v2-adside .eam-topmenu,body.ea-v2.ea-v2-adside .eam-burger{display:none!important}
 }
 @media (min-width:600px) and (max-width:1023px){
   body.ea-v2.ea-v2-adside{padding-left:92px!important}
   body.ea-v2.ea-v2-adside .container{max-width:none!important;padding-left:22px;padding-right:22px}
-  body.ea-v2.ea-v2-adside .ad-side{width:92px!important}
-  body.ea-v2.ea-v2-adside .ad-brand{padding:16px 10px!important;border-bottom:0!important}
-  body.ea-v2.ea-v2-adside .ad-logo{width:46px;height:46px;padding:0!important;margin:0 auto;border-radius:14px!important;
+  body.ea-v2.ea-v2-adside .eam-side{width:92px!important}
+  body.ea-v2.ea-v2-adside .eam-brand{padding:16px 10px!important;border-bottom:0!important}
+  body.ea-v2.ea-v2-adside .eam-logo{width:46px;height:46px;padding:0!important;margin:0 auto;border-radius:14px!important;
     background:#fff url(icons/icon-192.png) center/86% no-repeat!important;box-shadow:0 0 0 2px #E0A93A}
-  body.ea-v2.ea-v2-adside .ad-logo img,body.ea-v2.ea-v2-adside .ad-brand small,body.ea-v2.ea-v2-adside .ad-nav h4,
-  body.ea-v2.ea-v2-adside .ad-foot div{display:none!important}
-  body.ea-v2.ea-v2-adside .ad-nav{padding:4px 8px!important}
-  body.ea-v2.ea-v2-adside .ad-nav button,body.ea-v2.ea-v2-adside .ad-foot button{flex-direction:column!important;gap:3px!important;padding:9px 2px!important;
+  body.ea-v2.ea-v2-adside .eam-logo img,body.ea-v2.ea-v2-adside .eam-brand small,body.ea-v2.ea-v2-adside .eam-nav h4,
+  body.ea-v2.ea-v2-adside .eam-foot div{display:none!important}
+  body.ea-v2.ea-v2-adside .eam-nav{padding:4px 8px!important}
+  body.ea-v2.ea-v2-adside .eam-nav button,body.ea-v2.ea-v2-adside .eam-foot button{flex-direction:column!important;gap:3px!important;padding:9px 2px!important;
     font-size:10.5px!important;text-align:center!important;justify-content:center}
-  body.ea-v2.ea-v2-adside .ad-nav button span,body.ea-v2.ea-v2-adside .ad-foot button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  body.ea-v2.ea-v2-adside .eam-nav button span,body.ea-v2.ea-v2-adside .eam-foot button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
     overflow:hidden;line-height:1.2;max-width:100%}
-  body.ea-v2.ea-v2-adside .ad-nav button.on{box-shadow:none}
+  body.ea-v2.ea-v2-adside .eam-nav button.on{box-shadow:none}
 }
 @media (min-width:1024px){
   body.ea-v2.ea-v2-adside{padding-left:250px!important}
@@ -187,32 +187,32 @@ body.ea-v2 .ad-seg button.on,body.ea-v2 .ad-tabs button.on{background:#151D57!im
 
 /* ---------- EVERY SCREEN: boxes and tabs ---------- */
   /* boxes: a little round, not a pill */
-  html body.ea-v2 :is(#adRoot,.hx-root,.ah-page) :is(.ah-c,.hx-mon,.hx-pb,.hx-tile,.hx-qa > button,.sh-rings,.aw-cls,.adx-search){border-radius:13px!important}
-  html body.ea-v2 :is(#adRoot,.hx-root) :is(.aw,.sh-hero){border-radius:16px!important}
+  html body.ea-v2 :is(#eamRoot,.hx-root,.ah-page) :is(.ah-c,.hx-mon,.hx-pb,.hx-tile,.hx-qa > button,.sh-rings,.aw-cls,.eamx-search){border-radius:13px!important}
+  html body.ea-v2 :is(#eamRoot,.hx-root) :is(.aw,.sh-hero){border-radius:16px!important}
   html body.ea-v2 #contentSection#contentSection#contentSection :is(.ea-card,.ea-panel,.tp-card,.cl-card,.vl-box,.vl-card,.ea-nil,.ea-rows,.ea-filters,.ea-stats,.ah-c,.lms-card,.lk-s,.ea-acc-card,.tp-head,.sh-prof,.pay-found,#rpButtons,#rpSummary > div){border-radius:13px!important}
   html body.ea-v2 #contentSection#contentSection#contentSection :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea,.tl-search,.ea-abtn:not(.ico),.ta-new button){border-radius:11px!important}
   html body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"]{border-radius:10px!important}
   /* tabs: raised keys; the chosen one is blue, a tap presses it down */
-  html body.ea-v2 #contentSection#contentSection#contentSection :is(.tp-tabs,.ad-tabs,.pay-tabs,.vl-tabs,.ta-tabs,.tl-chips,.ux-tabs,div:has(> button.on)){padding-bottom:7px!important;padding-top:2px}
-  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip),html body.ea-v2 #adRoot#adRoot .ah-seg button,html:not(.ea-dark) body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"]{border-radius:10px!important;border:1px solid #A9B6DE!important;background:linear-gradient(#FFFFFF,#E4E9F8)!important;color:#1B2478!important;
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(.tp-tabs,.eam-tabs,.pay-tabs,.vl-tabs,.ta-tabs,.tl-chips,.ux-tabs,div:has(> button.on)){padding-bottom:7px!important;padding-top:2px}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip),html body.ea-v2 #eamRoot#eamRoot .ah-seg button,html:not(.ea-dark) body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"]{border-radius:10px!important;border:1px solid #A9B6DE!important;background:linear-gradient(#FFFFFF,#E4E9F8)!important;color:#1B2478!important;
     box-shadow:inset 0 1px 0 #fff,0 3px 0 #A9B6DE,0 6px 10px rgba(26,34,112,.16)!important;transition:transform .08s,box-shadow .08s}
-  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):hover,html body.ea-v2 #adRoot#adRoot .ah-seg button:hover{background:linear-gradient(#FFFFFF,#D5DDF5)!important}
-  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip).on,html body.ea-v2 #adRoot#adRoot .ah-seg button.on,html:not(.ea-dark) body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"][style*="rgb(40, 53, 147)"]{background:linear-gradient(#3F4FCB,#1B2478)!important;border-color:#141B5C!important;color:#fff!important;
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):hover,html body.ea-v2 #eamRoot#eamRoot .ah-seg button:hover{background:linear-gradient(#FFFFFF,#D5DDF5)!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip).on,html body.ea-v2 #eamRoot#eamRoot .ah-seg button.on,html:not(.ea-dark) body.ea-v2 #contentSection#contentSection#contentSection #studentTools button[style*="18px"][style*="rgb(40, 53, 147)"]{background:linear-gradient(#3F4FCB,#1B2478)!important;border-color:#141B5C!important;color:#fff!important;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 0 #0D1346,0 6px 12px rgba(26,34,112,.30)!important}
-  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):active,html body.ea-v2 #adRoot#adRoot .ah-seg button:active{transform:translateY(2px);box-shadow:0 1px 0 #7F8DC0!important}
-  html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):not(.on),html.ea-dark body.ea-v2 #adRoot#adRoot .ah-seg button:not(.on){background:linear-gradient(#2C366B,#1D2550)!important;border-color:#3A4680!important;color:#DDE2FF!important;box-shadow:0 3px 0 #0A0E22,0 6px 10px rgba(0,0,0,.35)!important}
+  html body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):active,html body.ea-v2 #eamRoot#eamRoot .ah-seg button:active{transform:translateY(2px);box-shadow:0 1px 0 #7F8DC0!important}
+  html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection :is(div:has(> button.on) > button,.tl-chip):not(.on),html.ea-dark body.ea-v2 #eamRoot#eamRoot .ah-seg button:not(.on){background:linear-gradient(#2C366B,#1D2550)!important;border-color:#3A4680!important;color:#DDE2FF!important;box-shadow:0 3px 0 #0A0E22,0 6px 10px rgba(0,0,0,.35)!important}
 
 /* the parts of one page (Teachers: Manage, Profiles) are headings on a line, not buttons */
-html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs){gap:26px!important;padding:0!important;margin:0 0 16px!important;border-bottom:2px solid #B4C0E3!important;border-radius:0!important;background:none!important}
-html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button{height:44px!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;transform:none!important;
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs){gap:26px!important;padding:0!important;margin:0 0 16px!important;border-bottom:2px solid #B4C0E3!important;border-radius:0!important;background:none!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button{height:44px!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;transform:none!important;
   color:#4A5480!important;font-size:18px!important;font-weight:700!important;box-shadow:none!important}
-html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button:hover{color:#1B2478!important;background:none!important}
-html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button.on{color:#141C5E!important;background:none!important;box-shadow:inset 0 -4px 0 #C41E30!important}
-html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button:focus-visible{outline:2px solid #2B3190;outline-offset:-2px}
-html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs){border-bottom-color:#2F3966!important}
-html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button{color:#A8B1D8!important;background:none!important;box-shadow:none!important}
-html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button.on{color:#F1F3FF!important;box-shadow:inset 0 -4px 0 #FF6B80!important}
-@media (max-width:599px){html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs){gap:20px!important}html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.ad-tabs,.tp-tabs) > button{font-size:16.5px!important}}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button:hover{color:#1B2478!important;background:none!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button.on{color:#141C5E!important;background:none!important;box-shadow:inset 0 -4px 0 #C41E30!important}
+html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button:focus-visible{outline:2px solid #2B3190;outline-offset:-2px}
+html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs){border-bottom-color:#2F3966!important}
+html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button{color:#A8B1D8!important;background:none!important;box-shadow:none!important}
+html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button.on{color:#F1F3FF!important;box-shadow:inset 0 -4px 0 #FF6B80!important}
+@media (max-width:599px){html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs){gap:20px!important}html body.ea-v2 #contentSection#contentSection#contentSection#contentSection > :is(.eam-tabs,.tp-tabs) > button{font-size:16.5px!important}}
 
 /* ---------- LAPTOP / DESKTOP, every role: use the width, and make each box stand out
    (old office monitors show a very light grey and white as the same colour) ---------- */
@@ -220,14 +220,14 @@ html.ea-dark body.ea-v2 #contentSection#contentSection#contentSection#contentSec
   html body.ea-v2.ea-v2-adside .container,html body.ea-v2.ea-hx-on .container{max-width:1560px!important}
   /* home: the top row (search or title, bell, profile) sits in the blue band */
   html body.ea-v2:is(.ea-v2-adside,.ea-hx-on):has(#dashboardSection:not(.hidden)) .container{margin-top:-82px;padding-top:17px!important;position:relative}
-  html body.ea-v2 #adRoot .adx-top,html body.ea-v2 .hx-root .hx-top{margin-top:0!important;margin-bottom:36px!important;min-height:48px}
+  html body.ea-v2 #eamRoot .eamx-top,html body.ea-v2 .hx-root .hx-top{margin-top:0!important;margin-bottom:36px!important;min-height:48px}
   html body.ea-v2 .hx-root .hx-top .hx-title b{color:#fff!important}
   html body.ea-v2 .hx-root .hx-top .hx-title small{color:#D5DBFA!important}
   html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on){background:#D9E0F3!important}
-  html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page,#contentSection){--mut:#3C4672;--line:#CCD5EE;--trk:#CFD7F0}
-  html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page) .ah-c{border:1px solid #B4C0E3;box-shadow:0 4px 12px rgba(26,34,112,.10)}
+  html:not(.ea-dark) body.ea-v2 :is(#eamRoot,.hx-root,.ah-page,#contentSection){--mut:#3C4672;--line:#CCD5EE;--trk:#CFD7F0}
+  html:not(.ea-dark) body.ea-v2 :is(#eamRoot,.hx-root,.ah-page) .ah-c{border:1px solid #B4C0E3;box-shadow:0 4px 12px rgba(26,34,112,.10)}
   html:not(.ea-dark) body.ea-v2 .hx-root :is(.hx-mon,.hx-pb:not(:has(> .hx-qa,> .hx-mons,> .hx-tiles)),.hx-qa > button,.hx-tile){box-shadow:0 0 0 1px #B4C0E3,0 4px 12px rgba(26,34,112,.10)}
-  html:not(.ea-dark) body.ea-v2 :is(#adRoot,.hx-root,.ah-page) button.ah-c:hover{border-color:#2B3190;box-shadow:0 6px 18px rgba(26,34,112,.18)}
+  html:not(.ea-dark) body.ea-v2 :is(#eamRoot,.hx-root,.ah-page) button.ah-c:hover{border-color:#2B3190;box-shadow:0 6px 18px rgba(26,34,112,.18)}
   html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on) footer,html:not(.ea-dark) body.ea-v2:is(.ea-v2-adside,.ea-hx-on) footer *{color:#3C4672!important;opacity:1!important}
   html:not(.ea-dark) body.ea-v2 #contentSection :is(.ea-panel,.ah-c):not(:is(.ea-panel,.ah-c) *){box-shadow:0 0 0 1px #B4C0E3,0 4px 12px rgba(26,34,112,.10)!important}
   html:not(.ea-dark) body.ea-v2 .ah-i.blue{background:#2F3AA8;color:#fff}
@@ -259,7 +259,7 @@ function syncRail() {
     !document.body.classList.contains("ea-auth-on");
   document.body.classList.toggle("ea-v2-rail", on);
   // admin: keep its own side menu open on tablet/laptop, only once it exists
-  document.body.classList.toggle("ea-v2-adside", document.body.classList.contains("ea-admin-on") && !!document.getElementById("adSide"));
+  document.body.classList.toggle("ea-v2-adside", document.body.classList.contains("ea-admin-on") && !!document.getElementById("eamSide"));
 }
 
 // Gold ring on the student's big card: the estimated band out of 9

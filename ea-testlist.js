@@ -503,7 +503,7 @@ export async function organiseTests(o) {
     add(page, "p", "Changes are saved only when you press Save.", "tl-ps");
     pc.card.style.margin = "10px 0";
     page.appendChild(pc.card);
-    const hidden = [...host.children, document.getElementById("adTabs")].filter(Boolean)
+    const hidden = [...host.children, document.getElementById("eamTabs")].filter(Boolean)
       .map(el => [el, el.style.display]);
     hidden.forEach(([el]) => { el.style.display = "none"; });
     host.appendChild(page);

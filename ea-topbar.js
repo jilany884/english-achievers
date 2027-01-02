@@ -30,11 +30,11 @@ const CSS = `
   body.ea-tb-on #eaTbMe{border-radius:50%;border:2px solid #E0A93A;background:#F2F4FB center/cover no-repeat;color:#141C5E;
     font-weight:800;font-size:14px;line-height:1}
   body.ea-tb-on .topbar #ntBell{display:grid!important;margin:0 0 0 auto!important;width:42px;height:42px}
-  body.ea-tb-on .topbar #eaAboutBtn,body.ea-tb-on .topbar #logoutBtn,body.ea-tb-on .topbar #adTopMenu{display:none!important}
+  body.ea-tb-on .topbar #eaAboutBtn,body.ea-tb-on .topbar #logoutBtn,body.ea-tb-on .topbar #eamTopMenu{display:none!important}
   /* the page's own top row would repeat the menu, bell and profile */
   body.ea-tb-on .hx-top{display:none!important}
-  body.ea-tb-on .adx-top .ad-burger,body.ea-tb-on .adx-top .adx-me{display:none!important}
-  body.ea-tb-on .adx-top{margin-top:0}
+  body.ea-tb-on .eamx-top .eam-burger,body.ea-tb-on .eamx-top .eamx-me{display:none!important}
+  body.ea-tb-on .eamx-top{margin-top:0}
   /* bottom menu: on the bottom edge, with room left for it */
   html body.ea-tb-on.ea-v2 #bottomNav{left:0!important;right:0!important;bottom:0!important;border-radius:20px 20px 0 0!important;
     padding:8px 6px calc(8px + env(safe-area-inset-bottom))!important;box-shadow:0 -8px 24px rgba(12,18,56,.18)!important}

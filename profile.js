@@ -1749,15 +1749,15 @@ document.addEventListener("click", event => {
     if (document.querySelector("[data-ea-lock]")) return true;     // a pop-up that must stay (forced app update)
     const sheet = $("eaTeacherSheet");
     if (sheet) { sheet.remove(); return true; }
-    const side = $("adSide");
+    const side = $("eamSide");
     if (side && side.classList.contains("open")) {
       side.classList.remove("open");
-      const shade = $("adShade");
+      const shade = $("eamShade");
       if (shade) shade.classList.remove("open");
       return true;
     }
     const layers = [...document.body.children].filter(el => {
-      if (el.id === "eaBugBtn" || el.id === "adSide" || el.id === "adShade" || el.id === "eaSplash" || el.id === "eaWatermark") return false;
+      if (el.id === "eaBugBtn" || el.id === "eamSide" || el.id === "eamShade" || el.id === "eaSplash" || el.id === "eaWatermark") return false;
       const cs = getComputedStyle(el);
       return cs.position === "fixed" && Number(cs.zIndex) >= 9000 && el.offsetWidth > window.innerWidth * 0.8 &&
         el.offsetHeight > window.innerHeight * 0.5;
@@ -1776,7 +1776,7 @@ document.addEventListener("click", event => {
     const b = e.target.closest && e.target.closest("[data-page]");
     if (!b) return;
     const pg = b.dataset.page;
-    if (pg === "adMenu") return;                       // opens the side menu, not a page
+    if (pg === "eamMenu") return;                       // opens the side menu, not a page
     if (!pg || pg === "dashboard") { trail = []; curPage = ""; return; }
     if (replaying) { curPage = pg; return; }
     if (onPage() && curPage && curPage !== pg) {

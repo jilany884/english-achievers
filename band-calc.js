@@ -260,8 +260,8 @@ window.addEventListener("click", event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   // close the Admin side menu if it is open
-  ["adSide", "adShade"].forEach(id => { const el = $(id); if (el) el.classList.remove("open"); });
-  const tabs = $("adTabs");                // Admin page tabs (e.g. "All tests · Mock tests") belong to the last page
+  ["eamSide", "eamShade"].forEach(id => { const el = $(id); if (el) el.classList.remove("open"); });
+  const tabs = $("eamTabs");                // Admin page tabs (e.g. "All tests · Mock tests") belong to the last page
   if (tabs) tabs.style.display = "none";
   openCalc();
 }, true);

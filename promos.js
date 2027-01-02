@@ -759,7 +759,7 @@ async function addToBatch(r, p, btn, filter) {
 
 // red count beside the side-menu item (admin-home.js draws the menu)
 function refreshSideCount() {
-  document.querySelectorAll('#adSide [data-page="adminPromos"]').forEach(b => {
+  document.querySelectorAll('#eamSide [data-page="adminPromos"]').forEach(b => {
     let n = b.querySelector(".ea-pm-count");
     const count = window.eaPromoNew || 0;
     if (!count) { if (n) n.remove(); return; }

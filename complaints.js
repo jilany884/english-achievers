@@ -461,7 +461,7 @@ async function renderAdmin(filter = "new") {
 
 // red count beside the side-menu item (admin-home.js draws the menu)
 function refreshSideCount() {
-  document.querySelectorAll('#adSide [data-page="adminComplaints"]').forEach(b => {
+  document.querySelectorAll('#eamSide [data-page="adminComplaints"]').forEach(b => {
     let n = b.querySelector(".ea-cf-count");
     const count = window.eaComplaintsNew || 0;
     if (!count) { if (n) n.remove(); return; }
