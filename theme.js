@@ -554,10 +554,7 @@ export const PALETTE = {
     const b = document.createElement("b");
     b.textContent = "English Achievers";
     const sub = document.createElement("span");
-    sub.textContent = "IELTS Learning Platform";
-    const tag = document.createElement("i");
-    tag.textContent = native ? "APP" : "WEB";
-    sub.appendChild(tag);
+    sub.textContent = "IELTS centre, Sylhet";
     name.append(b, sub);
     brand.prepend(box, name);
   }

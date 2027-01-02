@@ -506,7 +506,7 @@ async function openSettings() {
     const m = $("ntTestMsg");
     try {
       await setDoc(doc(db, "notifications", "test_" + me.uid + "_" + Date.now()), {
-        uid: me.uid, kind: "test", title: "Test notification", body: "Notifications are working 🎉", page: "dashboard",
+        uid: me.uid, kind: "test", title: "Test notification", body: "Notifications are working.", page: "dashboard",
         read: false, pushed: false, createdAt: serverTimestamp()
       });
       m.style.color = "#17724B"; m.textContent = "Sent ✓ Check the bell at the top.";

@@ -1175,7 +1175,7 @@ function setGreeting() {
   const first = h1.firstChild;
   if (first && first.nodeType === 3) first.textContent = greeting() + ", ";
   const last = h1.lastChild;
-  if (last && last.nodeType === 3 && last.textContent.trim() === "!") last.textContent = " 👋";
+  if (last && last.nodeType === 3 && last.textContent.trim() === "!") last.textContent = "";
 }
 
 function closeSheet() {
@@ -1443,7 +1443,7 @@ function drawUpcoming(two) {
   all.type = "button";
   all.addEventListener("click", () => openPage("teacherMock"));
   if (!tData) { add(box, "div", "Loading...").className = "ea-empty"; return; }
-  if (!tData.upcoming.length) { add(box, "div", "Nothing planned for the next 7 days. 🎉").className = "ea-empty"; return; }
+  if (!tData.upcoming.length) { add(box, "div", "Nothing planned for the next 7 days.").className = "ea-empty"; return; }
   tData.upcoming.slice(0, 6).forEach(u => {
     const r = add(box, "button", "");
     r.type = "button";

@@ -298,7 +298,7 @@ function buildBatchCard(batch, data) {
 
   add(card, "p",
     "👥 Students: " + stats.students.length +
-    "   👨‍🏫 Teachers: " + stats.teachers.length);
+    "   Teachers: " + stats.teachers.length);
 
   add(card, "p",
     "📋 Assignments: " + stats.assignments.length +

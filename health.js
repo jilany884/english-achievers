@@ -249,7 +249,7 @@ function status() {
   rows.push({
     bad: fresh > 0,
     title: "App errors (last 7 days)",
-    text: recent.length ? recent.length + " error report" + (recent.length > 1 ? "s" : "") + (fresh ? " · " + fresh + " new" : "") : "No errors reported. 👍",
+    text: recent.length ? recent.length + " error report" + (recent.length > 1 ? "s" : "") + (fresh ? " · " + fresh + " new" : "") : "No errors reported.",
     action: recent.length || (I.crashes || []).length ? "See errors" : ""
   });
   const an = I.android || {};
@@ -371,9 +371,9 @@ function openErrors() {
   const close = add(top, "button", "✕", "border:0;background:#fff;border-radius:10px;width:36px;height:36px;font-size:16px;cursor:pointer");
   close.type = "button";
   close.addEventListener("click", () => shade.remove());
-  add(sheet, "p", "Sent automatically when the app hits a program error. Send these to Claude to fix. Delete them once fixed.",
+  add(sheet, "p", "Sent automatically when the app hits a program error. Send these to your developer. Delete them once fixed.",
     "margin:0 0 12px;font-size:13px;color:#5A6482");
-  if (!list.length) add(sheet, "p", "No errors. 👍", "font-size:14px");
+  if (!list.length) add(sheet, "p", "No errors.", "font-size:14px");
 
   list.forEach(g => {
     const c = g[0];

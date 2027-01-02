@@ -716,7 +716,7 @@ await step("push", async () => {
     const list_ = (tokens[n.uid] || []).filter(t => !dead.has(t.id));
     const old = now - ms(n.createdAt) > 6 * 3600 * 1000;     // too old to bother the phone
     if (list_.length && !old) {
-      const data = { title: String(n.title || "English Achievers"), body: String(n.body || ""), page: String(n.page || "dashboard"), tag: n.id.slice(0, 60) };
+      const data = { title: String(n.title || "English Achievers").replace(/^[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\uFE0F\u2713\s]+/u, "") || "English Achievers", body: String(n.body || ""), page: String(n.page || "dashboard"), tag: n.id.slice(0, 60) };
       const ttl = n.kind === "class" ? 1800 : 86400;
       const send = async (group, msg) => {
         if (!group.length) return;

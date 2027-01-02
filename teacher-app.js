@@ -1121,7 +1121,7 @@ async function openBatches() {
       a.style.fontSize = "12px";
     });
     add(row, "span", kids.length + (kids.length === 1 ? " student" : " students")).style.cssText = "font-size:13px;font-weight:700";
-    const meta = add(row, "span", "📋 " + homework[id] + " homework · ✅ " + waiting[id] + " to score");
+    const meta = add(row, "span", "📋 " + homework[id] + " homework, " + waiting[id] + " to score");
     meta.style.cssText = "font-size:12px;color:" + (waiting[id] ? "#9A6200" : "#5A6482") + ";margin-left:auto";
     c.addEventListener("click", () => openBatch(id));
   });

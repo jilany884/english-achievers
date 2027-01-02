@@ -345,7 +345,7 @@ function buildSide() {
   const img = add(logo, "img");
   img.src = "icons/logo-full.png";
   img.alt = "English Achievers – An IELTS Coaching Centre";
-  add(brand, "small", "IELTS Learning Platform · " + ROLE_NAME[me.role]);
+  add(brand, "small", "IELTS centre, Sylhet · " + ROLE_NAME[me.role]);
   const nav = add(side, "nav", null, "hx-nav");
   groups.forEach(([title, list]) => {
     const ok = list.filter(([p]) => has(p));
