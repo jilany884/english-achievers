@@ -596,7 +596,7 @@ window.addEventListener("click", event => {
     S.rows(S.panel(L, "clock", "Fees due", { all: "adminPayments" }), o.due.map(x => ({
       title: x.name + " · " + money(x.due), sub: (x.batch ? x.batch + " · " : "") + (x.date ? (x.over ? "overdue since " : "due ") + x.date : "no date"),
       color: x.over ? "#C8102E" : "#9A5B00", onClick: () => S.go("adminPayments")
-    })), "Nobody owes a fee. 🎉");
+    })), "Nobody owes a fee.");
   }
 
   const qa = [];

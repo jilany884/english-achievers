@@ -749,7 +749,7 @@ onAuthStateChanged(auth, async user => {
     (note || card.lastElementChild).before(safe);
     const foot = document.createElement("div");
     foot.className = "ea-auth-foot";
-    foot.textContent = "English Achievers  |  IELTS Platform";
+    foot.textContent = "IELTS coaching centre, Amberkhana, Sylhet";
     card.after(foot);
     const links = document.createElement("div");
     links.className = "ea-auth-links";
@@ -764,8 +764,8 @@ onAuthStateChanged(auth, async user => {
     const reg = $("registerFields");
     const greet = () => {
       const isReg = reg && !reg.classList.contains("hidden");
-      h2.textContent = isReg ? "Create Account" : "Welcome Back!";
-      hp.textContent = isReg ? "Start your IELTS journey with us" : "Sign in to continue your IELTS journey";
+      h2.textContent = isReg ? "Create an account" : "Log in";
+      hp.textContent = isReg ? "The centre approves every new account" : "Use your English Achievers account";
       row.style.display = isReg ? "none" : "flex";
       if (isReg && panel) panel.style.display = "none";
       document.body.classList.toggle("ea-auth-reg", !!isReg);

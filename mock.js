@@ -726,7 +726,7 @@ function resultDetails(res, r, me, mine) {
     const tb = add(box, "div", "", "margin-top:8px");
     const head = add(tb, "div", "", "display:flex;justify-content:space-between;font-size:12px;color:#C8D0E4");
     add(head, "span", "🎯 Target band " + target.toFixed(1));
-    add(head, "span", overall >= target ? "Reached! 🎉" : (Math.round((target - overall) * 10) / 10) + " to go");
+    add(head, "span", overall >= target ? "Reached!" : (Math.round((target - overall) * 10) / 10) + " to go");
     const bar = add(tb, "div", "", "height:8px;border-radius:4px;background:#FFFFFF22;margin-top:4px;overflow:hidden");
     add(bar, "div", "", "height:8px;border-radius:4px;background:#C9A45C;width:" + Math.min(100, Math.round(overall / target * 100)) + "%");
   }
@@ -1537,8 +1537,8 @@ async function adminSessions(box) {
 
   add(form, "h4", "Tests", "margin:10px 0 4px;color:#1746A2");
   add(form, "p",
-    "Only \"🎯 Mock Test only\" questions appear here. To add one, open Listening / Reading / " +
-    "Writing / Speaking, create a test and set \"Who can see this?\" to \"🎯 Mock Test only\". " +
+    "Only \"Mock Test only\" questions appear here. To add one, open Listening / Reading / " +
+    "Writing / Speaking, create a test and set \"Who can see this?\" to \"Mock Test only\". " +
     "Mock questions never appear in practice. To run a Practice test as a mock, tick the box below.",
     "margin:0 0 8px;padding:10px;border-radius:10px;background:#FFF1EB;color:#B0421F;font-size:12px;line-height:1.5");
   const mockCount = [...listening, ...reading, ...writing].filter(i => i.forMock === true).length;

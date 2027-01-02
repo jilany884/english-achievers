@@ -155,18 +155,24 @@ async function refreshHome(force) {
 }
 
 // window + capture: runs before the page modules (they stop the click)
+let visit = 0;
 window.addEventListener("click", e => {
   if (!me) return;
   const b = e.target.closest && e.target.closest("[data-page]");
   if (!b) return;
   const kind = PAGE_KIND[b.dataset.page];
+  const mine = ++visit;                       // another page was opened: this line does not belong there
+  const before = document.getElementById("eaTestLine");
+  if (before) before.remove();
   if (b.dataset.page === "dashboard") { setTimeout(() => refreshHome(true), 600); return; }
   if (!kind) return;
   let tries = 0;
   const put = async () => {
+    if (mine !== visit) return;
     tries++;
     try {
       const info = await load(tries === 1);
+      if (mine !== visit) return;
       if (!document.getElementById("eaTestLine")) drawLine(kind, info);
     } catch (e) { /* ignore */ }
     if (tries < 4) setTimeout(put, 1000);     // the page may still be redrawing

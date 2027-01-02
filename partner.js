@@ -854,7 +854,7 @@ async function openAdmin() {
     const list = [];
     s.forEach(d => list.push({ id: d.id, ...d.data() }));
     list.sort((a, b) => ms(b.at) - ms(a.at));
-    if (!list.length) add(rb, "p", "No open reports. 👍", "sp-msg").style.color = "#5A6482";
+    if (!list.length) add(rb, "p", "No open reports.", "sp-msg").style.color = "#5A6482";
     list.forEach(x => {
       const row = add(rb, "div", null, "sp-hist");
       row.style.flexWrap = "wrap";

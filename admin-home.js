@@ -1135,10 +1135,11 @@ function startPresenceWatch() {
 }
 
 onAuthStateChanged(auth, async user => {
+  // only the admin's own header: the other roles get theirs from ea-shell.js
+  if (admin && window.eaTopbar) window.eaTopbar.clear();
   admin = null;
   data = null;
   document.body.classList.remove("ea-admin-on");
-  if (window.eaTopbar) window.eaTopbar.clear();
   adminNav();
   showTabs(null);
   closeSide();
