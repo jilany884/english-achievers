@@ -405,7 +405,7 @@ function openErrors() {
 }
 
 // ---------- Android app version (for the "Update" pop-up in older apps)
-const APK_DEFAULT = "https://github.com/jilany884/english-achievers/releases/latest/download/English-Achievers.apk";
+const APK_DEFAULT = "https://app.englishachievers.com/apk/English-Achievers.apk";
 function openAppVersion() {
   const an = (info && info.android) || {};
   const shade = add(document.body, "div", null,
@@ -414,7 +414,7 @@ function openAppVersion() {
     "width:100%;max-width:560px;max-height:90vh;overflow:auto;background:#F7F8FD;border-radius:22px 22px 0 0;padding:18px 16px 28px;font-family:inherit");
   shade.addEventListener("click", e => { if (e.target === shade) shade.remove(); });
   add(sheet, "h3", "📱 New Android app version", "margin:0 0 4px;font-size:18px;color:#10173A");
-  add(sheet, "p", "After you build a new APK: upload it (GitHub › Releases, file name English-Achievers.apk, or a Google Drive link), then fill this in. Apps older than this version show an “Update” pop-up. Website changes need no new APK.",
+  add(sheet, "p", "After you build a new APK: upload it to the hosting (cPanel › File Manager › app.englishachievers.com › apk, file name English-Achievers.apk), then fill this in. Apps older than this version show an “Update” pop-up. Website changes need no new APK.",
     "margin:0 0 12px;font-size:13px;color:#5A6482;line-height:1.5");
   const field = (label, value, type) => {
     add(sheet, "label", label, "display:block;font-size:12px;font-weight:700;color:#10173A;margin:10px 0 4px");
@@ -427,7 +427,7 @@ function openAppVersion() {
   };
   const code = field("Version code (number in android/app/build.gradle, e.g. 2)", an.versionCode || "", "number");
   const name = field("Version name (e.g. 1.1)", an.versionName || "");
-  const url = field("APK download link", an.apkUrl || APK_DEFAULT, "url");
+  const url = field("APK download link", (/github\.com\//.test(an.apkUrl || "") ? "" : an.apkUrl) || APK_DEFAULT, "url");
   const notes = field("What's new (shown in the pop-up, optional)", an.notes || "", "area");
   const fl = add(sheet, "label", null, "display:flex;gap:8px;align-items:center;margin:12px 0;font-size:13px;color:#10173A");
   const force = add(fl, "input", null, "width:20px;height:20px;flex:none;margin:0");

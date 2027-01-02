@@ -16,13 +16,14 @@
 <IfModule mod_mime.c>
   AddType application/javascript .js .mjs
   AddType application/manifest+json .webmanifest
+  AddType application/vnd.android.package-archive .apk
 </IfModule>
 
 <IfModule mod_headers.c>
   <FilesMatch "\.(png|jpe?g|webp|gif|svg|ico|woff2?)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
-  <FilesMatch "\.(html?|js|mjs|css|json)$">
+  <FilesMatch "\.(html?|js|mjs|css|json|apk)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   <FilesMatch "^sw\.js$">
