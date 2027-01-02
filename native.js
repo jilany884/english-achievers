@@ -215,7 +215,7 @@ window.eaNative.dropToken = async () => {
 // be used until it is updated.
 // Website changes need no new app: the app loads the website itself.
 // =====================================
-const APK_DEFAULT = "https://github.com/jilany884/english-achievers/releases/latest/download/English-Achievers.apk";
+const APK_DEFAULT = "https://app.englishachievers.com/apk/English-Achievers.apk";
 let updateChecked = false;
 async function checkAppUpdate() {
   if (updateChecked || !isNative) return;
